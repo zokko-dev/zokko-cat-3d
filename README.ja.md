@@ -2,7 +2,7 @@
 
 ブラウザと Unreal Engine で動く、日本の家猫。左前足だけが白いキジ白の短毛で、動きは 79 本。毛を 1 本ずつ描く写実と、手で塗ったような絵画調を、いつでも切り替えられる。
 
-**すぐに遊べる: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/)**（約 5 MB）
+**すぐに遊べる: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja)**（約 5 MB）
 
 チップで応援: [ko-fi.com/zokko](https://ko-fi.com/zokko) ・ [English](README.md)
 
@@ -28,7 +28,7 @@
 
 ## ブラウザで試す
 
-[zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/) を、WebGPU の使えるブラウザで開く。WebGPU が無い環境では、毛の描き方が簡単なものになる。動作を確かめたのは Apple M5 Pro の Chrome だけなので、ほかの環境での報告を歓迎する。
+[zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja) を、WebGPU の使えるブラウザで開く。WebGPU が無い環境では、毛の描き方が簡単なものになる。動作を確かめたのは Apple M5 Pro の Chrome だけなので、ほかの環境での報告を歓迎する。
 
 手元で動かすときは、Node.js 22 以上が要る。
 
@@ -50,7 +50,7 @@ npm run dev        # http://127.0.0.1:5293/
 | B | 写実と絵画調の切り替え |
 | V、ドラッグ、ホイール | 視点 |
 
-毛色・体型・光・時間帯は設定パネルで変えられる。ゲームに組み込むときの使い方は [web/README.md](web/README.md) にある。
+スマートフォンでは、画面のパッドとボタンで動かせる。表示は英語・日本語など 9 言語から選べる。毛色・体型・光・時間帯は設定パネルで変えられる。ゲームに組み込むときの使い方は [web/README.md](web/README.md) にある。
 
 ## Unreal Engine で使う
 

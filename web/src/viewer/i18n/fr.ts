@@ -1,0 +1,35 @@
+import type { Words } from './en';
+
+export const words: Words = {
+  controls: 'Commandes', settings: 'Réglages', camera: 'Caméra', sound: 'Faire un bruit', support: 'Soutenir sur Ko-fi', language: 'Langue',
+  views: { whole: 'En entier', front: 'De face', left: 'De profil', back: 'De dos', top: 'Du dessus', face: 'Tête', paws: 'Pattes', soles: 'Coussinets', low: 'À sa hauteur' }, rotate: 'Rotation auto',
+  open: 'Afficher', close: 'Masquer', move: 'Déplacement',
+  style: 'Style', styles: { real: 'Réaliste', paint: 'Peinture' }, loadingPaint: 'Chargement du style peinture', paintFailed: 'Impossible de charger le style peinture. Vérifiez votre connexion, puis sélectionnez-le à nouveau.',
+  cat: 'Chat', breed: 'Type', breeds: { short: 'Japonais poil court', coon: 'Maine Coon', kitten: 'Chaton' },
+  coat: 'Robe', coats: { kijishiro: 'Tigré brun et blanc', kijitora: 'Tigré brun', chatora: 'Tigré roux', mike: 'Tricolore', hachiware: 'Noir et blanc', black: 'Noir', white: 'Blanc', mainecoon: 'Tigré Maine Coon' },
+  pattern: 'Motifs', furLength: 'Long. du poil', furDensity: 'Densité du poil', build: 'Corpulence', eye: 'Yeux', eyes: { amber: 'Ambre', yellow: 'Jaunes', copper: 'Cuivre', green: 'Verts', blue: 'Bleus' },
+  autoPupil: 'Pupilles sensibles à la lumière', pupil: 'Pupilles',
+  motion: 'Mouvements', action: 'Action',
+  actions: {
+    Idle: 'Faire sa vie', Walk: 'Marcher', Trot: 'Trotter', Run: 'Courir', Sprint: 'Sprinter', Stalk: 'Avancer à pas de loup', TurnLeft: 'Tourner à gauche', TurnRight: 'Tourner à droite', Jump: 'Sauter', RunJump: 'Sauter en courant', Land: 'Atterrir', Sit: 'S’asseoir', Loaf: 'Faire le pain de mie', LieDown: 'S’allonger', Sleep: 'Dormir', Stretch: 'S’étirer', Yawn: 'Bâiller', Groom: 'Faire sa toilette', WashFace: 'Se débarbouiller', ScratchEar: 'Se gratter l’oreille', ScratchWall: 'Faire ses griffes', Knead: 'Patouner', Meow: 'Miauler', Purr: 'Ronronner', Hiss: 'Cracher', Sniff: 'Renifler', LookAround: 'Regarder partout', RollOver: 'Se rouler par terre', Pounce: 'Bondir', PawTap: 'Taper de la patte', ShakeBody: 'S’ébrouer', Climb: 'Grimper',
+  },
+  speed: 'Vitesse', tail: 'Queue', tailAuto: 'Selon l’humeur', emotion: 'Humeur', emotions: { calm: 'Calme', happy: 'Content', curious: 'Curieux', alert: 'Sur ses gardes', irritated: 'Agacé', hunting: 'En chasse', startled: 'Surpris', sleepy: 'Somnolent' },
+  reset: 'Retour au point de départ',
+  lighting: 'Lumière et rendu', time: 'Moment du jour', times: { studio: 'Studio', morning: 'Matin', noon: 'Midi', evening: 'Soir', night: 'Nuit' },
+  light: 'Lumière', rigs: { soft: 'Douce', side: 'De côté', back: 'Contre-jour', flat: 'Temps couvert', sun: 'Plein soleil' },
+  turn: 'Orientation', brightness: 'Luminosité', quality: 'Qualité', qualities: { ultra: 'Ultra (photo)', high: 'Haute (par défaut)', medium: 'Moyenne', low: 'Basse' }, props: 'Afficher le mobilier',
+  inspect: 'Inspection', pause: 'Pause', step: 'Image suivante', slow: 'Ralenti', numbers: 'Valeurs',
+  layers: { bones: 'Os', joints: 'Articulations', wire: 'Filaire', contacts: 'Points d’appui', ik: 'Cibles IK', colliders: 'Collisions' },
+  stats: { triangles: 'Triangles', strands: 'Poils', ratio: 'Ratio de pixels', phase: 'Phase', pupil: 'Pupille', down: 'sol', up: 'air', load: 'charge', slip: 'glissement', feet: ['Arr. G', 'Arr. D', 'Av. G', 'Av. D'] },
+  keys: [
+    ['Z Q S D', 'Marcher (par rapport à la caméra)'], ['Maj', 'Courir (maintenir pour sprinter)'], ['Ctrl', 'Avancer à pas de loup'], ['Espace', 'Sauter'], ['Maintenir Espace', 'Se tasser sur ses pattes pour bondir plus haut. Si un rebord est juste hors de portée, le chat s’y agrippe et se hisse dessus'], ['E', 'S’asseoir'], ['A', 'Miauler (sans le son)'], ['F', 'Taper de la patte'], ['G', 'Faire sa toilette'], ['R', 'S’étirer'], ['T', 'Faire ses griffes'], ['W', 'Dormir'], ['X', 'Cracher (sans le son)'], ['C', 'Faire le pain de mie'], ['V', 'Changer de vue'], ['B', 'Basculer entre réaliste et peinture'],
+    ['Clic glissé', 'Tourner autour du chat'], ['Molette', 'Zoomer'], ['Clic droit glissé', 'Décaler la vue'], ['Clic', 'Attirer son regard à cet endroit'], ['Clic droit', 'Faire un bruit à cet endroit'],
+  ],
+  gamepad: 'Les manettes fonctionnent aussi\u00a0: stick gauche pour se déplacer, stick droit pour la caméra, A pour sauter (maintenir pour prendre de l’élan), RT pour courir.',
+  touch: 'Sur écran tactile\u00a0: poussez un peu le stick pour marcher, à fond pour courir. Maintenez «\u00a0Sauter\u00a0» pour bondir plus haut. Faites glisser le doigt pour tourner autour du chat, pincez pour zoomer.',
+  pad: { sit: 'Assis', loaf: 'Pain', groom: 'Toilette', sleep: 'Dormir', swat: 'Patte', jump: 'Sauter' },
+  loadingBody: 'Chargement du corps et du pelage', loadingMotion: 'Chargement des animations', preparing: 'Préparation de l’affichage',
+  noGpu: 'Cette page nécessite WebGPU ou WebGL 2. Ouvrez-la dans une version récente de Chrome, Edge ou Safari, ou activez l’accélération matérielle dans les paramètres du navigateur.',
+  lost: 'L’affichage s’est interrompu. Rechargez la page. Si le problème se répète, baissez «\u00a0Qualité\u00a0» dans «\u00a0Réglages\u00a0» ou fermez les autres applications gourmandes.',
+  failed: 'Impossible de charger la page. Si le problème persiste après l’avoir rechargée, envoyez ce message au développeur\u00a0:',
+};

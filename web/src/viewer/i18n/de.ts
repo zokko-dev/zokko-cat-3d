@@ -1,0 +1,35 @@
+import type { Words } from './en';
+
+export const words: Words = {
+  controls: 'Steuerung', settings: 'Einstellungen', camera: 'Kamera', sound: 'Geräusch', support: 'Via Ko-fi spenden', language: 'Sprache',
+  views: { whole: 'Gesamt', front: 'Vorne', left: 'Seite', back: 'Hinten', top: 'Oben', face: 'Gesicht', paws: 'Pfoten', soles: 'Ballen', low: 'Augenhöhe' }, rotate: 'Auto-Rotation',
+  open: 'Einblenden', close: 'Ausblenden', move: 'Bewegen',
+  style: 'Stil', styles: { real: 'Realistisch', paint: 'Gemalt' }, loadingPaint: 'Gemalter Stil wird geladen', paintFailed: 'Der gemalte Stil konnte nicht geladen werden. Prüfe die Verbindung und wähle ihn erneut aus.',
+  cat: 'Katze', breed: 'Typ', breeds: { short: 'Japanisch Kurzhaar', coon: 'Maine Coon', kitten: 'Kitten' },
+  coat: 'Fellfarbe', coats: { kijishiro: 'Getigert mit Weiß', kijitora: 'Braun getigert', chatora: 'Rot getigert', mike: 'Glückskatze', hachiware: 'Schwarz-weiß', black: 'Schwarz', white: 'Weiß', mainecoon: 'Maine-Coon-Tabby' },
+  pattern: 'Zeichnung', furLength: 'Haarlänge', furDensity: 'Felldichte', build: 'Körperbau', eye: 'Augenfarbe', eyes: { amber: 'Bernstein', yellow: 'Gelb', copper: 'Kupfer', green: 'Grün', blue: 'Blau' },
+  autoPupil: 'Pupillen reagieren auf Licht', pupil: 'Pupillengröße',
+  motion: 'Bewegung', action: 'Aktion',
+  actions: {
+    Idle: 'Machen, was sie will', Walk: 'Gehen', Trot: 'Traben', Run: 'Rennen', Sprint: 'Sprinten', Stalk: 'Schleichen', TurnLeft: 'Nach links drehen', TurnRight: 'Nach rechts drehen', Jump: 'Springen', RunJump: 'Im Lauf springen', Land: 'Landen', Sit: 'Hinsetzen', Loaf: 'Brotlaib machen', LieDown: 'Hinlegen', Sleep: 'Schlafen', Stretch: 'Strecken', Yawn: 'Gähnen', Groom: 'Putzen', WashFace: 'Gesicht putzen', ScratchEar: 'Am Ohr kratzen', ScratchWall: 'Krallen wetzen', Knead: 'Treteln', Meow: 'Miauen', Purr: 'Schnurren', Hiss: 'Fauchen', Sniff: 'Schnuppern', LookAround: 'Umschauen', RollOver: 'Wälzen', Pounce: 'Anspringen', PawTap: 'Mit der Pfote hauen', ShakeBody: 'Schütteln', Climb: 'Klettern',
+  },
+  speed: 'Tempo', tail: 'Schwanz', tailAuto: 'Je nach Stimmung', emotion: 'Stimmung', emotions: { calm: 'Entspannt', happy: 'Glücklich', curious: 'Neugierig', alert: 'Wachsam', irritated: 'Gereizt', hunting: 'In Jagdlaune', startled: 'Erschrocken', sleepy: 'Schläfrig' },
+  reset: 'Zurück zum Startpunkt',
+  lighting: 'Licht und Darstellung', time: 'Tageszeit', times: { studio: 'Studio', morning: 'Morgen', noon: 'Mittag', evening: 'Abend', night: 'Nacht' },
+  light: 'Licht', rigs: { soft: 'Weiches Hauptlicht', side: 'Von der Seite', back: 'Gegenlicht', flat: 'Bewölkt', sun: 'Direkte Sonne' },
+  turn: 'Lichtrichtung', brightness: 'Helligkeit', quality: 'Qualität', qualities: { ultra: 'Ultra (für Fotos)', high: 'Hoch (Standard)', medium: 'Mittel', low: 'Niedrig' }, props: 'Möbel anzeigen',
+  inspect: 'Analyse', pause: 'Pause', step: 'Nächstes Bild', slow: 'Zeitlupe', numbers: 'Messwerte',
+  layers: { bones: 'Knochen', joints: 'Gelenke', wire: 'Drahtgitter', contacts: 'Kontaktpunkte', ik: 'IK-Ziele', colliders: 'Kollisionskörper' },
+  stats: { triangles: 'Dreiecke', strands: 'Haare', ratio: 'Pixelverhältnis', phase: 'Phase', pupil: 'Pupille', down: 'Boden', up: 'Luft', load: 'Last', slip: 'Schlupf', feet: ['Hinten L', 'Hinten R', 'Vorne L', 'Vorne R'] },
+  keys: [
+    ['W A S D', 'Gehen (aus Sicht der Kamera)'], ['Umschalt', 'Rennen (länger halten zum Sprinten)'], ['Strg', 'Schleichen'], ['Leertaste', 'Springen'], ['Leertaste halten', 'Kraft sammeln und höher springen. Ist eine Kante knapp zu hoch, krallt sich die Katze fest und klettert hinauf'], ['E', 'Hinsetzen'], ['Q', 'Miauen (ohne Ton)'], ['F', 'Mit der Pfote hauen'], ['G', 'Putzen'], ['R', 'Strecken'], ['T', 'Krallen wetzen'], ['Y', 'Schlafen'], ['X', 'Fauchen (ohne Ton)'], ['C', 'Brotlaib machen'], ['V', 'Kamera wechseln'], ['B', 'Zwischen realistisch und gemalt wechseln'],
+    ['Ziehen', 'Ansicht drehen'], ['Mausrad', 'Zoomen'], ['Mit rechts ziehen', 'Ansicht verschieben'], ['Klick', 'Die Katze dorthin schauen lassen'], ['Rechtsklick', 'Dort ein Geräusch machen'],
+  ],
+  gamepad: 'Gamepads funktionieren auch: linker Stick zum Laufen, rechter Stick für die Kamera, A zum Springen (halten, um Kraft zu sammeln), RT zum Rennen.',
+  touch: 'Auf dem Touchscreen: Schieb den Stick unten links ein wenig, um zu gehen, und ganz nach außen, um zu rennen. Halte „Springen“ gedrückt, um höher zu springen. Zum Umsehen wischen, zum Zoomen zwei Finger spreizen oder zusammenziehen.',
+  pad: { sit: 'Sitzen', loaf: 'Brotlaib', groom: 'Putzen', sleep: 'Schlafen', swat: 'Hauen', jump: 'Springen' },
+  loadingBody: 'Körper und Fell werden geladen', loadingMotion: 'Animationen werden geladen', preparing: 'Darstellung wird vorbereitet',
+  noGpu: 'Diese Seite braucht WebGPU oder WebGL 2. Öffne sie in einer aktuellen Version von Chrome, Edge oder Safari oder aktiviere die Hardwarebeschleunigung in den Browsereinstellungen.',
+  lost: 'Die Darstellung wurde unterbrochen. Bitte lade die Seite neu. Passiert das öfter, stell in den Einstellungen die Qualität niedriger oder schließ andere rechenintensive Programme.',
+  failed: 'Die Seite konnte nicht geladen werden. Wenn Neuladen nicht hilft, schick bitte diese Meldung an den Entwickler:',
+};

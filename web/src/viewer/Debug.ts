@@ -5,7 +5,7 @@ import type { CatProxy } from './CatProxy';
 import type { Stage } from './Stage';
 
 export type Layer = 'bones' | 'joints' | 'wire' | 'contacts' | 'ik' | 'colliders';
-export const LAYERS: Record<Layer, string> = { bones: '骨', joints: '関節', wire: 'ワイヤー', contacts: '接地点', ik: 'IK 目標', colliders: '当たり判定' };
+export const LAYERS: readonly Layer[] = ['bones', 'joints', 'wire', 'contacts', 'ik', 'colliders'];
 
 const LINES = 4096;
 

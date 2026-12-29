@@ -50,7 +50,7 @@ npm run dev        # http://127.0.0.1:5293/
 | B | Switch between realistic and painted |
 | V, drag, wheel | Camera |
 
-Coats, body type, light and time of day are in the settings panel. The game-facing API is described in [web/README.md](web/README.md) (Japanese).
+On a phone, use the on-screen pad and buttons. The page is available in nine languages. Coats, body type, light and time of day are in the settings panel. The game-facing API is described in [web/README.md](web/README.md) (Japanese).
 
 ## Use it in Unreal Engine
 

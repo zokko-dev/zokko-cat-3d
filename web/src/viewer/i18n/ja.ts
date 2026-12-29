@@ -1,0 +1,35 @@
+import type { Words } from './en';
+
+export const words: Words = {
+  controls: '操作', settings: '設定', camera: '視点', sound: '音を鳴らす', support: 'Ko-fi で応援', language: '言語',
+  views: { whole: '全身', front: '正面', left: '側面', back: '背面', top: '上面', face: '顔', paws: '足先', soles: '肉球', low: '猫目線' }, rotate: '自動回転',
+  open: '開く', close: '閉じる', move: '移動',
+  style: '画風', styles: { real: '写実', paint: '絵画調' }, loadingPaint: '絵画調を読み込んでいます', paintFailed: '絵画調を読み込めませんでした。通信を確かめて、もう一度選んでください',
+  cat: '猫', breed: '種類', breeds: { short: '日本猫（短毛）', coon: 'メインクーン', kitten: '子猫' },
+  coat: '毛色', coats: { kijishiro: 'キジ白', kijitora: 'キジトラ', chatora: '茶トラ', mike: '三毛', hachiware: 'ハチワレ', black: '黒', white: '白', mainecoon: 'メインクーン柄' },
+  pattern: '模様', furLength: '毛の長さ', furDensity: '密度', build: '体格', eye: '目の色', eyes: { amber: '琥珀', yellow: '黄', copper: '銅', green: '緑', blue: '青' },
+  autoPupil: '瞳孔を明るさに合わせる', pupil: '瞳孔',
+  motion: '動き', action: '動作',
+  actions: {
+    Idle: '気ままに', Walk: '歩く', Trot: '速歩', Run: '走る', Sprint: '全力で走る', Stalk: '忍び歩き', TurnLeft: '左へ向く', TurnRight: '右へ向く', Jump: 'ジャンプ', RunJump: '走ってジャンプ', Land: '着地', Sit: '座る', Loaf: '香箱', LieDown: '横になる', Sleep: '眠る', Stretch: '伸び', Yawn: 'あくび', Groom: '毛づくろい', WashFace: '顔を洗う', ScratchEar: '耳をかく', ScratchWall: '爪とぎ', Knead: 'ふみふみ', Meow: '鳴く', Purr: 'ゴロゴロ', Hiss: '威嚇', Sniff: '嗅ぐ', LookAround: '見回す', RollOver: '転がる', Pounce: '飛びかかる', PawTap: '猫パンチ', ShakeBody: '体を振る', Climb: '登る',
+  },
+  speed: '速度', tail: '尾', tailAuto: '感情に合わせる', emotion: '感情', emotions: { calm: 'おだやか', happy: 'うれしい', curious: '興味', alert: '警戒', irritated: '不機嫌', hunting: '狩り', startled: '驚き', sleepy: '眠い' },
+  reset: '始めの場所に戻す',
+  lighting: '光と描画', time: '時間帯', times: { studio: 'スタジオ', morning: '朝', noon: '昼', evening: '夕方', night: '夜' },
+  light: '光', rigs: { soft: 'やわらかい主光', side: '横から', back: '逆光', flat: '曇り', sun: '日なた' },
+  turn: '光の向き', brightness: '明るさ', quality: '描画品質', qualities: { ultra: '撮影用', high: '高（標準）', medium: '中', low: '低' }, props: '置き物を出す',
+  inspect: '確認', pause: '一時停止', step: 'コマ送り', slow: 'スロー', numbers: '数値',
+  layers: { bones: '骨', joints: '関節', wire: 'ワイヤー', contacts: '接地点', ik: 'IK 目標', colliders: '当たり判定' },
+  stats: { triangles: 'ポリゴン', strands: '毛', ratio: '画素比', phase: '位相', pupil: '瞳孔', down: '接地', up: '空中', load: '荷重', slip: '滑り', feet: ['左後', '右後', '左前', '右前'] },
+  keys: [
+    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調）'],
+    ['ドラッグ', '回す'], ['ホイール', '寄る・離れる'], ['右ドラッグ', 'ずらす'], ['クリック', 'そこを見させる'], ['右クリック', 'そこで音を鳴らす'],
+  ],
+  gamepad: 'ゲームパッドにも対応しています。左スティックで移動、右スティックで視点、A でジャンプ（長押しで溜める）、RT で走ります。',
+  touch: '指で操作するときは、左下のパッドを少し倒すと歩き、いっぱいに倒すと走ります。「ジャンプ」は長押しすると高く跳びます。なぞると視点が回り、2 本の指で拡大できます。',
+  pad: { sit: '座る', loaf: '香箱', groom: '毛繕い', sleep: '眠る', swat: 'パンチ', jump: 'ジャンプ' },
+  loadingBody: '体と毛を読み込んでいます', loadingMotion: '動きを読み込んでいます', preparing: '描画の用意をしています',
+  noGpu: 'この画面には WebGPU か WebGL 2 が必要です。Chrome・Edge・Safari の新しい版で開くか、ブラウザーの設定でグラフィックの高速化（ハードウェア アクセラレーション）を有効にしてください。',
+  lost: '画面の描画が途切れました。ページを開き直してください。何度も起きるときは、設定の「描画品質」を下げるか、ほかの重いアプリを閉じてください。',
+  failed: '読み込めませんでした。ページを開き直しても同じときは、次の内容を開発者に伝えてください。',
+};

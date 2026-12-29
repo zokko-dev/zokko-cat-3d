@@ -1,0 +1,35 @@
+import type { Words } from './en';
+
+export const words: Words = {
+  controls: 'Controles', settings: 'Ajustes', camera: 'Câmera', sound: 'Fazer barulho', support: 'Apoiar no Ko-fi', language: 'Idioma',
+  views: { whole: 'Corpo todo', front: 'Frente', left: 'Perfil', back: 'Costas', top: 'De cima', face: 'Rosto', paws: 'Patas', soles: 'Almofadinhas', low: 'Visão do gato' }, rotate: 'Giro automático',
+  open: 'Mostrar', close: 'Ocultar', move: 'Mover',
+  style: 'Estilo', styles: { real: 'Realista', paint: 'Pintura' }, loadingPaint: 'Carregando o estilo pintura', paintFailed: 'Não foi possível carregar o estilo pintura. Verifique a conexão e selecione de novo.',
+  cat: 'Gato', breed: 'Tipo', breeds: { short: 'Japonês pelo curto', coon: 'Maine Coon', kitten: 'Filhote' },
+  coat: 'Pelagem', coats: { kijishiro: 'Rajado e branco', kijitora: 'Rajado', chatora: 'Laranja', mike: 'Tricolor', hachiware: 'Frajola', black: 'Preto', white: 'Branco', mainecoon: 'Rajado Maine Coon' },
+  pattern: 'Marcações', furLength: 'Compr. do pelo', furDensity: 'Densidade', build: 'Porte', eye: 'Cor dos olhos', eyes: { amber: 'Âmbar', yellow: 'Amarelo', copper: 'Cobre', green: 'Verde', blue: 'Azul' },
+  autoPupil: 'Pupilas reagem à luz', pupil: 'Pupila',
+  motion: 'Movimento', action: 'Ação',
+  actions: {
+    Idle: 'Fazer o que quiser', Walk: 'Andar', Trot: 'Trotar', Run: 'Correr', Sprint: 'Correr a toda', Stalk: 'Andar de fininho', TurnLeft: 'Virar à esquerda', TurnRight: 'Virar à direita', Jump: 'Pular', RunJump: 'Pular correndo', Land: 'Aterrissar', Sit: 'Sentar', Loaf: 'Virar pãozinho', LieDown: 'Deitar', Sleep: 'Dormir', Stretch: 'Se espreguiçar', Yawn: 'Bocejar', Groom: 'Se lamber', WashFace: 'Lavar o rosto', ScratchEar: 'Coçar a orelha', ScratchWall: 'Afiar as unhas', Knead: 'Amassar pãozinho', Meow: 'Miar', Purr: 'Ronronar', Hiss: 'Bufar', Sniff: 'Cheirar', LookAround: 'Olhar em volta', RollOver: 'Rolar no chão', Pounce: 'Dar o bote', PawTap: 'Dar patada', ShakeBody: 'Se sacudir', Climb: 'Escalar',
+  },
+  speed: 'Velocidade', tail: 'Rabo', tailAuto: 'Conforme o humor', emotion: 'Humor', emotions: { calm: 'Calmo', happy: 'Feliz', curious: 'Curioso', alert: 'Alerta', irritated: 'Irritado', hunting: 'Caçando', startled: 'Assustado', sleepy: 'Com sono' },
+  reset: 'Voltar ao ponto inicial',
+  lighting: 'Luz e renderização', time: 'Hora do dia', times: { studio: 'Estúdio', morning: 'Manhã', noon: 'Meio-dia', evening: 'Fim de tarde', night: 'Noite' },
+  light: 'Luz', rigs: { soft: 'Luz suave', side: 'Luz lateral', back: 'Contraluz', flat: 'Nublado', sun: 'Sol direto' },
+  turn: 'Ângulo da luz', brightness: 'Brilho', quality: 'Qualidade', qualities: { ultra: 'Ultra (para fotos)', high: 'Alta (padrão)', medium: 'Média', low: 'Baixa' }, props: 'Mostrar móveis',
+  inspect: 'Inspecionar', pause: 'Pausar', step: 'Próximo quadro', slow: 'Câmera lenta', numbers: 'Números',
+  layers: { bones: 'Ossos', joints: 'Articulações', wire: 'Wireframe', contacts: 'Contatos', ik: 'Alvos de IK', colliders: 'Colisores' },
+  stats: { triangles: 'Triângulos', strands: 'Pelos', ratio: 'Razão de pixels', phase: 'Fase', pupil: 'Pupila', down: 'chão', up: 'ar', load: 'carga', slip: 'desliz.', feet: ['Tras. E', 'Tras. D', 'Diant. E', 'Diant. D'] },
+  keys: [
+    ['W A S D', 'Andar (em relação à câmera)'], ['Shift', 'Correr (continue segurando para correr a toda)'], ['Ctrl', 'Andar de fininho'], ['Espaço', 'Pular'], ['Segurar Espaço', 'Tomar impulso e pular mais alto. Se a beirada estiver um pouco fora do alcance, o gato se agarra nela e escala'], ['E', 'Sentar'], ['Q', 'Miar (sem som)'], ['F', 'Dar patada'], ['G', 'Se lamber'], ['R', 'Se espreguiçar'], ['T', 'Afiar as unhas'], ['Z', 'Dormir'], ['X', 'Bufar (sem som)'], ['C', 'Virar pãozinho'], ['V', 'Mudar a câmera'], ['B', 'Alternar entre realista e pintura'],
+    ['Arrastar', 'Girar a câmera'], ['Roda do mouse', 'Zoom'], ['Direito + arrastar', 'Deslocar a câmera'], ['Clique', 'Fazer o gato olhar para lá'], ['Clique direito', 'Fazer barulho ali'],
+  ],
+  gamepad: 'Também funciona com controle: analógico esquerdo para andar, analógico direito para a câmera, A para pular (segure para tomar impulso) e RT para correr.',
+  touch: 'No celular ou tablet: empurre o direcional de leve para andar e até o fim para correr. Segure Pular para saltar mais alto. Arraste para olhar em volta e use dois dedos para dar zoom.',
+  pad: { sit: 'Sentar', loaf: 'Pãozinho', groom: 'Lamber', sleep: 'Dormir', swat: 'Patada', jump: 'Pular' },
+  loadingBody: 'Carregando o corpo e os pelos', loadingMotion: 'Carregando as animações', preparing: 'Preparando a renderização',
+  noGpu: 'Esta página precisa de WebGPU ou WebGL 2. Abra em uma versão recente do Chrome, Edge ou Safari, ou ative a aceleração de hardware nas configurações do navegador.',
+  lost: 'A renderização parou. Recarregue a página. Se continuar acontecendo, reduza a Qualidade em Ajustes ou feche outros aplicativos pesados.',
+  failed: 'Não foi possível carregar a página. Se recarregar não resolver, envie esta mensagem ao desenvolvedor:',
+};

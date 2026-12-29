@@ -1,0 +1,35 @@
+import type { Words } from './en';
+
+export const words: Words = {
+  controls: '操作', settings: '设置', camera: '视角', sound: '弄出声响', support: 'Ko-fi 赞助', language: '语言',
+  views: { whole: '全身', front: '正面', left: '侧面', back: '背面', top: '俯视', face: '脸部', paws: '爪子', soles: '肉垫', low: '猫咪视角' }, rotate: '自动旋转',
+  open: '展开', close: '收起', move: '移动',
+  style: '画风', styles: { real: '写实', paint: '绘画' }, loadingPaint: '正在加载绘画风格', paintFailed: '绘画风格加载失败。请检查网络连接，然后重新选择。',
+  cat: '猫咪', breed: '种类', breeds: { short: '日本短毛猫', coon: '缅因猫', kitten: '幼猫' },
+  coat: '毛色', coats: { kijishiro: '狸花加白', kijitora: '狸花', chatora: '橘猫', mike: '三花', hachiware: '奶牛', black: '黑猫', white: '白猫', mainecoon: '缅因虎斑' },
+  pattern: '斑纹', furLength: '毛长', furDensity: '毛量', build: '体型', eye: '眼睛颜色', eyes: { amber: '琥珀色', yellow: '黄色', copper: '铜色', green: '绿色', blue: '蓝色' },
+  autoPupil: '瞳孔随光线变化', pupil: '瞳孔大小',
+  motion: '动作与情绪', action: '动作',
+  actions: {
+    Idle: '自由活动', Walk: '走路', Trot: '小跑', Run: '奔跑', Sprint: '全速冲刺', Stalk: '潜行', TurnLeft: '左转', TurnRight: '右转', Jump: '跳跃', RunJump: '助跑跳跃', Land: '落地', Sit: '坐下', Loaf: '揣手', LieDown: '趴下', Sleep: '睡觉', Stretch: '伸懒腰', Yawn: '打哈欠', Groom: '舔毛', WashFace: '洗脸', ScratchEar: '挠耳朵', ScratchWall: '磨爪子', Knead: '踩奶', Meow: '喵喵叫', Purr: '打呼噜', Hiss: '哈气', Sniff: '闻一闻', LookAround: '四处张望', RollOver: '打滚', Pounce: '飞扑', PawTap: '打猫猫拳', ShakeBody: '抖毛', Climb: '攀爬',
+  },
+  speed: '速度', tail: '尾巴', tailAuto: '跟随情绪', emotion: '情绪', emotions: { calm: '平静', happy: '开心', curious: '好奇', alert: '警觉', irritated: '烦躁', hunting: '捕猎', startled: '受惊', sleepy: '犯困' },
+  reset: '回到起点',
+  lighting: '光照与渲染', time: '时段', times: { studio: '摄影棚', morning: '早晨', noon: '中午', evening: '傍晚', night: '夜晚' },
+  light: '光照', rigs: { soft: '柔和主光', side: '侧光', back: '逆光', flat: '阴天', sun: '阳光直射' },
+  turn: '光照角度', brightness: '亮度', quality: '画质', qualities: { ultra: '极高（拍照用）', high: '高（默认）', medium: '中', low: '低' }, props: '显示家具',
+  inspect: '检视', pause: '暂停', step: '下一帧', slow: '慢动作', numbers: '数值',
+  layers: { bones: '骨骼', joints: '关节', wire: '线框', contacts: '接触点', ik: 'IK 目标', colliders: '碰撞体' },
+  stats: { triangles: '三角形', strands: '毛发', ratio: '像素比', phase: '相位', pupil: '瞳孔', down: '着地', up: '腾空', load: '承重', slip: '打滑', feet: ['左后', '右后', '左前', '右前'] },
+  keys: [
+    ['W A S D', '走路（方向以视角为准）'], ['Shift', '奔跑（按住不放会全速冲刺）'], ['Ctrl', '潜行'], ['Space', '跳跃'], ['长按 Space', '蓄力后跳得更高。高处只差一点够不着时，猫咪会用前爪扒住边缘爬上去'], ['E', '坐下'], ['Q', '喵喵叫（无声）'], ['F', '打猫猫拳'], ['G', '舔毛'], ['R', '伸懒腰'], ['T', '磨爪子'], ['Z', '睡觉'], ['X', '哈气（无声）'], ['C', '揣手'], ['V', '切换视角'], ['B', '切换画风（写实 / 绘画）'],
+    ['拖动', '旋转视角'], ['滚轮', '缩放'], ['右键拖动', '平移'], ['单击', '让猫咪看向那里'], ['右键单击', '在那里弄出声响'],
+  ],
+  gamepad: '也支持手柄：左摇杆移动，右摇杆转动视角，A 键跳跃（按住可蓄力），RT 键奔跑。',
+  touch: '触屏操作：轻推摇杆是走，推到底是跑。长按“跳跃”可以跳得更高。拖动画面可转动视角，双指开合可缩放。',
+  pad: { sit: '坐下', loaf: '揣手', groom: '舔毛', sleep: '睡觉', swat: '猫猫拳', jump: '跳跃' },
+  loadingBody: '正在加载身体和毛发', loadingMotion: '正在加载动作', preparing: '正在准备画面',
+  noGpu: '此页面需要 WebGPU 或 WebGL 2。请使用新版 Chrome、Edge 或 Safari 打开，或在浏览器设置中开启硬件加速。',
+  lost: '画面停止渲染了，请重新加载页面。如果反复出现，请在“设置”中调低“画质”，或关闭其他占用资源较多的应用。',
+  failed: '页面加载失败。如果重新加载后仍然不行，请把以下信息发给开发者：',
+};

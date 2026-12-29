@@ -3,10 +3,6 @@ import type { CatInput } from '../cat/types';
 
 export type Command = 'sit' | 'meow' | 'swat' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'view' | 'style';
 
-export const KEYS: readonly (readonly [string, string])[] = [
-  ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く'], ['F', '猫パンチ'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['Z', '眠る'], ['X', '威嚇'], ['C', '香箱'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調）'],
-  ['ドラッグ', '回す'], ['ホイール', '寄る・離れる'], ['右ドラッグ', 'ずらす'], ['クリック', 'そこを見させる'], ['右クリック', 'そこで音を鳴らす'],
-];
 const COMMAND: Record<string, Command> = {
   KeyE: 'sit', KeyQ: 'meow', KeyF: 'swat', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', KeyV: 'view', KeyB: 'style',
 };
@@ -64,11 +60,21 @@ export class Input {
     this.off.abort();
   }
 
+  /** 画面のボタン。ジャンプは押している間だけ溜める */
+  press(c: Command | 'jump', down = true): void {
+    if (c !== 'jump') { if (down) this.on.command(c); return; }
+    if (down) this.held.add('Space');
+    else if (!this.held.delete('Space')) return;
+    this.on.jump(down);
+  }
+
   /** 毎フレーム。押しっぱなしの物とゲームパッドを state にまとめる */
   poll(dt: number): CatInput {
     const h = this.held, s = this.state, has = (c: string) => (h.has(c) ? 1 : 0);
-    let x = has('KeyD') - has('KeyA') + this.stick.x, z = has('KeyS') - has('KeyW') + this.stick.y;
-    let run = h.has('ShiftLeft') || h.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.96;
+    // 画面のパッドは、半分ほど倒せば普通の速さで歩く
+    const tilt = Math.hypot(this.stick.x, this.stick.y), push = tilt ? Math.min(1, tilt * 1.8) / tilt : 0;
+    let x = has('KeyD') - has('KeyA') + this.stick.x * push, z = has('KeyS') - has('KeyW') + this.stick.y * push;
+    let run = h.has('ShiftLeft') || h.has('ShiftRight') || tilt > 0.96;
     let stalk = h.has('ControlLeft') || h.has('ControlRight');
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad?.connected) continue;

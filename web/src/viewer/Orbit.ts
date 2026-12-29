@@ -4,21 +4,21 @@ import * as THREE from 'three/webgpu';
 export type ViewId = 'whole' | 'front' | 'left' | 'right' | 'back' | 'top' | 'three' | 'face' | 'profile' | 'paws' | 'soles' | 'low';
 export type FocusId = 'body' | 'head' | 'paw';
 /** yaw は猫の正面からの角度（度）。dist は m。under は床の下からも見られる視点 */
-interface View { ja: string; focus: FocusId; yaw: number; pitch: number; dist: number; fov: number; under?: boolean }
+interface View { focus: FocusId; yaw: number; pitch: number; dist: number; fov: number; under?: boolean }
 
 export const VIEWS: Record<ViewId, View> = {
-  whole: { ja: '全身', focus: 'body', yaw: 38, pitch: 8, dist: 1.2, fov: 26 },
-  three: { ja: '斜め', focus: 'body', yaw: 38, pitch: 14, dist: 1.35, fov: 26 },
-  front: { ja: '正面', focus: 'body', yaw: 0, pitch: 6, dist: 1.2, fov: 24 },
-  left: { ja: '側面', focus: 'body', yaw: 90, pitch: 4, dist: 1.38, fov: 24 },
-  right: { ja: '右側面', focus: 'body', yaw: -90, pitch: 4, dist: 1.38, fov: 24 },
-  back: { ja: '背面', focus: 'body', yaw: 180, pitch: 8, dist: 1.2, fov: 24 },
-  top: { ja: '上面', focus: 'body', yaw: 180, pitch: 88, dist: 1.6, fov: 24 },
-  face: { ja: '顔', focus: 'head', yaw: 22, pitch: 3, dist: 0.52, fov: 22 },
-  profile: { ja: '横顔', focus: 'head', yaw: 90, pitch: 2, dist: 0.52, fov: 22 },
-  paws: { ja: '足先', focus: 'paw', yaw: 28, pitch: 12, dist: 0.42, fov: 24 },
-  soles: { ja: '肉球', focus: 'paw', yaw: 160, pitch: -62, dist: 0.36, fov: 24, under: true },
-  low: { ja: '猫目線', focus: 'body', yaw: 150, pitch: 5, dist: 0.88, fov: 42 },
+  whole: { focus: 'body', yaw: 38, pitch: 8, dist: 1.2, fov: 26 },
+  three: { focus: 'body', yaw: 38, pitch: 14, dist: 1.35, fov: 26 },
+  front: { focus: 'body', yaw: 0, pitch: 6, dist: 1.2, fov: 24 },
+  left: { focus: 'body', yaw: 90, pitch: 4, dist: 1.38, fov: 24 },
+  right: { focus: 'body', yaw: -90, pitch: 4, dist: 1.38, fov: 24 },
+  back: { focus: 'body', yaw: 180, pitch: 8, dist: 1.2, fov: 24 },
+  top: { focus: 'body', yaw: 180, pitch: 88, dist: 1.6, fov: 24 },
+  face: { focus: 'head', yaw: 22, pitch: 3, dist: 0.52, fov: 22 },
+  profile: { focus: 'head', yaw: 90, pitch: 2, dist: 0.52, fov: 22 },
+  paws: { focus: 'paw', yaw: 28, pitch: 12, dist: 0.42, fov: 24 },
+  soles: { focus: 'paw', yaw: 160, pitch: -62, dist: 0.36, fov: 24, under: true },
+  low: { focus: 'body', yaw: 150, pitch: 5, dist: 0.88, fov: 42 },
 };
 
 const RAD = Math.PI / 180;

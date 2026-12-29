@@ -2,7 +2,8 @@
 import * as THREE from 'three/webgpu';
 import type { CatApi, CatLook, CoatId, Emotion, Quality, Style } from '../cat/types';
 import { CatProxy } from './CatProxy';
-import { Debug, LAYERS, type Layer } from './Debug';
+import { Debug, LAYERS } from './Debug';
+import { t } from './i18n';
 import { Input, type Command } from './Input';
 import { Light, RIGS, film, TIMES, type RigId, type TimeId } from './Light';
 import { Orbit, VIEWS, type FocusId, type ViewId } from './Orbit';
@@ -18,7 +19,7 @@ const RATIO: Record<Quality, readonly [number, number]> = { ultra: [2, 2], high:
 const CYCLE: ViewId[] = ['whole', 'low', 'face'];
 /** 絵画調の階調の番号。three の定数と重ならない値 */
 const FLAT = 2602 as THREE.ToneMapping;
-export const STYLES: Record<Style, string> = { real: '写実', paint: '絵画調' };
+export const STYLES: Record<Style, true> = { real: true, paint: true };
 
 export interface Settings {
   quality: Quality; time: TimeId; light: RigId; turn: number; brightness: number; props: boolean;
@@ -124,7 +125,7 @@ export class CatViewer {
     this.orbit.set('whole');
     this.orbit.snap();
     this.resize();
-    onProgress(0.9, '描画の用意をしています');
+    onProgress(0.9, t.preparing);
     await this.cat.model.compile();
     // 影の地図は 1 枚描いてから出来るので、それを読む計算も含めて、始まる前にすべて作らせておく
     for (let i = 0; i < 4; i++) {
@@ -451,7 +452,7 @@ export class CatViewer {
     if (Object.keys(look).length) this.look(look);
     if (q.has('debug')) {
       const wanted = get('debug')!.split(',');
-      for (const k of Object.keys(LAYERS) as Layer[]) if (this.debug.on[k] !== wanted.includes(k)) this.debug.set(k, wanted.includes(k));
+      for (const k of LAYERS) if (this.debug.on[k] !== wanted.includes(k)) this.debug.set(k, wanted.includes(k));
     }
     cat.debug.timeScale = num('speed') ?? 1;
     const t = num('t'), clip = get('clip');

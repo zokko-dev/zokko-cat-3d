@@ -20,7 +20,7 @@ export class Pack<M> {
   constructor(readonly meta: M & { arrays: Record<string, Entry> }, readonly data: ArrayBuffer) {}
   get<T extends Arr = Float32Array>(name: string): T {
     const e = this.meta.arrays[name];
-    if (!e) throw new Error(`素材に ${name} がありません。npm run assets を実行してください`);
+    if (!e) throw new Error(`${name} is missing from the assets. Run npm run assets`);
     return new TYPES[e[0] as keyof typeof TYPES](this.data, e[3], e[1] * e[2]) as T;
   }
   has(name: string): boolean { return name in this.meta.arrays; }
@@ -58,7 +58,7 @@ export function reader(base: string, onProgress?: (ratio: number) => void) {
   let done = 0, total = 0;
   const fetchBuffer = async (name: string): Promise<ArrayBuffer> => {
     const r = await fetch(base + name);
-    if (!r.ok || !r.body) throw new Error(`${name} を読めません (${r.status})`);
+    if (!r.ok || !r.body) throw new Error(`Could not load ${name} (${r.status})`);
     const size = Number(r.headers.get('content-length') ?? 0), chunks: Uint8Array[] = [];
     total += size;
     let n = 0;
@@ -101,7 +101,7 @@ function grow(fur: Pack<FurMeta>, mesh: Pack<MeshMeta>): Promise<Pack<FurMeta>> 
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./furWorker.ts', import.meta.url), { type: 'module' }), end = (f: () => void) => { worker.terminate(); f(); };
     worker.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => end(() => done(new Pack(fur.meta, data)));
-    worker.onerror = (e) => end(() => fail(new Error(e.message || '毛の素材を元に戻せません')));
+    worker.onerror = (e) => end(() => fail(new Error(e.message || 'Could not unpack the fur')));
     worker.postMessage({ bytes: new Uint8Array(fur.data), surface: { pos: mesh.get('body.pos').slice(), tri: mesh.get<Uint32Array>('body.tri').slice() } });
   });
 }

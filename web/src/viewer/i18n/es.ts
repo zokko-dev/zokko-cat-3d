@@ -1,0 +1,35 @@
+import type { Words } from './en';
+
+export const words: Words = {
+  controls: 'Controles', settings: 'Ajustes', camera: 'Cámara', sound: 'Hacer ruido', support: 'Apoyar en Ko-fi', language: 'Idioma',
+  views: { whole: 'Cuerpo entero', front: 'Frontal', left: 'Lateral', back: 'Trasera', top: 'Superior', face: 'Cara', paws: 'Patas', soles: 'Almohadillas', low: 'A su altura' }, rotate: 'Giro automático',
+  open: 'Mostrar', close: 'Ocultar', move: 'Mover',
+  style: 'Estilo', styles: { real: 'Realista', paint: 'Pictórico' }, loadingPaint: 'Cargando el estilo pictórico', paintFailed: 'No se pudo cargar el estilo pictórico. Revisa tu conexión y vuelve a elegirlo.',
+  cat: 'Gato', breed: 'Tipo', breeds: { short: 'Pelo corto japonés', coon: 'Maine Coon', kitten: 'Gatito' },
+  coat: 'Pelaje', coats: { kijishiro: 'Atigrado con blanco', kijitora: 'Atigrado marrón', chatora: 'Atigrado naranja', mike: 'Calicó', hachiware: 'Esmoquin', black: 'Negro', white: 'Blanco', mainecoon: 'Atigrado Maine Coon' },
+  pattern: 'Marcas', furLength: 'Largo del pelo', furDensity: 'Densidad', build: 'Complexión', eye: 'Color de ojos', eyes: { amber: 'Ámbar', yellow: 'Amarillo', copper: 'Cobre', green: 'Verde', blue: 'Azul' },
+  autoPupil: 'Las pupilas reaccionan a la luz', pupil: 'Pupilas',
+  motion: 'Movimiento', action: 'Acción',
+  actions: {
+    Idle: 'Hacer lo que quiera', Walk: 'Caminar', Trot: 'Trotar', Run: 'Correr', Sprint: 'Esprintar', Stalk: 'Acechar', TurnLeft: 'Girar a la izquierda', TurnRight: 'Girar a la derecha', Jump: 'Saltar', RunJump: 'Saltar corriendo', Land: 'Aterrizar', Sit: 'Sentarse', Loaf: 'Ponerse en modo pan', LieDown: 'Echarse', Sleep: 'Dormir', Stretch: 'Estirarse', Yawn: 'Bostezar', Groom: 'Acicalarse', WashFace: 'Lavarse la cara', ScratchEar: 'Rascarse la oreja', ScratchWall: 'Afilarse las uñas', Knead: 'Amasar', Meow: 'Maullar', Purr: 'Ronronear', Hiss: 'Bufar', Sniff: 'Olfatear', LookAround: 'Mirar alrededor', RollOver: 'Revolcarse', Pounce: 'Abalanzarse', PawTap: 'Dar un zarpazo', ShakeBody: 'Sacudirse', Climb: 'Trepar',
+  },
+  speed: 'Velocidad', tail: 'Cola', tailAuto: 'Según el humor', emotion: 'Humor', emotions: { calm: 'Tranquilo', happy: 'Contento', curious: 'Curioso', alert: 'Alerta', irritated: 'Molesto', hunting: 'De caza', startled: 'Asustado', sleepy: 'Con sueño' },
+  reset: 'Volver al punto de partida',
+  lighting: 'Luz y renderizado', time: 'Hora del día', times: { studio: 'Estudio', morning: 'Mañana', noon: 'Mediodía', evening: 'Atardecer', night: 'Noche' },
+  light: 'Luz', rigs: { soft: 'Principal suave', side: 'Lateral', back: 'Contraluz', flat: 'Nublado', sun: 'Sol directo' },
+  turn: 'Ángulo de luz', brightness: 'Brillo', quality: 'Calidad', qualities: { ultra: 'Ultra (para fotos)', high: 'Alta (por defecto)', medium: 'Media', low: 'Baja' }, props: 'Mostrar muebles',
+  inspect: 'Inspección', pause: 'Pausar', step: 'Paso a paso', slow: 'Cámara lenta', numbers: 'Datos',
+  layers: { bones: 'Huesos', joints: 'Articulaciones', wire: 'Malla', contacts: 'Puntos de apoyo', ik: 'Objetivos IK', colliders: 'Colisionadores' },
+  stats: { triangles: 'Triángulos', strands: 'Pelos', ratio: 'Densidad de píxeles', phase: 'Fase', pupil: 'Pupila', down: 'suelo', up: 'aire', load: 'carga', slip: 'desliz.', feet: ['Tras. I', 'Tras. D', 'Del. I', 'Del. D'] },
+  keys: [
+    ['W A S D', 'Caminar (según la cámara)'], ['Shift', 'Correr (mantén pulsado para esprintar)'], ['Ctrl', 'Acechar'], ['Espacio', 'Saltar'], ['Mantener Espacio', 'Tomar impulso y saltar más alto. Si no llega por poco, el gato se agarra al borde y trepa'], ['E', 'Sentarse'], ['Q', 'Maullar (sin sonido)'], ['F', 'Dar un zarpazo'], ['G', 'Acicalarse'], ['R', 'Estirarse'], ['T', 'Afilarse las uñas'], ['Z', 'Dormir'], ['X', 'Bufar (sin sonido)'], ['C', 'Ponerse en modo pan'], ['V', 'Cambiar de cámara'], ['B', 'Cambiar entre realista y pictórico'],
+    ['Arrastre', 'Girar la cámara'], ['Rueda', 'Acercar o alejar'], ['Arrastre derecho', 'Desplazar la vista'], ['Clic', 'Hacer que el gato mire ahí'], ['Clic derecho', 'Hacer ruido ahí'],
+  ],
+  gamepad: 'También puedes usar un gamepad: joystick izquierdo para mover al gato, joystick derecho para la cámara, A para saltar (mantenlo pulsado para tomar impulso) y RT para correr.',
+  touch: 'En pantallas táctiles: inclina un poco el joystick para caminar y llévalo hasta el tope para correr. Mantén pulsado Saltar para llegar más alto. Arrastra para girar la cámara y pellizca para acercar o alejar.',
+  pad: { sit: 'Sentarse', loaf: 'Modo pan', groom: 'Asearse', sleep: 'Dormir', swat: 'Zarpazo', jump: 'Saltar' },
+  loadingBody: 'Cargando el cuerpo y el pelaje', loadingMotion: 'Cargando las animaciones', preparing: 'Preparando la imagen',
+  noGpu: 'Esta página necesita WebGPU o WebGL 2. Ábrela en una versión reciente de Chrome, Edge o Safari, o activa la aceleración por hardware en la configuración del navegador.',
+  lost: 'La imagen se ha detenido. Recarga la página. Si sigue ocurriendo, baja la Calidad en Ajustes o cierra otras aplicaciones que consuman muchos recursos.',
+  failed: 'No se pudo cargar la página. Si el problema continúa después de recargarla, envía este mensaje al desarrollador:',
+};

@@ -12,22 +12,22 @@ export type RigId = 'soft' | 'side' | 'back' | 'flat' | 'sun';
 
 type RGB = readonly [number, number, number];
 /** up/side は空と壁の明るさ、key/rim は床に垂直な面での放射照度、shown は床の見えの明るさ */
-interface Time { ja: string; up: RGB; side: RGB; key: RGB; elevation: number; rim: RGB; lux: number; shown: number; window: boolean }
-interface Rig { ja: string; azimuth: number; elevation: number | null; soft: number; key: number; env: number; rim: number }
+interface Time { up: RGB; side: RGB; key: RGB; elevation: number; rim: RGB; lux: number; shown: number; window: boolean }
+interface Rig { azimuth: number; elevation: number | null; soft: number; key: number; env: number; rim: number }
 
 export const TIMES: Record<TimeId, Time> = {
-  studio: { ja: 'スタジオ', up: [0.62, 0.64, 0.66], side: [0.3, 0.304, 0.312], key: [5, 4.8, 4.5], elevation: 46, rim: [2.4, 2.45, 2.6], lux: 900, shown: 1.12, window: false },
-  morning: { ja: '朝', up: [0.42, 0.5, 0.62], side: [0.34, 0.37, 0.43], key: [6.4, 5.1, 3.6], elevation: 25, rim: [1.4, 1.6, 2], lux: 2500, shown: 1.2, window: true },
-  noon: { ja: '昼', up: [0.6, 0.76, 1.02], side: [0.44, 0.5, 0.58], key: [8, 7.6, 6.8], elevation: 62, rim: [1.4, 1.6, 2], lux: 12000, shown: 1.5, window: true },
-  evening: { ja: '夕方', up: [0.23, 0.225, 0.25], side: [0.33, 0.255, 0.2], key: [6.2, 3.9, 2], elevation: 15, rim: [1.1, 1.1, 1.3], lux: 280, shown: 0.7, window: true },
-  night: { ja: '夜', up: [0.02, 0.027, 0.046], side: [0.02, 0.023, 0.034], key: [0.24, 0.29, 0.39], elevation: 40, rim: [0.34, 0.24, 0.14], lux: 4, shown: 0.32, window: true },
+  studio: { up: [0.62, 0.64, 0.66], side: [0.3, 0.304, 0.312], key: [5, 4.8, 4.5], elevation: 46, rim: [2.4, 2.45, 2.6], lux: 900, shown: 1.12, window: false },
+  morning: { up: [0.42, 0.5, 0.62], side: [0.34, 0.37, 0.43], key: [6.4, 5.1, 3.6], elevation: 25, rim: [1.4, 1.6, 2], lux: 2500, shown: 1.2, window: true },
+  noon: { up: [0.6, 0.76, 1.02], side: [0.44, 0.5, 0.58], key: [8, 7.6, 6.8], elevation: 62, rim: [1.4, 1.6, 2], lux: 12000, shown: 1.5, window: true },
+  evening: { up: [0.23, 0.225, 0.25], side: [0.33, 0.255, 0.2], key: [6.2, 3.9, 2], elevation: 15, rim: [1.1, 1.1, 1.3], lux: 280, shown: 0.7, window: true },
+  night: { up: [0.02, 0.027, 0.046], side: [0.02, 0.023, 0.034], key: [0.24, 0.29, 0.39], elevation: 40, rim: [0.34, 0.24, 0.14], lux: 4, shown: 0.32, window: true },
 };
 export const RIGS: Record<RigId, Rig> = {
-  soft: { ja: 'やわらかい主光', azimuth: 42, elevation: null, soft: 5, key: 1, env: 1, rim: 1 },
-  side: { ja: '横から', azimuth: 96, elevation: 26, soft: 4, key: 1.25, env: 0.65, rim: 0.7 },
-  back: { ja: '逆光', azimuth: 158, elevation: 30, soft: 3.5, key: 1.35, env: 0.6, rim: 1.1 },
-  flat: { ja: '曇り', azimuth: 42, elevation: 60, soft: 14, key: 0.28, env: 1.3, rim: 0.3 },
-  sun: { ja: '日なた', azimuth: 55, elevation: null, soft: 0.8, key: 1.5, env: 0.8, rim: 0.4 },
+  soft: { azimuth: 42, elevation: null, soft: 5, key: 1, env: 1, rim: 1 },
+  side: { azimuth: 96, elevation: 26, soft: 4, key: 1.25, env: 0.65, rim: 0.7 },
+  back: { azimuth: 158, elevation: 30, soft: 3.5, key: 1.35, env: 0.6, rim: 1.1 },
+  flat: { azimuth: 42, elevation: 60, soft: 14, key: 0.28, env: 1.3, rim: 0.3 },
+  sun: { azimuth: 55, elevation: null, soft: 0.8, key: 1.5, env: 0.8, rim: 0.4 },
 };
 const SHADOW: Record<Quality, { size: number; search: number; taps: number; rim: boolean }> = {
   ultra: { size: 4096, search: 16, taps: 40, rim: true },

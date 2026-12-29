@@ -1,0 +1,44 @@
+/** 画面の文言（英語）。ほかの言語は、これと同じ形で書く */
+export const en = {
+  // 下の帯
+  controls: 'Controls', settings: 'Settings', camera: 'Camera', sound: 'Make a sound', support: 'Support on Ko-fi', language: 'Language',
+  views: { whole: 'Full body', front: 'Front', left: 'Side', back: 'Back', top: 'Top', face: 'Face', paws: 'Paws', soles: 'Paw pads', low: 'Cat’s-eye view' }, rotate: 'Auto-rotate',
+  open: 'Show', close: 'Hide', move: 'Move',
+  // 画風
+  style: 'Style', styles: { real: 'Realistic', paint: 'Painted' }, loadingPaint: 'Loading the painted style', paintFailed: 'The painted style could not be loaded. Check your connection and choose it again.',
+  // 猫
+  cat: 'Cat', breed: 'Type', breeds: { short: 'Japanese shorthair', coon: 'Maine Coon', kitten: 'Kitten' },
+  coat: 'Coat', coats: { kijishiro: 'Brown tabby & white', kijitora: 'Brown tabby', chatora: 'Orange tabby', mike: 'Calico', hachiware: 'Tuxedo', black: 'Black', white: 'White', mainecoon: 'Maine Coon tabby' },
+  pattern: 'Markings', furLength: 'Fur length', furDensity: 'Fur density', build: 'Build', eye: 'Eye color', eyes: { amber: 'Amber', yellow: 'Yellow', copper: 'Copper', green: 'Green', blue: 'Blue' },
+  autoPupil: 'Pupils react to light', pupil: 'Pupil size',
+  // 動き
+  motion: 'Motion', action: 'Action',
+  actions: {
+    Idle: 'Do as it likes', Walk: 'Walk', Trot: 'Trot', Run: 'Run', Sprint: 'Sprint', Stalk: 'Stalk', TurnLeft: 'Turn left', TurnRight: 'Turn right', Jump: 'Jump', RunJump: 'Running jump', Land: 'Land', Sit: 'Sit', Loaf: 'Loaf', LieDown: 'Lie down', Sleep: 'Sleep', Stretch: 'Stretch', Yawn: 'Yawn', Groom: 'Groom', WashFace: 'Wash face', ScratchEar: 'Scratch ear', ScratchWall: 'Sharpen claws', Knead: 'Knead', Meow: 'Meow', Purr: 'Purr', Hiss: 'Hiss', Sniff: 'Sniff', LookAround: 'Look around', RollOver: 'Roll over', Pounce: 'Pounce', PawTap: 'Swat', ShakeBody: 'Shake', Climb: 'Climb',
+  },
+  speed: 'Speed', tail: 'Tail', tailAuto: 'Follow mood', emotion: 'Mood', emotions: { calm: 'Calm', happy: 'Happy', curious: 'Curious', alert: 'Alert', irritated: 'Irritated', hunting: 'Hunting', startled: 'Startled', sleepy: 'Sleepy' },
+  reset: 'Back to the starting spot',
+  // 光と描画
+  lighting: 'Light and rendering', time: 'Time of day', times: { studio: 'Studio', morning: 'Morning', noon: 'Noon', evening: 'Evening', night: 'Night' },
+  light: 'Light', rigs: { soft: 'Soft key light', side: 'From the side', back: 'Backlight', flat: 'Overcast', sun: 'Direct sun' },
+  turn: 'Light angle', brightness: 'Brightness', quality: 'Quality', qualities: { ultra: 'Ultra (for photos)', high: 'High (default)', medium: 'Medium', low: 'Low' }, props: 'Show furniture',
+  // 確認
+  inspect: 'Inspect', pause: 'Pause', step: 'Next frame', slow: 'Slow motion', numbers: 'Numbers',
+  layers: { bones: 'Bones', joints: 'Joints', wire: 'Wireframe', contacts: 'Contact points', ik: 'IK targets', colliders: 'Colliders' },
+  stats: { triangles: 'Triangles', strands: 'Hairs', ratio: 'Pixel ratio', phase: 'Phase', pupil: 'Pupil', down: 'ground', up: 'air', load: 'load', slip: 'slip', feet: ['Hind L', 'Hind R', 'Front L', 'Front R'] },
+  // 操作
+  keys: [
+    ['W A S D', 'Walk (relative to the camera)'], ['Shift', 'Run (keep holding to sprint)'], ['Ctrl', 'Stalk'], ['Space', 'Jump'], ['Hold Space', 'Coil up and leap higher. If a ledge is just out of reach, the cat catches it and climbs up'], ['E', 'Sit'], ['Q', 'Meow (no sound)'], ['F', 'Swat'], ['G', 'Groom'], ['R', 'Stretch'], ['T', 'Sharpen claws'], ['Z', 'Sleep'], ['X', 'Hiss (no sound)'], ['C', 'Loaf'], ['V', 'Change the camera'], ['B', 'Switch between realistic and painted'],
+    ['Drag', 'Orbit'], ['Wheel', 'Zoom'], ['Right-drag', 'Pan'], ['Click', 'Make the cat look there'], ['Right-click', 'Make a sound there'],
+  ] as [key: string, does: string][],
+  gamepad: 'Gamepads work too: left stick to move, right stick for the camera, A to jump (hold to charge), RT to run.',
+  touch: 'On a touch screen: tilt the pad a little to walk, all the way to run. Hold Jump to leap higher. Drag to look around, pinch to zoom.',
+  // 画面のボタン。丸の中に入る短い言葉にする（ラテン文字で 8 字まで）
+  pad: { sit: 'Sit', loaf: 'Loaf', groom: 'Groom', sleep: 'Sleep', swat: 'Swat', jump: 'Jump' },
+  // 読み込みと失敗
+  loadingBody: 'Loading the body and fur', loadingMotion: 'Loading the animations', preparing: 'Getting ready to draw',
+  noGpu: 'This page needs WebGPU or WebGL 2. Open it in a recent version of Chrome, Edge or Safari, or turn on hardware acceleration in your browser settings.',
+  lost: 'Drawing stopped. Please reload the page. If it keeps happening, lower Quality in Settings or close other heavy apps.',
+  failed: 'The page could not be loaded. If reloading does not help, please send this message to the developer:',
+};
+export type Words = typeof en;
