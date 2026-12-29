@@ -19,6 +19,7 @@ interface Shared {
 }
 const sharedOf = new WeakMap<CatAssets, Shared>();
 
+const webgpu = (renderer: WebGPURenderer): boolean => (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
 function share(assets: CatAssets, webgpu: boolean): Shared {
   let s = sharedOf.get(assets);
   if (!s) {
@@ -68,7 +69,7 @@ export class CatModel implements CatModelApi {
   private readonly eyes = new EyeFrame();
   private readonly eyeRest: { bone: number; axes: Vector3[]; center: Vector3 }[];
   private readonly meshes: { near: SkinnedMesh; far: SkinnedMesh; shells: SkinnedMesh; parts: SkinnedMesh; eye: Mesh; tear: Mesh };
-  /** 毛 1 本ずつの計算は WebGPU だけ。WebGL2 では毛の層までにする */
+  /** 毛 1 本ずつの計算は WebGPU だけ。WebGL2 と、毛の素材を読めなかったときは、毛の層までにする */
   private readonly strands: boolean;
   /** 近くで描くときに初めて作る（1 匹で約 60MB） */
   private fur: CatFur | null = null;
@@ -94,12 +95,12 @@ export class CatModel implements CatModelApi {
   private preparing: Promise<void> | null = null;
 
   static async load(base: string, renderer: WebGPURenderer, onProgress?: (ratio: number) => void): Promise<CatModel> {
-    return new CatModel(await loadAssets(base, onProgress), renderer, base);
+    return new CatModel(await loadAssets(base, onProgress, webgpu(renderer)), renderer, base);
   }
 
   /** base は素材の置き場。絵画調の素材を後から読むのに使う */
   constructor(private readonly assets: CatAssets, private readonly renderer: WebGPURenderer, private readonly base = './cat/') {
-    this.strands = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+    this.strands = webgpu(renderer) && !!assets.fur;
     const info = assets.skeleton.bones, n = info.length, s = share(assets, this.strands);
     this.parent = Int16Array.from(info, (b) => b.parent);
     this.rest = Float32Array.from(info.flatMap((b) => b.head));
@@ -293,7 +294,7 @@ export class CatModel implements CatModelApi {
     const t = TIERS[ORDER[Math.min(this.tier, 1)]];
     if (!this.fur?.hair.visible) return;
     // 遠いほど本数を減らして 1 本を太くする。毛の量と影の濃さは変わらない
-    const all = this.fur.available, close = perMetre / Math.max(d - 0.22 * this.scale, 0.12), hair = this.assets.fur.meta.maxWidth * 0.66 * this.scale * close, full = Math.min(t.strands, all), l = this.level;
+    const all = this.fur.available, close = perMetre / Math.max(d - 0.22 * this.scale, 0.12), hair = this.assets.fur!.meta.maxWidth * 0.66 * this.scale * close, full = Math.min(t.strands, all), l = this.level;
     const share = Math.min(1, Math.max(0.3, (hair / t.minPixels) * 6));
     l.strands = Math.min(Math.round((full * share) / 2048) * 2048, all);
     l.drawn = t.drawn * share * this.now.furDensity;

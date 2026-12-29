@@ -1,6 +1,7 @@
 /** 素材の読み込み。何匹いても 1 度だけ読み、形・毛・絵を共有する。 */
 import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, type ColorSpace, type Wrapping } from 'three';
 import type { Palette, RGB } from './CatConfig';
+import { unpack, type Squeezed } from './unpack';
 
 export interface BoneInfo { name: string; parent: number; p: number[]; head: number[]; tail: number[]; axes: number[] }
 /** 骨の角度から補正シェイプの効き具合を求める式。bones は [骨, 軸, 全開の角度(度)] */
@@ -16,7 +17,7 @@ const TYPES = { f4: Float32Array, u4: Uint32Array, u2: Uint16Array, u1: Uint8Arr
 
 /** 目次つきのひとまとまりのファイル（tools/build_assets.py の Pack） */
 export class Pack<M> {
-  constructor(readonly meta: M & { arrays: Record<string, Entry> }, private readonly data: ArrayBuffer) {}
+  constructor(readonly meta: M & { arrays: Record<string, Entry> }, readonly data: ArrayBuffer) {}
   get<T extends Arr = Float32Array>(name: string): T {
     const e = this.meta.arrays[name];
     if (!e) throw new Error(`素材に ${name} がありません。npm run assets を実行してください`);
@@ -34,18 +35,20 @@ const TEXTURES: Record<TextureName, ColorSpace> = {
 export interface CatAssets {
   skeleton: SkeletonFile;
   mesh: Pack<MeshMeta>;
-  fur: Pack<FurMeta>;
+  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない */
+  fur: Pack<FurMeta> | null;
   palette: Palette;
   iris: RGB[];
   textures: Record<TextureName, Texture>;
 }
 
 const cache = new Map<string, Promise<CatAssets>>();
-export function loadAssets(base: string, onProgress?: (ratio: number) => void): Promise<CatAssets> {
-  let p = cache.get(base);
+export function loadAssets(base: string, onProgress?: (ratio: number) => void, strands = true): Promise<CatAssets> {
+  const key = `${base} ${strands}`;
+  let p = cache.get(key);
   if (!p) {
-    cache.set(base, (p = read(base, onProgress)));
-    p.catch(() => cache.delete(base));
+    cache.set(key, (p = read(base, strands, onProgress)));
+    p.catch(() => cache.delete(key));
   }
   return p;
 }
@@ -74,8 +77,8 @@ export function reader(base: string, onProgress?: (ratio: number) => void) {
   };
   const json = async <T>(name: string) => JSON.parse(new TextDecoder().decode(await fetchBuffer(name))) as T;
   const pack = async <M>(name: string) => {
-    const [meta, data] = await Promise.all([json<M & { arrays: Record<string, Entry> }>(`${name}.json`), fetchBuffer(`${name}.bin`)]);
-    return new Pack<M>(meta, data);
+    const [meta, data] = await Promise.all([json<M & Squeezed & { arrays: Record<string, Entry> }>(`${name}.json`), fetchBuffer(`${name}.bin`)]);
+    return new Pack<M>(meta, await unpack(data, meta));
   };
   const image = async <K extends string>(name: K, colorSpace: ColorSpace, wrapS: Wrapping = ClampToEdgeWrapping) => {
     const bitmap = await createImageBitmap(new Blob([await fetchBuffer(`${name}.avif`)], { type: 'image/avif' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -93,10 +96,22 @@ export function reader(base: string, onProgress?: (ratio: number) => void) {
   return { json, pack, image };
 }
 
-async function read(base: string, onProgress?: (ratio: number) => void): Promise<CatAssets> {
-  const { json, pack, image } = reader(base, onProgress);
+/** 毛の素材を裏で元に戻す。中身は照合してあり、違っていれば失敗になる。生え方の計算に、体の形（mesh）を使う */
+function grow(fur: Pack<FurMeta>, mesh: Pack<MeshMeta>): Promise<Pack<FurMeta>> {
+  return new Promise((done, fail) => {
+    const worker = new Worker(new URL('./furWorker.ts', import.meta.url), { type: 'module' }), end = (f: () => void) => { worker.terminate(); f(); };
+    worker.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => end(() => done(new Pack(fur.meta, data)));
+    worker.onerror = (e) => end(() => fail(new Error(e.message || '毛の素材を元に戻せません')));
+    worker.postMessage({ bytes: new Uint8Array(fur.data), surface: { pos: mesh.get('body.pos').slice(), tri: mesh.get<Uint32Array>('body.tri').slice() } });
+  });
+}
+
+async function read(base: string, strands: boolean, onProgress?: (ratio: number) => void): Promise<CatAssets> {
+  const { json, pack, image } = reader(base, onProgress), body = pack<MeshMeta>('mesh');
+  // 毛が戻せなくても、毛の層で描ける
+  const hairs = strands ? Promise.all([pack<FurMeta>('fur'), body]).then(([fur, mesh]) => grow(fur, mesh)).catch((e: unknown) => { console.error(e); return null; }) : null;
   const [skeleton, mesh, fur, { iris, ...palette }, ...images] = await Promise.all([
-    json<SkeletonFile>('skeleton.json'), pack<MeshMeta>('mesh'), pack<FurMeta>('fur'), json<Palette & { iris: RGB[] }>('coat.json'),
+    json<SkeletonFile>('skeleton.json'), body, hairs, json<Palette & { iris: RGB[] }>('coat.json'),
     ...(Object.keys(TEXTURES) as TextureName[]).map((k) => image(k, TEXTURES[k], k === 'iris' ? RepeatWrapping : ClampToEdgeWrapping)),
   ]);
   onProgress?.(1);

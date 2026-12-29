@@ -12,9 +12,9 @@ npm install
 npm run dev        # http://127.0.0.1:5293/
 ```
 
-公開用に書き出すときは `npm run build`。`dist/` を、そのまま静的なファイルとして置けます。
+公開用に書き出すときは `npm run build`。`dist/` を、そのまま静的なファイルとして置けます。網目・動き・毛束の素材は、このとき中身を変えずに小さくまとまります。始めの 1 回に読む量は約 5 MB、絵画調に切り替えるとさらに約 5 MB です。
 
-WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛は 1 本ずつではなく、層を重ねた表し方になります。`?gl` を付けると、WebGL 2 を試せます。
+WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛は 1 本ずつではなく、層を重ねた表し方になります（毛の素材 `fur.bin` は読みません）。`?gl` を付けると、WebGL 2 を試せます。
 
 ## 操作
 
@@ -123,7 +123,7 @@ renderer.render(scene, camera);
 ## ほかのプロジェクトへ移す
 
 1. `src/cat/` をそのまま写す。`src/viewer/` は要りません。
-2. `public/cat/` を写す。残りは約 28 MB です。絵画調を使わないなら、`paint*` の約 5.6 MB も除けます。
+2. `public/cat/` を写す。残りは約 15 MB です。絵画調を使わないなら、`paint*` の約 6 MB も除けます。`npm run build` で出来る `dist/cat/` は、同じ中身の小さい版（約 10 MB）で、どちらも同じように読めます。毛の素材は Web Worker で元に戻すので、`src/cat/furWorker.ts` を扱えるまとめ役（Vite など）を使ってください。
 3. `three` 0.188.0 を入れる。ほかの依存はありません。版を変えたら、毛が出るかを必ず見てください（材質の内部の仕組みを使っているため）。
 4. `tsconfig.json` を `"moduleResolution": "bundler"` と `"allowImportingTsExtensions": true` にする。
 5. `World` を書いてつなぐ。

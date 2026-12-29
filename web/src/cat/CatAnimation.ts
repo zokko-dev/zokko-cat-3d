@@ -2,6 +2,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, QUATS, SCALARS, channel, type Ctl, type Rig } from './CatSkeleton.ts';
 import { type Gait, GAITS } from './CatLocomotion.ts';
+import { unpack, type Squeezed } from './unpack.ts';
 import { RAD, clamp, fromRotVec, rotZ, toRotVec } from './CatMath.ts';
 
 interface ClipFile {
@@ -16,7 +17,7 @@ interface ClipFile {
   span: number[];
   offset: number;
 }
-interface MotionFile {
+interface MotionFile extends Squeezed {
   scale: number;
   fps: number;
   channels: [string, number][];
@@ -140,7 +141,7 @@ export async function loadMotion(base: string): Promise<Motion> {
     return r;
   };
   const [j, b] = await Promise.all([get('motion.json').then((r) => r.json() as Promise<MotionFile>), get('motion.bin').then((r) => r.arrayBuffer())]);
-  return parseMotion(j, b);
+  return parseMotion(j, await unpack(b, j));
 }
 
 /** 世界での置き場所（作業寸法） */

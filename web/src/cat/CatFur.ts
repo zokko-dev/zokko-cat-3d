@@ -39,7 +39,7 @@ const sharedOf = new WeakMap<CatAssets, Shared>();
 function share(assets: CatAssets): Shared {
   const found = sharedOf.get(assets);
   if (found) return found;
-  const { mesh, fur } = assets, pos = mesh.get('body.pos'), n = pos.length / 3, tri = mesh.get<Uint32Array>('body.tri'), words = (k: string) => new Uint32Array(mesh.get<Uint8Array>(k).slice().buffer), joint = words('body.joint'), weight = words('body.weight'), fat = mesh.get('body.fat');
+  const { mesh } = assets, fur = assets.fur!, pos = mesh.get('body.pos'), n = pos.length / 3, tri = mesh.get<Uint32Array>('body.tri'), words = (k: string) => new Uint32Array(mesh.get<Uint8Array>(k).slice().buffer), joint = words('body.joint'), weight = words('body.weight'), fat = mesh.get('body.fat');
   const rest = new Float32Array(n * 4), vertex = new Uint32Array(n * 2);
   for (let i = 0; i < n; i++) { rest.set(pos.subarray(i * 3, i * 3 + 3), i * 4); rest[i * 4 + 3] = fat[i]; vertex[i * 2] = joint[i]; vertex[i * 2 + 1] = weight[i]; }
   // 語ごとに並んだファイル → 1 本ずつ
@@ -118,7 +118,7 @@ export class CatFur {
 
   /** weights: 補正シェイプの効き具合。並びは mesh.json の morphs。中身は毎フレーム書き換わる */
   constructor(assets: CatAssets, look: LookUniforms, boneMatrices: Float32Array, weights: number[], cat: PerCat) {
-    const s = (this.s = share(assets)), { meta } = assets.fur, u = this.u, M = meta.count, one = uint(1);
+    const s = (this.s = share(assets)), { meta } = assets.fur!, u = this.u, M = meta.count, one = uint(1);
     this.bones = new StorageBufferAttribute(boneMatrices, 4);
     const bones = storage(this.bones, 'vec4').toReadOnly(), weight = uniformArray(weights, 'float');
     const pos = buffer(s.vertices, 4, 'vec4'), nrm = buffer(s.vertices, 4, 'vec4'), spring = buffer(meta.clumps * 3, 4, 'vec4'), points = buffer(M * MAX_POINTS, 4, 'uvec4', true), color = buffer(M * MAX_POINTS, 1, 'uint', true), lit = buffer(M * MAX_POINTS, 1, 'uint', true);
