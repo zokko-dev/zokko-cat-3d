@@ -10,7 +10,7 @@
   "scripts": {
     "assets": "tools/assets.sh",
     "assets:paint": "uv run --quiet --python 3.12 --with numpy --with scipy --with 'pillow>=11.3' python tools/paint_assets.py .. public/cat public/cat",
-    "assets:lite": "node tools/lite.ts public/cat && uv run --quiet --python 3.12 --with numpy --with 'pillow>=11.3' python tools/lite_textures.py public/cat",
+    "assets:lite": "node tools/lite.ts public/cat && uv run --quiet --python 3.12 --with numpy --with scipy --with 'pillow>=11.3' python tools/lite_textures.py public/cat",
     "dev": "vite --port 5293 --strictPort",
     "dev:render": "KIJI_DEV=render vite --port 5291 --strictPort",
     "dev:motion": "vite --config dev/motion.config.ts --port 5292 --strictPort",

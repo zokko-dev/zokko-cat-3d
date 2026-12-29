@@ -35,6 +35,8 @@ test('軽量版: 写実の版と同じ骨と補正シェイプを使い、全部
   expect(Math.max(...view('body.vid', Uint16Array))).toBe(points - 1);
   for (let i = 0; i < weight.length; i += 4) expect(weight[i] + weight[i + 1] + weight[i + 2] + weight[i + 3]).toBe(255);
   expect([...view('body.morphCount', Uint16Array)].reduce((a, b) => a + b, 0)).toBe(lite.arrays['body.morphAt'][2]);
+  const kind = view('parts.extra', Uint8Array), uv = view('parts.uv', Uint16Array), root = [...kind].flatMap((k, i) => (k === lite.kinds.claws ? [uv[i * 2 + 1]] : []));
+  expect(Math.min(...root)).toBeGreaterThan(32000);                                                 // 爪の根元（最大の値）が、桁あふれで 0 に戻っていない
   const images = ['coat0', 'coat1', 'coat2', 'surface', 'mask', 'skin', 'iris'].reduce((n, k) => n + file(`lite_${k}.avif`).length, 0);
   expect(images + squeeze(bin, lite).data.length).toBeLessThan(700e3);
 });

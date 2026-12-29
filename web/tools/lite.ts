@@ -20,6 +20,8 @@ const NEAR = 14000, FAR = 3500, SMALL = 0.3;
 const STEP = 1e-4, MORPH = 2.5e-4, FAINT = 4e-4;
 /** 絵の座標の刻みの数と、骨の重みの刻み（255 段階のうち） */
 const UV = 4096, SHARE = 5;
+/** 耳だけに付いた頂点の、毛並みの厚みの上限 (m) */
+const EAR_HIGH = 1.2e-3;
 /** ひげ 1 本の輪の数と、輪の角の数 */
 const RINGS = 5, SIDES = 3;
 
@@ -65,9 +67,16 @@ place('body.pos', points.map((p) => row(pos, p, 3)));
 const bound = points.map((p) => skin(joint, weight, p));
 add('body.joint', Uint8Array.from(bound.flatMap((b) => b.bone)), 4);
 add('body.weight', Uint8Array.from(bound.flatMap((b) => b.share)), 4);
-for (const k of ['fat', 'high', 'long']) {
-  const a = get(`body.${k}`), top = points.reduce((m, p) => Math.max(m, a[p]), 0);
-  add(`body.${k}`, Uint8Array.from(points, (p) => Math.round((a[p] / top) * 255)), 1, top / 255);
+// 毛並みの厚みと伸びやすさ。1 枚の面で毛を表すので、隣と急に違うと、長毛で面が折れて突き出る。隣とならし、耳の付け根（写実では耳の中の長い毛がある所）は薄くする
+const ears = (JSON.parse(readFileSync(`${dir}/skeleton.json`, 'utf8')) as { bones: { name: string }[] }).bones.map((b) => b.name.startsWith('ear_'));
+const onEar = bound.map((b) => b.bone.reduce((s, j, k) => s + (ears[j] ? b.share[k] / 255 : 0), 0)), beside = points.map(() => new Set<number>());
+for (let i = 0; i < n1.length; i++) { const a = point.get(vid[n1[i]])!, b = point.get(vid[n1[i % 3 === 2 ? i - 2 : i + 1]])!; beside[a].add(b); beside[b].add(a); }
+for (const [k, times] of [['fat', 0], ['high', 2], ['long', 6]] as const) {
+  const a = get(`body.${k}`);
+  let v = points.map((p, i) => (k === 'fat' ? a[p] : Math.min(a[p], k === 'high' ? EAR_HIGH / Math.max(onEar[i], 1e-3) : 1) * (k === 'long' ? 1 - onEar[i] : 1)));
+  for (let t = 0; t < times; t++) v = v.map((x, i) => (x + [...beside[i]].reduce((s, j) => s + v[j], 0) / beside[i].size) / 2);
+  const top = v.reduce((m, x) => Math.max(m, x), 0);
+  add(`body.${k}`, Uint8Array.from(v, (x) => Math.round((x / top) * 255)), 1, top / 255);
 }
 // 補正シェイプは、形ごとに頂点の番号の順で並べる（mesh.bin は頂点ごと）。隣の頂点と似た値が続くので、よく縮む
 const start = get('body.morphStart'), morph = get('body.morph'), unit = meta.morphScale / 32767, moves = meta.morphs.map((): number[][] => []);
@@ -109,7 +118,7 @@ for (const [name, k] of Object.entries(meta.kinds)) {
 add('parts.index', Uint16Array.from(faces), 1);
 place('parts.pos', kept.map((k) => k.p));
 add('parts.normal', Int16Array.from(kept.flatMap((k) => k.n.map((v) => Math.round(v * 24) * 1365))), 3);
-add('parts.uv', Uint16Array.from(kept.flatMap((k) => [0, Math.round(k.v / 256) * 256])), 2);
+add('parts.uv', Uint16Array.from(kept.flatMap((k) => [0, Math.min(65535, Math.round(k.v / 256) * 256)])), 2);
 const hung = kept.map((k) => skin(pj, pw, k.from));
 add('parts.joint', Uint8Array.from(hung.flatMap((b) => b.bone)), 4);
 add('parts.weight', Uint8Array.from(hung.flatMap((b) => b.share)), 4);

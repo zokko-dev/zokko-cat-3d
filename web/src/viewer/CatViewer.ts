@@ -378,7 +378,7 @@ export class CatViewer {
         await Promise.all([this.cat.model.prepare?.(style, (r) => live && this.onStyle?.(r, style)), style === 'paint' && (this.painting ??= this.makePaint().catch((e: unknown) => { this.painting = null; throw e; }))]);
         this.ready.add(style);
       } catch (e) {
-        this.style_ = this.drawn;
+        if (this.style_ === style) this.style_ = this.drawn;                                        // 待つ間に別の画風を選んでいたら、そちらを待つ
         throw e;
       } finally {
         live = false;

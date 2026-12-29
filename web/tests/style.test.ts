@@ -51,3 +51,18 @@ test('軽量で始めて写実を読めなかったら軽量へ戻る。読む�
   expect(looks).toEqual(['paint']);
   expect(viewer.nextStyle).toBe('lite');
 });
+
+test('前に選んだ画風が読めなくても、後から選んだ画風は取り消さない', async () => {
+  const looks: string[] = [], wait: Record<string, { done: () => void; fail: () => void }> = {};
+  const viewer = Object.assign(Object.create(CatViewer.prototype) as object, {
+    style_: 'real', drawn: 'real', ready: new Set(['real']), painting: Promise.resolve({}), paint: null, renderer: {}, debug: { on: {} }, onStyle: null,
+    cat: cat(looks, (style) => new Promise((done, fail) => (wait[style] = { done, fail: () => fail(new Error('読めない')) }))),
+  }) as unknown as InstanceType<typeof CatViewer>;
+  const lite = viewer.setStyle('lite'), paint = viewer.setStyle('paint');
+  wait.lite.fail();
+  await expect(lite).rejects.toThrow('読めない');
+  expect(viewer.style).toBe('paint');
+  wait.paint.done();
+  await paint;
+  expect(looks).toEqual(['paint']);
+});

@@ -45,8 +45,8 @@ async function start(): Promise<void> {
     progress.value = ratio;
     message.textContent = what;
   };
-  // 前に選んだ画風で始める。無ければ、スマートフォンは絵画調、ほかは写実。URL の指定と、撮影（t）が優先
-  if (!query.has('style') && !query.has('t')) query.set('style', remembered() ?? (phone() ? 'paint' : 'real'));
+  // 前に選んだ画風で始める。無ければ、スマートフォンは軽量、ほかは写実。URL の指定と、撮影（t）が優先
+  if (!query.has('style') && !query.has('t')) query.set('style', remembered() ?? (phone() ? 'lite' : 'real'));
   const asked = query.get('style') ?? '', style = Object.hasOwn(STYLES, asked) ? (asked as Style) : 'real';
   if (style === 'paint') import('./cat/CatPaint').then((m) => m.loadPaint('./cat/')).catch(() => { /* 使うときにもう一度読む */ });      // 体と並べて先に読み始める
   await viewer.load(async (stage, renderer) => {

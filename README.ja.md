@@ -2,7 +2,7 @@
 
 ブラウザと Unreal Engine で動く、日本の家猫。左前足だけが白いキジ白の短毛で、動きは 79 本。毛を 1 本ずつ描く写実、手で塗ったような絵画調、毛を絵に焼き込んだ軽量を、いつでも切り替えられる。
 
-**すぐに遊べる: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja)**（約 5 MB。[軽量で始める](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=lite)と 1.5 MB）
+**すぐに遊べる: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja)**（約 5 MB。[軽量](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=lite)で始まるスマートフォンでは 1.5 MB）
 
 チップで応援: [ko-fi.com/zokko](https://ko-fi.com/zokko) ・ [English](README.md)
 

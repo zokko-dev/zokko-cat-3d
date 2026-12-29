@@ -2,7 +2,7 @@
 
 A Japanese house cat for the browser and Unreal Engine: a brown tabby and white shorthair with one white front paw, 79 animations, hair drawn strand by strand, plus a painted look and a lightweight one you can switch to at any time.
 
-**Play with it now: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/)** (about 5 MB, or [1.5 MB in the light style](https://zokko-dev.github.io/zokko-cat-3d/?style=lite))
+**Play with it now: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/)** (about 5 MB; 1.5 MB on phones, which start in the [light style](https://zokko-dev.github.io/zokko-cat-3d/?style=lite))
 
 Leave a tip: [ko-fi.com/zokko](https://ko-fi.com/zokko) · [日本語](README.ja.md)
 
