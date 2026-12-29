@@ -32,7 +32,7 @@ function share(assets: CatAssets, webgpu: boolean): Shared {
     shells.boundingSphere = near.boundingSphere;
     shells.instanceCount = layers;
     s = {
-      geometry: { near, far: skinned(assets, 'body.index2', false), shells, parts: small(assets, 'parts', 1), eye: small(assets, 'eye', 4), tear: small(assets, 'tear', 4) },
+      geometry: { near, far: skinned(assets, 'body.index2', true), shells, parts: small(assets, 'parts', 1), eye: small(assets, 'eye', 4), tear: small(assets, 'tear', 4) },
       material: { far: bodyMaterial(assets.textures, false), bed: bodyMaterial(assets.textures, true, 0.12), shells: shellMaterial(assets.textures, layers, webgpu), parts: partsMaterial(assets.mesh.meta.kinds, webgpu) },
     };
     sharedOf.set(assets, s);

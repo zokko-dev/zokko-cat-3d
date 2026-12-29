@@ -207,8 +207,8 @@ const thickness = (cat: ReturnType<typeof perCat>) => {
 /** 毛 1 本ずつを描かない段階の色。毛どうしで散った光のぶん、彩度が下がり、黒もわずかに明るい */
 const settled = (c: N): N => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.86).add(0.006);
 
-/** 体の表面。毛の生えている所は、上に毛があるとき(under)は根元の暗い色、ないとき(遠景)は毛並みの平均の色にする。lift は毛並みの厚みのどこまで持ち上げるか */
-export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 1): SkinMaterial {
+/** 体の表面。毛の生えている所は、上に毛があるとき(under)は根元の暗い色、ないとき(遠景)は毛並みの平均の色にする。lift は毛並みの厚みのどこまで持ち上げるか。fine は、間引いていない細かい網目に使うとき */
+export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 1, fine = false): SkinMaterial {
   const cat = perCat(), surface = texture(tex.surface), mask = texture(tex.mask), hairy = mask.z, a = cat.a(), b = cat.b();
   const m = new SkinMaterial(surface.z.mul(under ? 0.7 : 0.25));
   m.userData.softShadow = false;                                                                                                       // 舞台の影の標本を減らす合図（Light.ts）
@@ -223,7 +223,7 @@ export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 
     m.normalNode = under ? bump : mix(bump, normalView, hairy.mul(0.4)).normalize();
   }
   const wet = ss(0.3, 0.42, surface.y).mul(0.7).add(0.25);                                                                              // まぶたの縁は濡れて暗い
-  m.specularIntensityNode = mix(tex.normal ? wet : wet.mul(ss(0.35, 0.8, surface.x)), float(0.1), hairy);                              // 法線の絵が無いと、喉の奥の広い面がそろって光るので、くぼみのつやを消す
+  m.specularIntensityNode = mix(fine ? wet : wet.mul(ss(0.35, 0.8, surface.x)), float(0.1), hairy);                                  // 間引いた網目では、喉の奥の広い面がそろって光るので、くぼみのつやを消す
   const { fat, high } = thickness(cat);
   m.positionNode = positionLocal.add(normalLocal.mul(fat.add(high.mul(lift))));
   return m;

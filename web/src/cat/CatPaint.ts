@@ -160,7 +160,7 @@ const shapesOf = new WeakMap<PaintAssets, Shapes>();
 function shapes(assets: CatAssets, paint: PaintAssets): Shapes {
   let s = shapesOf.get(paint);
   if (!s) {
-    const body = (['body.index', 'body.index1', 'body.index2'] as const).map((k, i) => skinned(assets, k, i < 2).deleteAttribute('tangent')) as unknown as Shapes['body'];      // tangent（毛の寝る向き）があると、法線の絵の軸に使われてしまう
+    const body = (['body.index', 'body.index1', 'body.index2'] as const).map((k) => skinned(assets, k, true).deleteAttribute('tangent')) as unknown as Shapes['body'];      // tangent（毛の寝る向き）があると、法線の絵の軸に使われてしまう
     shapesOf.set(paint, (s = { body, tufts: tuftGeometry(assets, paint.pack), parts: small(assets, 'parts', 1), eye: small(assets, 'eye', 4) }));
   }
   return s;

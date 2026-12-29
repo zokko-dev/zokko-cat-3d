@@ -40,3 +40,10 @@ test('軽量版: 写実の版と同じ骨と補正シェイプを使い、全部
   const images = ['coat0', 'coat1', 'coat2', 'surface', 'mask', 'skin', 'iris'].reduce((n, k) => n + file(`lite_${k}.avif`).length, 0);
   expect(images + squeeze(bin, lite).data.length).toBeLessThan(700e3);
 });
+
+test('間引いた網目にも、口の中が残っている（無いと、あくびや威嚇で向こうが透ける）', () => {
+  const { arrays } = json('mesh.json'), bin = file('mesh.bin').buffer, u4 = (name: string) => new Uint32Array(bin, arrays[name][3], arrays[name][2]), bare = new Uint8Array(bin, arrays['body.bare'][3], arrays['body.bare'][2]), vid = u4('body.vid');
+  const inside = (index: Uint32Array) => { let n = 0; for (let i = 0; i < index.length; i += 3) n += bare[vid[index[i]]] & bare[vid[index[i + 1]]] & bare[vid[index[i + 2]]]; return n; };
+  expect(inside(u4('body.index1'))).toBeGreaterThan(200);
+  expect(inside(u4('body.index2'))).toBeGreaterThan(40);
+});

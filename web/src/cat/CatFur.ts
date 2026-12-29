@@ -266,7 +266,7 @@ export class CatFur {
     const vid = attribute('vid', 'uint');
     const thick = () => { const h = s.thick.element(vid).toVar(); return h.x.mul(mix(float(1), u.length, h.y.mul(LONG).min(1.15)).pow(RISE)); };
     const surface = (extra: N) => { const p = pos.r.element(vid).toVar(); return p.xyz.add(nrm.r.element(vid).xyz.mul(p.w.mul(u.fat).add(extra))); };
-    const under = bodyMaterial(assets.textures, true);
+    const under = bodyMaterial(assets.textures, true, 1, true);
     under.positionNode = Fn(() => { T.normalLocal.assign(nrm.r.element(vid).xyz); return surface(thick().mul(BED)); })();
     (under as N).castShadowPositionNode = Fn(() => surface(thick().mul(0.75)))();
     this.body = new Mesh(s.body, under);
