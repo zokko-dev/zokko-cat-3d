@@ -10,6 +10,30 @@ ue/Tools/kiji.sh py ue/Tools/import_all.py $PWD/export      # export/ を全部�
 ue/Tools/kiji.sh play                                       # 猫を操作する
 ```
 
+マップ `/Game/Kijishiro/Maps/Studio` を開いて再生すれば、すぐに見られます。
+
+## 自分のプロジェクトへ入れる
+
+別のプロジェクトへ実際に移す試験はしていません。
+
+1. プラグイン HairStrands、AlembicHairImporter、PythonScriptPlugin、EditorScriptingUtilities を有効にする。
+2. `r.SkinCache.CompileShaders=True` を入れて再起動する。毛が体に付いて動くために要ります。
+3. `KijishiroCat.h` と `KijishiroCat.cpp` を自分のモジュールへ移し、`KIJISHIROLAB_API` を自分のモジュール名に置き換えてビルドする。Build.cs には `KijishiroLab.Build.cs` にあるモジュールを足す。
+4. エディターを閉じ、`Content/Kijishiro` を自分の Content へコピーする。モジュール名を変えたときは、`DA_Kijishiro` だけを `import_all.py <export> set,map` で作り直す。
+5. レベルに `KijishiroCat` を置き、Set に `DA_Kijishiro` を指定する。
+
+| 名前 | 働き |
+|---|---|
+| `PlayClip("Meow")` / `StopClip()` | 動きを 1 本再生する。名前は、アニメーションのアセット名から `AS_` を除いた物 |
+| 移動の速さ | Idle・Walk（44 cm/s）・Trot（92 cm/s）・Run（3.0 m/s）を自動で混ぜる |
+| `HearSound(場所, 大きさ)` | 近い耳から向き、大きい音なら頭も向く |
+| `LookAt(場所, 秒)` | 視線と頭を向ける。時間が過ぎると、自分で見回す |
+| `Mood` | Calm・Alert・Irritated・Friendly。尾と耳に表れる |
+| `PupilOverride` / `LuxScale` | 瞳孔の固定と、明るさの単位の換算。太陽を 10 前後で組んでいるなら `LuxScale` は 10000 |
+| `bSimulateFur` | 毛の物理。初期値は切 |
+
+毛を 1 本ずつ描く近景では、猫だけで GPU を 5〜7 ms 使います（M5 Pro、1080p）。足りなければ、カードへ切り替える距離（約 2.9 m）を近づけます。
+
 ## 画風の切り替え（写実・絵画調）
 
 骨・動き・当たり判定は共通で、見た目だけが替わります。初期値は写実です。
