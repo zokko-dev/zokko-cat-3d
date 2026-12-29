@@ -331,16 +331,8 @@ export class CatViewer {
     this.marker.visible = true;
     this.markerAge = 0;
   }
-  /** 物音。場所を省くと、猫のまわりのどこか */
-  makeSound(at?: THREE.Vector3, loudness = 0.7): void {
-    if (!at) {
-      const a = this.heading() + (0.6 + Math.random() * 2) * (Math.random() < 0.5 ? -1 : 1);
-      this.focus('body', this.spot);
-      this.spot.x += Math.sin(a) * 1.1;
-      this.spot.z += Math.cos(a) * 1.1;
-      this.spot.y = 0;
-      at = this.spot;
-    }
+  /** その場所で物音を立てて、猫に聞かせる */
+  makeSound(at: THREE.Vector3, loudness = 0.7): void {
     this.mark(at);
     this.cat.hear(at.x, at.y, at.z, loudness);
     this.tick(at);

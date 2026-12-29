@@ -1,7 +1,7 @@
 import type { Words } from './en';
 
 export const words: Words = {
-  controls: '조작법', settings: '설정', camera: '시점', sound: '소리 내기', support: 'Ko-fi 후원', language: '언어',
+  controls: '조작법', settings: '설정', camera: '시점', support: 'Ko-fi 후원', language: '언어',
   views: { whole: '전신', front: '앞', left: '옆', back: '뒤', top: '위', face: '얼굴', paws: '발', soles: '젤리', low: '고양이 시점' }, rotate: '자동 회전',
   open: '펼치기', close: '접기', move: '이동',
   style: '화풍', styles: { real: '실사', paint: '회화풍' }, loadingPaint: '회화풍을 불러오는 중', paintFailed: '회화풍을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 선택해 주세요.',

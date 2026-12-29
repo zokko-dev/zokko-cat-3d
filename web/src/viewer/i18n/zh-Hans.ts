@@ -1,7 +1,7 @@
 import type { Words } from './en';
 
 export const words: Words = {
-  controls: '操作', settings: '设置', camera: '视角', sound: '弄出声响', support: 'Ko-fi 赞助', language: '语言',
+  controls: '操作', settings: '设置', camera: '视角', support: 'Ko-fi 赞助', language: '语言',
   views: { whole: '全身', front: '正面', left: '侧面', back: '背面', top: '俯视', face: '脸部', paws: '爪子', soles: '肉垫', low: '猫咪视角' }, rotate: '自动旋转',
   open: '展开', close: '收起', move: '移动',
   style: '画风', styles: { real: '写实', paint: '绘画' }, loadingPaint: '正在加载绘画风格', paintFailed: '绘画风格加载失败。请检查网络连接，然后重新选择。',

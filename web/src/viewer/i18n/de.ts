@@ -1,7 +1,7 @@
 import type { Words } from './en';
 
 export const words: Words = {
-  controls: 'Steuerung', settings: 'Einstellungen', camera: 'Kamera', sound: 'Geräusch', support: 'Via Ko-fi spenden', language: 'Sprache',
+  controls: 'Steuerung', settings: 'Einstellungen', camera: 'Kamera', support: 'Via Ko-fi spenden', language: 'Sprache',
   views: { whole: 'Gesamt', front: 'Vorne', left: 'Seite', back: 'Hinten', top: 'Oben', face: 'Gesicht', paws: 'Pfoten', soles: 'Ballen', low: 'Augenhöhe' }, rotate: 'Auto-Rotation',
   open: 'Einblenden', close: 'Ausblenden', move: 'Bewegen',
   style: 'Stil', styles: { real: 'Realistisch', paint: 'Gemalt' }, loadingPaint: 'Gemalter Stil wird geladen', paintFailed: 'Der gemalte Stil konnte nicht geladen werden. Prüfe die Verbindung und wähle ihn erneut aus.',

@@ -1,7 +1,7 @@
 import type { Words } from './en';
 
 export const words: Words = {
-  controls: 'Commandes', settings: 'Réglages', camera: 'Caméra', sound: 'Faire un bruit', support: 'Soutenir sur Ko-fi', language: 'Langue',
+  controls: 'Commandes', settings: 'Réglages', camera: 'Caméra', support: 'Soutenir sur Ko-fi', language: 'Langue',
   views: { whole: 'En entier', front: 'De face', left: 'De profil', back: 'De dos', top: 'Du dessus', face: 'Tête', paws: 'Pattes', soles: 'Coussinets', low: 'À sa hauteur' }, rotate: 'Rotation auto',
   open: 'Afficher', close: 'Masquer', move: 'Déplacement',
   style: 'Style', styles: { real: 'Réaliste', paint: 'Peinture' }, loadingPaint: 'Chargement du style peinture', paintFailed: 'Impossible de charger le style peinture. Vérifiez votre connexion, puis sélectionnez-le à nouveau.',

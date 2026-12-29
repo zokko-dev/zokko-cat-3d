@@ -143,7 +143,7 @@ export class Panel {
     });
     const auto = this.button(t.rotate, () => (orbit.auto = !orbit.auto));
     this.sync.push(() => pressed(auto, orbit.auto));
-    const main = el('nav', { className: 'main', ariaLabel: t.camera }, this.helpButton, el('div', { className: 'views' }, ...views, auto), this.button(t.sound, () => this.v.makeSound()), this.settingsButton);
+    const main = el('nav', { className: 'main', ariaLabel: t.camera }, this.helpButton, el('div', { className: 'views' }, ...views, auto), this.settingsButton);
     main.addEventListener('click', () => this.refresh());
     return el('div', { className: 'bar' }, main, this.links());
   }

@@ -1,7 +1,7 @@
 import type { Words } from './en';
 
 export const words: Words = {
-  controls: '操作說明', settings: '設定', camera: '視角', sound: '製造聲響', support: '在 Ko-fi 贊助', language: '語言',
+  controls: '操作說明', settings: '設定', camera: '視角', support: '在 Ko-fi 贊助', language: '語言',
   views: { whole: '全身', front: '正面', left: '側面', back: '背面', top: '上方', face: '臉部', paws: '貓掌', soles: '肉球', low: '貓咪視角' }, rotate: '自動旋轉',
   open: '展開', close: '收合', move: '移動',
   style: '畫風', styles: { real: '寫實', paint: '繪畫風' }, loadingPaint: '正在載入繪畫風', paintFailed: '無法載入繪畫風。請檢查網路連線，然後再選一次。',

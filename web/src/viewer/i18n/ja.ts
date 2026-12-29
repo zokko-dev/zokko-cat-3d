@@ -1,7 +1,7 @@
 import type { Words } from './en';
 
 export const words: Words = {
-  controls: '操作', settings: '設定', camera: '視点', sound: '音を鳴らす', support: 'Ko-fi で応援', language: '言語',
+  controls: '操作', settings: '設定', camera: '視点', support: 'Ko-fi で応援', language: '言語',
   views: { whole: '全身', front: '正面', left: '側面', back: '背面', top: '上面', face: '顔', paws: '足先', soles: '肉球', low: '猫目線' }, rotate: '自動回転',
   open: '開く', close: '閉じる', move: '移動',
   style: '画風', styles: { real: '写実', paint: '絵画調' }, loadingPaint: '絵画調を読み込んでいます', paintFailed: '絵画調を読み込めませんでした。通信を確かめて、もう一度選んでください',

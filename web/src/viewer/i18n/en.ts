@@ -1,7 +1,7 @@
 /** 画面の文言（英語）。ほかの言語は、これと同じ形で書く */
 export const en = {
   // 下の帯
-  controls: 'Controls', settings: 'Settings', camera: 'Camera', sound: 'Make a sound', support: 'Support on Ko-fi', language: 'Language',
+  controls: 'Controls', settings: 'Settings', camera: 'Camera', support: 'Support on Ko-fi', language: 'Language',
   views: { whole: 'Full body', front: 'Front', left: 'Side', back: 'Back', top: 'Top', face: 'Face', paws: 'Paws', soles: 'Paw pads', low: 'Cat’s-eye view' }, rotate: 'Auto-rotate',
   open: 'Show', close: 'Hide', move: 'Move',
   // 画風
