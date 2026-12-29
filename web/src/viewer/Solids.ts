@@ -1,0 +1,123 @@
+/** 舞台の置き物の形と、地面・壁の問い合わせ。描画には触れないので、動きの検査でも同じ物を使う。 */
+import type { Ground, World } from '../cat/types';
+
+/** 置き物 1 つ。x,z は底の中心、yaw は y 軸まわり。y1 は上面の高さ。y2 があれば坂で、局所 -x の端が y2、+x の端が y1 */
+export interface Solid {
+  round?: boolean;
+  x: number; z: number; yaw: number;
+  hx: number; hz: number;
+  y1: number; y2?: number;
+  surface: string;
+  /** x の両どなりに別の置き物が続いている。中に入った物は z の側へ出す */
+  joined?: boolean;
+}
+type Spot = World['spots'][number];
+
+const STEP = { rise: 0.11, run: 0.26, count: 4, width: 0.7 };
+const DECK = { x: 1.05, z: -2.15, half: 0.34, ramp: 1.5 };
+const top = STEP.rise * STEP.count;
+const box = (x: number, z: number, hx: number, hz: number, y1: number, yaw = 0, surface = 'wood'): Solid => ({ x, z, hx, hz, y1, yaw, surface });
+
+const deck = (x: number, hx: number, y1: number): Solid => ({ ...box(x, DECK.z, hx, STEP.width / 2, y1), joined: true });
+export const STAIRS = Array.from({ length: STEP.count - 1 }, (_, i) => deck(DECK.x - DECK.half - STEP.run * (STEP.count - 1.5 - i), STEP.run / 2, STEP.rise * (i + 1)));
+export const LANDING = deck(DECK.x, DECK.half, top);
+export const RAMP: Solid = { ...deck(DECK.x + DECK.half + DECK.ramp / 2, DECK.ramp / 2, 0.004), y2: top };
+export const LOW = box(1.6, 1.15, 0.42, 0.32, 0.055, 0.12);
+export const PLATFORMS = [box(1.95, -0.45, 0.25, 0.25, 0.34, -0.2), box(2.62, -0.62, 0.25, 0.25, 0.64, -0.2)];
+export const CARTON = box(-1.35, 1.4, 0.23, 0.18, 0.27, 0.38, 'cardboard');
+export const FOOT = box(-1.95, 0.15, 0.2, 0.2, 0.03, 0.15);
+export const POST: Solid = { round: true, x: FOOT.x, z: FOOT.z, yaw: 0, hx: 0.068, hz: 0.068, y1: 0.78, surface: 'wood' };
+/** 溜めて跳ぶための高い家具。正面は -z。1.0m と 1.4m の棚は一気に乗れ、1.75m のたんすはよじ登り、2.35m の棚には届かない */
+export const HIGH = [box(-0.85, 3.2, 0.4, 0.24, 1), box(0, 3.2, 0.45, 0.24, 1.75), box(0.8, 3.2, 0.35, 0.24, 1.4), box(2.5, 3.2, 0.4, 0.24, 2.35)];
+export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH];
+
+const topAt = (s: Solid, lx: number): number => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1 - s.y2) * (lx + s.hx)) / (2 * s.hx));
+
+/** 目 eye と点 (x, y, z) の間を、置き物がさえぎっているか */
+export function blocked(solids: readonly Solid[], eye: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
+  return solids.some((s) => {
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), local = (px: number, pz: number) => [(px - s.x) * c - (pz - s.z) * n, (px - s.x) * n + (pz - s.z) * c];
+    const [ax, az] = local(eye.x, eye.z), [bx, bz] = local(x, z);
+    let from = 0, to = 1;
+    for (const [a, b, lo, hi] of [[ax, bx, -s.hx, s.hx], [eye.y, y, 0, Math.max(s.y1, s.y2 ?? 0)], [az, bz, -s.hz, s.hz]]) {
+      const d = b - a;
+      if (Math.abs(d) < 1e-9) {
+        if (a < lo || a > hi) return false;
+        continue;
+      }
+      const p = (lo - a) / d, q = (hi - a) / d;
+      from = Math.max(from, Math.min(p, q));
+      to = Math.min(to, Math.max(p, q));
+    }
+    return from < to;
+  });
+}
+
+/** (x, z) の真下で、fromY より下のいちばん高い面 */
+export function ground(solids: readonly Solid[], x: number, z: number, fromY: number, out: Ground): boolean {
+  out.y = 0;
+  out.nx = out.nz = 0;
+  out.ny = 1;
+  out.surface = 'floor';
+  for (const s of solids) {
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.x, dz = z - s.z;
+    const lx = dx * c - dz * n, lz = dx * n + dz * c;
+    if (s.round ? lx * lx + lz * lz > s.hx * s.hx : Math.abs(lx) > s.hx || Math.abs(lz) > s.hz) continue;
+    const y = topAt(s, lx);
+    if (y > fromY + 1e-4 || y <= out.y) continue;
+    const k = s.y2 === undefined ? 0 : (s.y2 - s.y1) / (2 * s.hx), m = 1 / Math.hypot(k, 1);
+    out.y = y;
+    out.nx = k * m * c;
+    out.ny = m;
+    out.nz = -k * m * n;
+    out.surface = s.surface;
+  }
+  return true;
+}
+
+/** 体の球を、壁から水平に押し戻す */
+export function collide(solids: readonly Solid[], position: { x: number; y: number; z: number }, radius: number): boolean {
+  let hit = false;
+  for (const s of solids) {
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = position.x - s.x, dz = position.z - s.z;
+    const lx = dx * c - dz * n, lz = dx * n + dz * c;
+    const above = position.y - topAt(s, Math.max(-s.hx, Math.min(s.hx, lx)));
+    if (above >= radius) continue;
+    // 上面より上にある球は、その高さでの切り口の半径で当てる
+    const r = above > 0 ? Math.sqrt(radius * radius - above * above) : radius;
+    let ox: number, oz: number;
+    if (s.round) {
+      const d = Math.hypot(lx, lz), push = s.hx + r - d;
+      if (push <= 0) continue;
+      ox = d > 1e-6 ? (lx / d) * push : push;
+      oz = d > 1e-6 ? (lz / d) * push : 0;
+    } else {
+      const qx = Math.max(-s.hx, Math.min(s.hx, lx)), qz = Math.max(-s.hz, Math.min(s.hz, lz));
+      const ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez);
+      if (d >= r) continue;
+      if (d > 1e-6) {
+        ox = (ex / d) * (r - d);
+        oz = (ez / d) * (r - d);
+      } else if (above > 0) {
+        continue; // 上に乗っている
+      } else {
+        const px = s.joined ? Infinity : s.hx - Math.abs(lx), pz = s.hz - Math.abs(lz);
+        ox = px < pz ? Math.sign(lx || 1) * (px + r) : 0;
+        oz = px < pz ? 0 : Math.sign(lz || 1) * (pz + r);
+      }
+    }
+    position.x += ox * c + oz * n;
+    position.z += -ox * n + oz * c;
+    hit = true;
+  }
+  return hit;
+}
+
+/** 着地点は正面の縁から 13cm 内側。side は正面の向き（局所 +z から） */
+function perch(s: Solid, side: number): Spot {
+  const nx = Math.sin(s.yaw + side), nz = Math.cos(s.yaw + side);
+  const reach = Math.abs(Math.cos(side)) > 0.5 ? s.hz : s.hx, inset = Math.max(0, reach - 0.13);
+  return { kind: 'perch', x: s.x + nx * inset, y: s.y1, z: s.z + nz * inset, nx, nz, height: s.y1 };
+}
+const bark = (kind: 'scratch' | 'climb', y: number): Spot => ({ kind, x: POST.x, y, z: POST.z + POST.hx, nx: 0, nz: 1, height: y });
+export const SPOTS: Spot[] = [perch(LOW, -Math.PI / 2), perch(PLATFORMS[0], -Math.PI / 2), perch(PLATFORMS[1], -Math.PI / 2), perch(CARTON, Math.PI / 2), perch(LANDING, 0), bark('scratch', 0.36), bark('climb', 0.5), ...HIGH.slice(0, 3).map((s) => ({ ...perch(s, Math.PI), charge: true }))];

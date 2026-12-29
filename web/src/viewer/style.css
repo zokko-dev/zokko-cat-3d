@@ -1,0 +1,96 @@
+:root {
+  --ink: #22211f;
+  --soft: #6d6a64;
+  --rule: #d5d2cb;
+  --paper: #f8f7f4;
+  --bar: calc(40px + env(safe-area-inset-bottom));
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: #dddcd9;
+  color: var(--ink);
+  font: 13px/1.5 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+[hidden] { display: none !important; }
+
+#view { position: fixed; inset: 0 0 var(--bar); width: 100%; height: calc(100dvh - var(--bar)); display: block; touch-action: none; outline: none; }
+body.bare { --bar: 0px; }
+
+#cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: #dddcd9; padding: 24px; text-align: center; z-index: 5; transition: opacity 0.5s; }
+#cover p { margin: 0; max-width: 32em; text-align: left; text-wrap: pretty; }
+#cover progress { width: 200px; height: 1px; appearance: none; border: 0; background: #c4c2bc; }
+#cover progress::-webkit-progress-bar { background: #c4c2bc; }
+#cover progress::-webkit-progress-value { background: var(--ink); }
+#cover progress::-moz-progress-bar { background: var(--ink); }
+body[data-state="ready"] #cover { opacity: 0; pointer-events: none; }
+body.bare #cover { transition: none; }
+
+button, select, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+
+/* 下の 1 行。画面の上には何も置かない */
+.bar { position: fixed; inset: auto 0 0; height: var(--bar); display: flex; align-items: stretch; background: var(--paper); border-top: 1px solid var(--rule); padding: 0 8px env(safe-area-inset-bottom); z-index: 3; }
+.bar button { padding: 0 9px; white-space: nowrap; color: var(--soft); }
+.bar button:hover { color: var(--ink); }
+.bar button[aria-pressed="true"], .bar button[aria-expanded="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+.bar .views { display: flex; flex: 1; justify-content: safe center; overflow-x: auto; scrollbar-width: none; margin: 0 8px; }
+
+.side { position: fixed; top: 0; bottom: var(--bar); width: 276px; overflow-y: auto; background: var(--paper); z-index: 2; padding: 4px 16px 20px; scrollbar-width: thin; }
+.side.settings { right: 0; border-left: 1px solid var(--rule); }
+.side.help { left: 0; border-right: 1px solid var(--rule); }
+.side h2, .side summary { font-size: 13px; font-weight: 600; margin: 0; padding: 12px 0 8px; }
+.side summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+.side summary::-webkit-details-marker { display: none; }
+.side summary::after { content: "開く"; font-weight: 400; font-size: 11px; color: var(--soft); }
+.side details[open] summary::after { content: "閉じる"; }
+.side details + details { border-top: 1px solid var(--rule); }
+.side details { padding-bottom: 6px; }
+
+.row { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; min-height: 30px; column-gap: 8px; }
+.row output { text-align: right; font-size: 11px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.row select { grid-column: 2 / 4; width: 100%; height: 26px; border: 0; border-bottom: 1px solid var(--rule); background: none; border-radius: 0; padding: 0; }
+.row[aria-disabled="true"] { color: #aaa79f; }
+/* 画風。設定のいちばん上の 2 択 */
+.styles { display: grid; grid-template-columns: 74px 1fr 1fr; align-items: center; column-gap: 8px; border-bottom: 1px solid var(--rule); padding: 8px 0 10px; }
+.styles h2 { padding: 0; }
+.styles button { height: 30px; border: 1px solid var(--rule); color: var(--soft); }
+.styles button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.notice { position: fixed; left: 50%; bottom: calc(var(--bar) + 16px); translate: -50% 0; padding: 6px 14px; background: var(--paper); border: 1px solid var(--rule); z-index: 2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; }
+.check { display: flex; align-items: center; gap: 7px; min-height: 28px; }
+.check input { accent-color: var(--ink); margin: 0; width: 14px; height: 14px; }
+.steps { display: flex; gap: 16px; min-height: 32px; align-items: center; }
+.steps button { border-bottom: 1px solid var(--ink); }
+.steps button[aria-pressed="true"] { font-weight: 600; border-bottom-width: 2px; }
+
+input[type="range"] { appearance: none; width: 100%; height: 22px; background: none; margin: 0; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: #a9a69e; }
+input[type="range"]::-moz-range-track { height: 1px; background: #a9a69e; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 9px; height: 15px; margin-top: -7px; background: var(--ink); border-radius: 1px; }
+input[type="range"]::-moz-range-thumb { width: 9px; height: 15px; background: var(--ink); border: 0; border-radius: 1px; }
+
+.help table { border-collapse: collapse; width: 100%; }
+.help th { text-align: left; font-weight: 400; color: var(--soft); white-space: nowrap; padding: 5px 12px 5px 0; vertical-align: top; }
+.help td { padding: 5px 0; }
+.help tr + tr > * { border-top: 1px solid #e7e4de; }
+
+.numbers { position: fixed; top: 10px; left: 14px; margin: 0; z-index: 1; pointer-events: none; font: 11px/1.6 ui-monospace, Menlo, monospace; white-space: pre; }
+.numbers.pale { color: #e9e7e2; }
+@media (min-width: 721px) { .side.help:not([hidden]) ~ .numbers { left: 290px; } }
+
+/* 指で操作する画面の移動用。細い輪だけ */
+.stick { position: fixed; left: 18px; bottom: calc(var(--bar) + 18px); width: 104px; height: 104px; border: 1px solid #77746d; border-radius: 50%; touch-action: none; z-index: 1; display: none; }
+.stick i { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border: 1px solid #77746d; border-radius: 50%; }
+@media (pointer: coarse) { .stick { display: block; } }
+
+@media (max-width: 720px) {
+  .side { width: 100%; top: auto; height: 46dvh; border-top: 1px solid var(--rule); }
+  .side.settings, .side.help { border-left: 0; border-right: 0; }
+  .bar { padding-inline: 0; }
+  .bar .views { justify-content: flex-start; margin: 0; }
+  .bar button { padding: 0 8px; }
+  .open .stick { display: none; }
+}

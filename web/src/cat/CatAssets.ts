@@ -1,0 +1,104 @@
+/** 素材の読み込み。何匹いても 1 度だけ読み、形・毛・絵を共有する。 */
+import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, type ColorSpace, type Wrapping } from 'three';
+import type { Palette, RGB } from './CatConfig';
+
+export interface BoneInfo { name: string; parent: number; p: number[]; head: number[]; tail: number[]; axes: number[] }
+/** 骨の角度から補正シェイプの効き具合を求める式。bones は [骨, 軸, 全開の角度(度)] */
+export interface Corrective { morph: string; bones: [number, number, number][]; power: number; fall?: number; rise?: number; product?: boolean }
+export interface SkeletonFile {
+  bones: BoneInfo[]; morphs: string[]; correctives: Corrective[];
+  lid: { axis: number[]; up: number; lo: number }; soles: { f: number[][]; h: number[][] };
+  eye: { c: number[]; r: number; axis: number[]; up: number[]; side: number[]; limbus: number }; mouth: number[];
+}
+type Arr = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array;
+type Entry = [type: string, size: number, count: number, offset: number];
+const TYPES = { f4: Float32Array, u4: Uint32Array, u2: Uint16Array, u1: Uint8Array, i2: Int16Array } as const;
+
+/** 目次つきのひとまとまりのファイル（tools/build_assets.py の Pack） */
+export class Pack<M> {
+  constructor(readonly meta: M & { arrays: Record<string, Entry> }, private readonly data: ArrayBuffer) {}
+  get<T extends Arr = Float32Array>(name: string): T {
+    const e = this.meta.arrays[name];
+    if (!e) throw new Error(`素材に ${name} がありません。npm run assets を実行してください`);
+    return new TYPES[e[0] as keyof typeof TYPES](this.data, e[3], e[1] * e[2]) as T;
+  }
+  has(name: string): boolean { return name in this.meta.arrays; }
+}
+export interface MeshMeta { morphs: string[]; morphScale: number; kinds: Record<string, number> }
+export interface FurMeta { count: number; first: number; clumps: number; geoWords: number; colWords: number; maxLength: number; maxWidth: number; maxHigh: number; sink: number }
+export type TextureName = 'coat0' | 'coat1' | 'coat2' | 'surface' | 'mask' | 'skin' | 'normal' | 'iris';
+const TEXTURES: Record<TextureName, ColorSpace> = {
+  coat0: NoColorSpace, coat1: NoColorSpace, coat2: NoColorSpace, surface: NoColorSpace, mask: NoColorSpace, skin: SRGBColorSpace, normal: NoColorSpace, iris: NoColorSpace,
+};
+
+export interface CatAssets {
+  skeleton: SkeletonFile;
+  mesh: Pack<MeshMeta>;
+  fur: Pack<FurMeta>;
+  palette: Palette;
+  iris: RGB[];
+  textures: Record<TextureName, Texture>;
+}
+
+const cache = new Map<string, Promise<CatAssets>>();
+export function loadAssets(base: string, onProgress?: (ratio: number) => void): Promise<CatAssets> {
+  let p = cache.get(base);
+  if (!p) {
+    cache.set(base, (p = read(base, onProgress)));
+    p.catch(() => cache.delete(base));
+  }
+  return p;
+}
+
+/** 進み具合をまとめて数えながら読む口。猫の素材と、絵画調の素材（CatPaint.ts）が使う */
+export function reader(base: string, onProgress?: (ratio: number) => void) {
+  let done = 0, total = 0;
+  const fetchBuffer = async (name: string): Promise<ArrayBuffer> => {
+    const r = await fetch(base + name);
+    if (!r.ok || !r.body) throw new Error(`${name} を読めません (${r.status})`);
+    const size = Number(r.headers.get('content-length') ?? 0), chunks: Uint8Array[] = [];
+    total += size;
+    let n = 0;
+    for (const reader = r.body.getReader(); ; ) {
+      const { done: end, value } = await reader.read();
+      if (end) break;
+      chunks.push(value);
+      n += value.length;
+      done += value.length;
+      onProgress?.(Math.min(0.99, done / Math.max(total, done)));
+    }
+    const out = new Uint8Array(n);
+    let at = 0;
+    for (const c of chunks) { out.set(c, at); at += c.length; }
+    return out.buffer;
+  };
+  const json = async <T>(name: string) => JSON.parse(new TextDecoder().decode(await fetchBuffer(name))) as T;
+  const pack = async <M>(name: string) => {
+    const [meta, data] = await Promise.all([json<M & { arrays: Record<string, Entry> }>(`${name}.json`), fetchBuffer(`${name}.bin`)]);
+    return new Pack<M>(meta, data);
+  };
+  const image = async <K extends string>(name: K, colorSpace: ColorSpace, wrapS: Wrapping = ClampToEdgeWrapping) => {
+    const bitmap = await createImageBitmap(new Blob([await fetchBuffer(`${name}.avif`)], { type: 'image/avif' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const t = new Texture(bitmap);
+    t.name = name;
+    t.colorSpace = colorSpace;
+    t.flipY = false;
+    t.wrapS = wrapS;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.magFilter = LinearFilter;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return [name, t] as const;
+  };
+  return { json, pack, image };
+}
+
+async function read(base: string, onProgress?: (ratio: number) => void): Promise<CatAssets> {
+  const { json, pack, image } = reader(base, onProgress);
+  const [skeleton, mesh, fur, { iris, ...palette }, ...images] = await Promise.all([
+    json<SkeletonFile>('skeleton.json'), pack<MeshMeta>('mesh'), pack<FurMeta>('fur'), json<Palette & { iris: RGB[] }>('coat.json'),
+    ...(Object.keys(TEXTURES) as TextureName[]).map((k) => image(k, TEXTURES[k], k === 'iris' ? RepeatWrapping : ClampToEdgeWrapping)),
+  ]);
+  onProgress?.(1);
+  return { skeleton, mesh, fur, palette, iris, textures: Object.fromEntries(images) as Record<TextureName, Texture> };
+}

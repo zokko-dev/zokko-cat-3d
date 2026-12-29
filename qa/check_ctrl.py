@@ -1,0 +1,34 @@
+"""操作リグの検査：静止時に変形骨が動かないこと、各コントロールを動かしたときに狙った骨だけが動くこと。 blender -b 50_rig.blend --python qa/check_ctrl.py [-- OUT.png]"""
+import bpy,math,sys,json,os,numpy as np
+from mathutils import Quaternion,Vector
+rig=bpy.data.objects['CatRig']; arm=bpy.data.objects['CatControls']; pb=arm.pose.bones; rig['use_controls']=1.; vl=bpy.context.view_layer
+def upd(): rig.update_tag(); arm.update_tag(); arm.data.update_tag(); bpy.context.scene.frame_set(bpy.context.scene.frame_current); vl.update()
+def snap(): upd(); return {b.name:np.array(b.matrix) for b in rig.pose.bones}
+R0={b.name:np.array(b.bone.matrix_local) for b in rig.pose.bones}; A=snap(); e={k:np.abs(A[k]-R0[k])[:3].max() for k in A}; w=max(e,key=e.get); print(f'静止の誤差 最大 {e[w]*1e3:.4f} mm相当 ({w})  0.05超: {[k for k in e if e[k]>5e-5][:8]}')
+res=[]; 
+def test(label,do,undo,expect,still=()):
+    do(); B=snap(); d={k:np.linalg.norm(B[k][:3,3]-A[k][:3,3])*1e3+np.abs(B[k][:3,:3]-A[k][:3,:3]).max()*20 for k in A}; mv=[k for k in d if d[k]>.05]; ok=all(any(m.startswith(x) for m in mv) for x in expect) and not any(m.startswith(tuple(still)) for m in mv) if still else all(any(m.startswith(x) for m in mv) for x in expect); undo(); res.append((label,ok,len(mv),sorted(mv,key=lambda k:-d[k])[:4],round(max(d.values()),1)))
+def rot(b,ax,deg): return (lambda:setattr(pb[b],'rotation_quaternion',Quaternion(ax,math.radians(deg)))),(lambda:setattr(pb[b],'rotation_quaternion',(1,0,0,0)))
+def loc(b,v): return (lambda:setattr(pb[b],'location',v)),(lambda:setattr(pb[b],'location',(0,0,0)))
+def prop(b,p,v): o=pb[b][p]; return (lambda:pb[b].__setitem__(p,v)),(lambda:pb[b].__setitem__(p,o))
+X,Y,Z=(1,0,0),(0,1,0),(0,0,1); T=[('全体 ctl_root',*loc('ctl_root',(.05,.1,0)),['root','pelvis','head','hand_l','foot_r'],()),('重心 ctl_cog 下げる（足は残る）',*loc('ctl_cog',(0,0,-.05)),['pelvis','chest','upperarm_l','thigh_r'],('hand','foot','finger','toe')),('腰 ctl_hips',*rot('ctl_hips',X,-20),['pelvis','spine_01','thigh_l','tail_01'],('chest','hand','foot')),('胸 ctl_chest',*loc('ctl_chest',(0,.02,.03)),['chest','spine_02','spine_03','clavicle_l'],('pelvis','foot')),('背の中 ctl_spine_mid',*loc('ctl_spine_mid',(0,0,.03)),['spine_02','spine_03'],('pelvis','chest')),('首 FK','',None,None,None)]
+T=T[:-1]; pb['ctl_head']['neck_ik']=1.
+T+=[('頭 ctl_head 向き',*rot('ctl_head',X,20),['head','jaw','ear_01_l','eye_l'],('chest','hand')),('頭 ctl_head 移動（首が付いて曲がる）',*loc('ctl_head',(0,.02,.03)),['head','neck_01','neck_02'],('chest',))]
+for s in('_l','_r'):
+    o='_r' if s=='_l' else '_l'
+    T+=[(f'肩甲骨{s}',*rot('ctl_scapula'+s,X,12),['clavicle'+s,'upperarm'+s],('hand'+s,'clavicle'+o,'chest')),(f'前足{s} IK',*loc('ctl_paw_f'+s,(0,.06,.05)),['hand'+s,'forearm'+s,'upperarm'+s,'clavicle'+s,'finger_02'+s],('chest','hand'+o)),(f'前足{s} roll',*prop('ctl_paw_f'+s,'roll',35.),['hand'+s,'forearm'+s],('finger_02'+s,'chest')),(f'前足{s} roll 爪先立ち',*prop('ctl_paw_f'+s,'roll',75.),['finger_02'+s,'hand'+s],('chest',)),(f'前足{s} 指を曲げる',*prop('ctl_paw_f'+s,'curl',1.),['finger_01'+s,'finger_04'+s],('hand',)),(f'前足{s} 指を開く',*prop('ctl_paw_f'+s,'spread',1.),['finger_01'+s,'finger_04'+s],('hand',)),(f'前足{s} 爪',*prop('ctl_paw_f'+s,'claws',1.),['fclaw_00'+s,'fclaw_03'+s],('hand','finger')),(f'肘{s}',*loc('ctl_elbow'+s,(.08,0,0)),['forearm'+s],('hand','chest')),
+       (f'後足{s} IK',*loc('ctl_paw_h'+s,(0,.05,.06)),['foot'+s,'calf'+s,'thigh'+s,'toe_02'+s],('pelvis','foot'+o)),(f'後足{s} roll',*prop('ctl_paw_h'+s,'roll',35.),['foot'+s,'calf'+s],('toes'+s,'pelvis')),(f'後足{s} 指を曲げる',*prop('ctl_paw_h'+s,'curl',1.),['toe_01'+s,'toe_04'+s],('foot',)),(f'後足{s} 指を開く',*prop('ctl_paw_h'+s,'spread',1.),['toe_01'+s],('foot',)),(f'後足{s} 爪',*prop('ctl_paw_h'+s,'claws',1.),['hclaw_01'+s,'hclaw_04'+s],('foot','toe')),(f'膝{s}',*loc('ctl_knee'+s,(.08,0,0)),['calf'+s],('foot','pelvis')),
+       (f'耳{s}',*rot('ctl_ear_01'+s,Y,40),['ear_01'+s,'ear_02'+s],('ear_01'+o,'head')),(f'耳先{s}',*rot('ctl_ear_02'+s,X,30),['ear_02'+s],('ear_01',)),(f'まばたき{s}',*prop('ctl_head','blink'+s,1.),['lid_up'+s,'lid_lo'+s],('lid_up'+o,'eye')),(f'下まぶた{s}',*prop('ctl_head','squint'+s,1.),['lid_lo'+s],('lid_up',)),(f'上まぶた手動{s}',*rot('ctl_lid_up'+s,X,10),['lid_up'+s],('lid_lo',)),(f'眉{s}',*loc('ctl_brow'+s,(0,0,.003)),['brow'+s],('head',)),(f'ひげ袋{s}',*rot('ctl_whisker'+s,Z,15),['whisker'+s],('head','whisker'+o)),(f'口角{s}',*loc('ctl_lip_corner'+s,(0,.003,0)),['lip_corner'+s],('head','jaw'))]
+T+=[('視線 ctl_look 横',*loc('ctl_look',(.08,0,0)),['eye_l','eye_r'],('head',)),('視線 ctl_look 上下（まぶたが付いて動く）',*loc('ctl_look',(0,0,-.07)),['eye_l','eye_r','lid_up_l','lid_lo_r'],('head',)),('あご',*rot('ctl_jaw',X,25),['jaw','tongue_01','lip_corner_l','lip_corner_r'],('head',)),('舌',*loc('ctl_tongue_01',(0,.01,0)),['tongue_01','tongue_03'],('jaw',)),('呼吸',*prop('ctl_chest','breathe',1.),['ribcage'],('chest','spine')),('腹',*loc('ctl_belly',(0,.008,0)),['belly'],('spine',)),('尾 curl',*prop('ctl_tail','curl',.7),['tail_01','tail_08'],('pelvis',)),('尾 side',*prop('ctl_tail','side',.7),['tail_01','tail_08'],('pelvis',)),('尾 FK 5',*rot('ctl_tail_05',X,30),['tail_05','tail_08'],('tail_04',))]
+for t in T: test(*t)
+def multi(a): return (lambda:[x[0]() for x in a]),(lambda:[x[1]() for x in a])
+test('背骨 FK 切替＋回転',*multi([prop('ctl_chest','spine_ik',0.),rot('fk_spine_02',X,15)]),['spine_02','spine_03','chest','head'],('spine_01','pelvis')); test('首 FK 切替＋回転',*multi([prop('ctl_head','neck_ik',0.),rot('fk_neck_01',X,15)]),['neck_01','neck_02','head'],('chest',))
+for f,a,c in(('f','forearm','hand'),('h','calf','foot')):
+    for s in('_l','_r'): test(f'{c}{s} FK 切替＋回転',*multi([prop(f'ctl_paw_{f}{s}','ik',0.),rot(f'fk_{a}{s}',X,25)]),[a+s,c+s],('chest','pelvis'))
+test('頭の向きの保持 hold',*multi([prop('ctl_head','hold',1.),rot('ctl_chest',X,15)]),['chest','neck_01'],()); B=snap()
+# 体を傾けても頭の向きが変わらないか
+pb['ctl_head']['hold']=1.; rot('ctl_chest',X,15)[0](); B=snap(); r=np.degrees(np.arccos(np.clip((np.trace(B['head'][:3,:3].T@A['head'][:3,:3])-1)/2,-1,1))); res.append(('hold: 胸15度に対する頭の回転(度)',r<.2,0,[round(float(r),3)],0)); pb['ctl_head']['hold']=0.; rot('ctl_chest',X,15)[1]()
+bk=bpy.data.objects['body'].data.shape_keys; f=lambda k:bk.key_blocks[k].value if bk and k in bk.key_blocks else None; pb['ctl_chest']['breathe']=1.; pb['ctl_head']['blink_l']=1.; upd(); v=(f('breathe'),f('blink_fix_l'),f('blink_fix_r')); res.append(('モーフ breathe / blink_fix_l / _r',v[0] is not None and v[0]>.99 and v[1]>.9 and v[2]<.01,0,[None if x is None else round(x,3) for x in v],0)); pb['ctl_chest']['breathe']=0.; pb['ctl_head']['blink_l']=0.
+C=snap(); back=max(np.abs(C[k]-A[k])[:3].max() for k in A); rig['use_controls']=0.; 
+for l,ok,n,mv,d in res: print(('OK ' if ok else 'NG '),l,'| 動いた骨',n,mv,'最大',d)
+print('合格',sum(r[1] for r in res),'/',len(res),' 元に戻したときの誤差 %.5f mm'%(back*1e3)); json.dump([dict(name=l,ok=bool(ok),moved=n,top=[str(x) for x in mv]) for l,ok,n,mv,d in res],open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'ctrl_report.json'),'w'),ensure_ascii=False,indent=1)

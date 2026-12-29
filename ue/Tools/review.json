@@ -1,0 +1,463 @@
+{
+ "out": "Review",
+ "shots": [
+  {
+   "name": "_warm",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    105.71,
+    0.0,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ],
+   "warm": 700
+  },
+  {
+   "name": "turn_000",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    105.71,
+    0.0,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_045",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    75.33,
+    -73.33,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_090",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    2.0,
+    -103.71,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_135",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    -71.33,
+    -73.33,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_180",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    -101.71,
+    -0.0,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_225",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    -71.33,
+    73.33,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_270",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    2.0,
+    103.71,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "turn_315",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 36,
+   "lod": 0,
+   "cam": [
+    75.33,
+    73.33,
+    33.43
+   ],
+   "look": [
+    2,
+    0,
+    19
+   ]
+  },
+  {
+   "name": "face_noon",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 24,
+   "lod": 0,
+   "life": 1,
+   "focus": 48.5,
+   "fstop": 11,
+   "gaze": [
+    90,
+    -30,
+    40
+   ],
+   "warm": 90,
+   "cam": [
+    69.1,
+    -19.43,
+    31.630000000000003
+   ],
+   "look": [
+    21,
+    0,
+    27.8
+   ]
+  },
+  {
+   "name": "face_sunset",
+   "time": "sunset",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 24,
+   "lod": 0,
+   "life": 1,
+   "focus": 48.5,
+   "fstop": 11,
+   "gaze": [
+    90,
+    -30,
+    40
+   ],
+   "warm": 90,
+   "cam": [
+    69.1,
+    -19.43,
+    31.630000000000003
+   ],
+   "look": [
+    21,
+    0,
+    27.8
+   ]
+  },
+  {
+   "name": "face_night",
+   "time": "night",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 24,
+   "lod": 0,
+   "life": 1,
+   "focus": 48.5,
+   "fstop": 11,
+   "gaze": [
+    90,
+    -30,
+    40
+   ],
+   "warm": 90,
+   "cam": [
+    69.1,
+    -19.43,
+    31.630000000000003
+   ],
+   "look": [
+    21,
+    0,
+    27.8
+   ]
+  },
+  {
+   "name": "face_backlight",
+   "time": "backlight",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 24,
+   "lod": 0,
+   "life": 1,
+   "focus": 48.5,
+   "fstop": 11,
+   "gaze": [
+    90,
+    -30,
+    40
+   ],
+   "warm": 90,
+   "cam": [
+    69.1,
+    -19.43,
+    31.630000000000003
+   ],
+   "look": [
+    21,
+    0,
+    27.8
+   ]
+  },
+  {
+   "name": "eye_macro",
+   "time": "noon",
+   "clip": "Idle",
+   "t": 0.5,
+   "fov": 14,
+   "lod": 0,
+   "life": 1,
+   "gaze": [
+    90,
+    -20,
+    36
+   ],
+   "warm": 90,
+   "cam": [
+    57.29,
+    -12.49,
+    29.98
+   ],
+   "look": [
+    25,
+    -2,
+    28.2
+   ]
+  },
+  {
+   "name": "pose_Walk",
+   "time": "noon",
+   "clip": "Walk",
+   "t": 0.3,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Run",
+   "time": "noon",
+   "clip": "Run",
+   "t": 0.12,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Jump_Up",
+   "time": "noon",
+   "clip": "Jump_Up",
+   "t": 0.5,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Jump_Land",
+   "time": "noon",
+   "clip": "Jump_Land",
+   "t": 0.15,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Sit",
+   "time": "noon",
+   "clip": "Sit",
+   "t": 1,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Lie",
+   "time": "noon",
+   "clip": "Lie",
+   "t": 1,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Curl",
+   "time": "noon",
+   "clip": "Curl",
+   "t": 1,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Yawn",
+   "time": "noon",
+   "clip": "Yawn",
+   "t": 1,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  },
+  {
+   "name": "pose_Groom_Paw",
+   "time": "noon",
+   "clip": "Groom_Paw",
+   "t": 2,
+   "fov": 38,
+   "lod": 0,
+   "cam": [
+    68.61,
+    -81.76,
+    39.61
+   ],
+   "look": [
+    0,
+    0,
+    17
+   ]
+  }
+ ]
+}

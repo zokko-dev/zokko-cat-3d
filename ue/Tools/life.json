@@ -1,0 +1,14 @@
+{"out":"LifeCheck","shots":[
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [62, -8, 32.6], "look": [22, 0, 28.6], "fov": 26, "lod": 0, "life": 0, "pupil": 0.25, "name": "01_rest"},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [46, -9, 29.6], "look": [25, -1, 28.1], "fov": 22, "lod": 0, "life": 1, "pupil": 0.25, "name": "02_blink_half", "blink": 0.5},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [46, -9, 29.6], "look": [25, -1, 28.1], "fov": 22, "lod": 0, "life": 1, "pupil": 0.25, "name": "03_blink_closed", "blink": 1},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [62, -8, 32.6], "look": [22, 0, 28.6], "fov": 26, "lod": 0, "life": 1, "pupil": 0.25, "name": "04_gaze_left", "gaze": [60, -60, 30]},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [62, -8, 32.6], "look": [22, 0, 28.6], "fov": 26, "lod": 0, "life": 1, "pupil": 0.25, "name": "05_gaze_right_up", "gaze": [60, 60, 70]},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [62, -8, 32.6], "look": [22, 0, 28.6], "fov": 26, "lod": 0, "life": 1, "pupil": 0.25, "name": "06_sound_left", "sound": [0, -200, 20], "warm": 45},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [62, -8, 32.6], "look": [22, 0, 28.6], "fov": 26, "lod": 0, "life": 1, "pupil": 0.25, "name": "07_sound_right_behind", "sound": [-100, 150, 20], "warm": 45},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [62, -8, 32.6], "look": [22, 0, 28.6], "fov": 26, "lod": 0, "life": 1, "pupil": 0.25, "name": "08_irritated", "mood": 2, "warm": 120},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [46, -9, 29.6], "look": [25, -1, 28.1], "fov": 22, "lod": 0, "life": 1, "pupil": 0, "name": "09_pupil_slit"},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [46, -9, 29.6], "look": [25, -1, 28.1], "fov": 22, "lod": 0, "life": 1, "pupil": 1, "name": "10_pupil_open"},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [-60, -85, 34], "look": [0, 0, 18], "fov": 36, "lod": 0, "life": 1, "name": "11_friendly", "mood": 3, "warm": 150},
+ {"time": "overcast", "clip": "Idle", "t": 0.5, "cam": [-60, -85, 34], "look": [0, 0, 18], "fov": 36, "lod": 0, "life": 1, "name": "12_irritated", "mood": 2, "warm": 150}
+]}

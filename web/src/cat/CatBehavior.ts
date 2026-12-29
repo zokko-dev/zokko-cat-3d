@@ -1,0 +1,238 @@
+/** 行動：動作の一覧と、何もしていないときに次の仕草を選ぶ仕組み。性格・気分・疲れ・直前にしたことで確率を変え、間隔をそろえない。 */
+import type { Emotion } from './types.ts';
+import { type Act, HOLD, type Motion, type Stance } from './CatAnimation.ts';
+import { type Dice, TAU, clamp, lerp } from './CatMath.ts';
+
+const act = (name: string, stance: Stance, clips: string | string[], more: Partial<Act> = {}): Act => ({
+  name,
+  stance,
+  clips: Array.isArray(clips) ? clips : [clips],
+  life: 0.25,
+  turn: 0,
+  tail: 0,
+  ...more,
+});
+/** クリップの動作。1 つの名前に候補がいくつかあるときは、あるものから選ぶ */
+export const ACTS: Act[] = [
+  act('LookUp', 'stand', 'Look_Up', { tail: 0.4, over: true }),
+  act('Sniff', 'stand', 'Sniff', { tail: 0.5 }),
+  act('LickNose', 'stand', 'Lick_Nose', { life: 0.5, tail: 1, over: true }),
+  act('Meow', 'stand', 'Meow', { life: 0.4, tail: 0.8, over: true, mild: 0.55 }),
+  act('Hiss', 'stand', 'Hiss', { life: 0, puff: 1 }),
+  act('Startle', 'stand', 'Startle', { life: 0, blend: 0.09, puff: 1 }),
+  act('Stretch', 'stand', 'Stretch'),
+  act('Stretch', 'stand', 'Stretch_Arch'),
+  act('ShakeBody', 'stand', 'Shake_Body', { life: 0, blend: 0.2 }),
+  act('PawTap', 'stand', 'Attack_Swipe', { blend: 0.16 }),
+  act('Pounce', 'stand', 'Pounce', { life: 0.1, lock: true }),
+  act('Crouch', 'stand', 'Crouch', { secs: [2, 5], blend: 0.5 }),
+  act('Knead', 'stand', 'Knead', { secs: [5, 12], blend: 0.6, tail: 0.5 }),
+  act('ScratchFloor', 'stand', 'Scratch_Floor', { secs: [2.5, 5], blend: 0.5 }),
+  act('Eat', 'stand', 'Eat', { secs: [5, 10], blend: 0.6, tail: 0.4 }),
+  act('Drink', 'stand', 'Drink', { secs: [5, 9], blend: 0.6, tail: 0.4 }),
+  act('ScratchWall', 'stand', ['Scratch_Post_Start', 'Scratch_Post', 'Scratch_Post_End'], { secs: [3, 5.5], tail: 0.3 }),
+  act('Climb', 'stand', ['Climb_Start', 'Climb_Up', 'Climb_Idle', 'Climb_Down', 'Climb_JumpOff'], {
+    lock: true,
+    climb: (i) => [{}, { secs: 2.1, speed: 0.243 }, { secs: 1.6 }, { secs: (2.1 * 0.243) / 0.194, speed: -0.194 }, {}][i],
+  }),
+  act('Groom', 'sit', 'Groom_Paw'),
+  act('Groom', 'sit', 'Groom_Body'),
+  act('Groom', 'sit', 'Groom_Leg'),
+  act('WashFace', 'sit', 'Wash_Face'),
+  act('WashFace', 'sit', 'Groom_Paw'),
+  act('ScratchEar', 'sit', 'Scratch_Ear', { life: 0 }),
+  act('Yawn', 'sit', 'Yawn', { life: 0 }),
+  act('BlinkSlow', 'sit', 'Blink_Slow', { life: 0.2 }),
+  act('Purr', 'sit', 'Purr', { secs: [6, 14] }),
+  act('RollOver', 'lie', 'Roll_Over', { life: 0.1, rate: 0.8, exit: 4.5 }),
+];
+export const STANCES: Record<string, Stance> = { Idle: 'stand', Stand: 'stand', Sit: 'sit', LieDown: 'lie', Lie: 'lie', Loaf: 'loaf', Curl: 'curl', Side: 'side', Sleep_Side: 'side' };
+const key = (n: string) => n.replace(/_/g, '').toLowerCase();
+export const stanceOf = (n: string): Stance | undefined => Object.entries(STANCES).find(([k]) => key(k) === key(n))?.[1];
+
+/** 仕草の選びやすさ。[重み, 忘れるまでの秒数]。x は 0-1 の状態 */
+interface Mind {
+  tired: number;
+  dirty: number;
+  bored: number;
+  mood: Emotion;
+}
+type Weigh = (m: Mind) => number;
+const up = (e: Emotion, m: Mind, k: number) => (m.mood === e ? k : 1);
+const GESTURES: Record<Stance, [string, Weigh, number][]> = {
+  stand: [
+    ['LookAround', (m) => 1.1 * up('alert', m, 2.4) * up('curious', m, 2), 20],
+    ['LookUp', (m) => 0.5 * up('curious', m, 2.6), 40],
+    ['Sniff', (m) => 0.8 * up('curious', m, 2.6), 30],
+    ['LickNose', () => 0.55, 25],
+    ['ShakeBody', () => 0.22, 90],
+    ['Stretch', (m) => 0.5 + m.bored * 0.3, 120],
+    ['Meow', (m) => 0.1 + 0.25 * +(m.mood === 'happy') + 0.2 * +(m.mood === 'irritated'), 60],
+    ['Knead', (m) => 0.05 + 0.5 * +(m.mood === 'happy'), 150],
+    ['wander', (m) => (0.6 + 1.4 * m.bored + 0.8 * +(m.mood === 'curious')) * (1 - 0.7 * m.tired), 25],
+    ['visit', (m) => (0.35 + 1.6 * m.bored + 0.6 * +(m.mood === 'curious')) * (1 - 0.8 * m.tired), 210],
+    ['sit', (m) => 2.2 + m.tired, 0],
+    ['lie', (m) => 0.12 + 1.8 * m.tired ** 2, 0],
+    ['Crouch', (m) => +(m.mood === 'hunting') * 4, 12],
+    ['Pounce', (m) => +(m.mood === 'hunting') * 1.6, 25],
+  ],
+  sit: [
+    ['Groom', (m) => 0.8 + 2.4 * m.dirty, 45],
+    ['WashFace', (m) => 0.6 + 1.8 * m.dirty, 60],
+    ['ScratchEar', () => 0.35, 90],
+    ['Yawn', (m) => 0.15 + 0.9 * m.tired, 70],
+    ['BlinkSlow', (m) => 0.5 * up('happy', m, 2.5), 40],
+    ['LickNose', () => 0.5, 25],
+    ['LookAround', (m) => 0.7 * up('alert', m, 2) * up('curious', m, 2), 30],
+    ['LookUp', () => 0.25, 45],
+    ['Purr', (m) => +(m.mood === 'happy') * 0.8, 60],
+    ['stand', (m) => 0.6 + 2 * m.bored * (1 - m.tired), 0],
+    ['lie', (m) => 0.25 + 1.6 * m.tired ** 2, 0],
+  ],
+  lie: [
+    ['loaf', (m) => 0.7 + 0.5 * m.tired, 0],
+    // 眠るときは、ほとんど丸まる。横倒しはたまに（6 回に 1 回）
+    ['curl', (m) => 2.25 * m.tired ** 2, 0],
+    ['side', (m) => 0.45 * m.tired ** 2, 0],
+    ['RollOver', (m) => 0.35 * up('happy', m, 3), 120],
+    ['LickNose', () => 0.4, 30],
+    ['LookAround', (m) => 0.4 * (1 - m.tired), 40],
+    ['sit', (m) => (0.8 + 1 * m.bored) * (1 - m.tired), 0],
+    ['stand', (m) => (0.5 + 2.2 * m.bored) * (1 - m.tired), 0],
+  ],
+  loaf: [
+    ['lie', (m) => 0.8 + 1.4 * m.bored, 0],
+    ['LickNose', () => 0.35, 40],
+  ],
+  curl: [['lie', (m) => 1 - m.tired, 0]],
+  side: [['lie', (m) => 1 - m.tired, 0]],
+};
+/** 姿勢ごとの、次の仕草までの間の中央値（秒）と、その姿勢でいる最短の時間（秒） */
+const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl: 34, side: 34 },
+  STAY: Record<Stance, number> = { stand: 8, sit: 20, lie: 45, loaf: 45, curl: 120, side: 120 };
+/** 毛づくろいは、手・顔・脇腹・脚と、短い間をはさんでひとしきり続ける */
+const WASH = ['Groom', 'Groom', 'WashFace'];
+
+/** クリップではなく、舵や視線で行う仕草 */
+const OWN = new Set(['wander', 'visit', 'LookAround']);
+
+export class Mindset {
+  readonly mind: Mind = { tired: 0.25, dirty: 0.4, bored: 0, mood: 'calm' };
+  /** 性格。0-1 */ readonly nature = { lazy: 0.5, clean: 0.6, curious: 0.6 };
+  private clock = 0;
+  private next = 4;
+  private seen = new Map<string, number>();
+  /** 利用者が決めた姿勢は、しばらく変えない */ private pinned = 0;
+  private last = '';
+  /** いまの姿勢と、そうなった時刻。直前の姿勢 */
+  private stance: Stance = 'stand';
+  private since = 0;
+  private was: Stance = 'stand';
+  /** 毛づくろいをひとしきり続ける終わりの時刻 */ private bout = 0;
+  /** 決めた順に続ける用事（跳び乗ったあと、嗅いで座って見回す、など） */
+  private plan: string[] = [];
+  private idle = true;
+  constructor(
+    private dice: Dice,
+    private M: Motion,
+  ) {}
+  reset() {
+    Object.assign(this.mind, { tired: 0.25, dirty: 0.4, bored: 0 });
+    this.clock = 0;
+    this.next = 4;
+    this.seen.clear();
+    this.pinned = this.bout = this.since = 0;
+    this.last = '';
+    this.stance = this.was = 'stand';
+    this.plan.length = 0;
+    this.idle = true;
+    this.mind.mood = 'calm';
+  }
+  /** このあと続ける用事を決める */
+  then(...steps: string[]) {
+    this.plan = steps;
+  }
+  /** 名前に合う動作を 1 つ選ぶ。同じ名前の候補は、前と違うものを選びやすい */
+  find(name: string): Act | undefined {
+    const k = key(name),
+      list = ACTS.filter((a) => (key(a.name) === k || a.clips.some((c) => key(c) === k)) && a.clips.every((c) => this.M.clips.has(c))),
+      exact = list.filter((a) => key(a.name) !== k && a.clips.some((c) => key(c) === k)),
+      pool = exact.length ? exact : list;
+    if (pool.length < 2) return pool[0];
+    const w = pool.map((a) => ((this.seen.get(a.clips[0]) ?? -99) + 60 > this.clock ? 0.35 : 1));
+    let r = this.dice.next() * w.reduce((a, b) => a + b, 0);
+    return pool.find((_, i) => (r -= w[i]) < 0) ?? pool[0];
+  }
+  /** 利用者の指示で動いた */
+  told(hold: number) {
+    this.pinned = this.clock + hold;
+    this.next = this.clock + this.dice.range(3, 8);
+    this.mind.bored = 0;
+    this.bout = 0;
+    this.plan.length = 0;
+  }
+  did(a: Act) {
+    this.seen.set(a.name, this.clock);
+    this.seen.set(a.clips[0], this.clock);
+    if (a.stance === 'sit' && /Groom|Wash/.test(a.name)) {
+      if (this.clock > this.bout) this.bout = this.clock + this.dice.range(18, 80);
+      this.mind.dirty = clamp(this.mind.dirty - 0.09);
+    }
+  }
+  /** 次の仕草までの間。短い間が多く、ときどき長い（対数正規分布） */
+  private pause(stance: Stance): number {
+    const { dice, mind: m } = this,
+      n = Math.sqrt(-2 * Math.log(1 - dice.next())) * Math.cos(TAU * dice.next()),
+      calm = m.mood === 'alert' || m.mood === 'curious' || m.mood === 'hunting' ? 0.6 : 0.8 + 0.6 * m.tired;
+    return clamp(PAUSE[stance] * calm * Math.exp(0.95 * n), 1.1, PAUSE[stance] * 7);
+  }
+  /** 刻みごとの気持ちの移り変わり。仕草を始めるときだけ名前（動作か姿勢）を返す */
+  tick(h: number, stance: Stance, speed: number, free: boolean): string | null {
+    const m = this.mind,
+      asleep = stance === 'curl' || stance === 'side',
+      { nature, dice } = this;
+    this.clock += h;
+    m.tired = clamp(m.tired + h * (asleep ? -1 / 170 : speed > 2 ? 1 / 90 : lerp(1 / 2400, 1 / 900, nature.lazy)));
+    m.dirty = clamp(m.dirty + (h * nature.clean) / 260);
+    m.bored = clamp(m.bored + (speed > 0.1 ? -h / 6 : h / 80));
+    if (stance !== this.stance) {
+      this.was = this.stance;
+      this.stance = stance;
+      this.since = this.clock;
+    }
+    if (!free) {
+      this.idle = false;
+      return null;
+    }
+    // 間は、前の仕草が終わったときに決める
+    if (!this.idle) {
+      this.idle = true;
+      this.next = Math.max(this.next, this.clock + (this.plan.length || this.clock < this.bout ? dice.range(0.35, 2.2) : this.pause(stance)));
+    }
+    if (this.clock < this.next) return null;
+    this.next = this.clock + this.pause(stance);
+    const step = this.plan.shift();
+    if (step) return step;
+    if (stance === 'sit' && this.clock < this.bout) return WASH[Math.floor(dice.next() * WASH.length)];
+    const settled = this.clock - this.since > STAY[stance];
+    const list = GESTURES[stance].map(([n, w, fade]) => {
+        let k = w(m);
+        // 姿勢は、しばらく落ち着いてから替える。いま替わったばかりの姿勢へは、すぐに戻らない
+        if (n in HOLD) k *= !settled || this.clock < this.pinned || (n === this.was && this.clock - this.since < 30) || (n !== 'stand' && !this.M.clips.has(HOLD[n as Stance])) ? 0 : 1;
+        else {
+          const ago = this.clock - (this.seen.get(n) ?? -999);
+          k *= 1 - 0.95 * Math.exp(-ago / fade);
+          if (!OWN.has(n) && !this.find(n)) k = 0;
+          if (OWN.has(n) && n !== 'LookAround' && this.clock < this.pinned) k = 0;
+        }
+        return n === this.last ? k * 0.2 : k;
+      }),
+      sum = list.reduce((x, y) => x + y, 0) + 0.6; // 何もしない、も選ぶ
+    let r = dice.next() * sum;
+    const i = list.findIndex((k) => (r -= k) < 0);
+    if (i < 0) return null;
+    this.last = GESTURES[stance][i][0];
+    if (OWN.has(this.last)) this.seen.set(this.last, this.clock);
+    return this.last;
+  }
+}

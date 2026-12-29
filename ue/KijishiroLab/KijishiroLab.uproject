@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "Kijishiro cat: import, look-dev and performance lab",
+  "Modules": [
+    { "Name": "KijishiroLab", "Type": "Runtime", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "HairStrands", "Enabled": true },
+    { "Name": "AlembicHairImporter", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "AlembicImporter", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "AndroidFileServer", "Enabled": false }
+  ]
+}

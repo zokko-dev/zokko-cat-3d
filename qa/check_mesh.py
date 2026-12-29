@@ -1,0 +1,15 @@
+"""網目・部品・UV の数値検査。 blender -b --factory-startup build/40_uv.blend --python qa/check_mesh.py  → qa/mesh_report.json"""
+import sys, os, json; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'scripts'))
+from lm import *; import bpy, bmesh; from mathutils.bvhtree import BVHTree; from mathutils import Vector
+o = bpy.data.objects['body']; m = o.data; R = {}; n = len(m.vertices); co = np.empty(n*3); m.vertices.foreach_get('co', co); co = co.reshape(-1, 3); at = lambda k: np.array([d.value for d in m.attributes[k].data]); zone, mir = at('zone'), at('mirror'); bm = bmesh.new(); bm.from_mesh(m)
+R['面'] = len(bm.faces); R['三角形換算'] = sum(len(f.verts)-2 for f in bm.faces); R['四角の割合%'] = round(100*sum(len(f.verts) == 4 for f in bm.faces)/len(bm.faces), 2); R['五角以上'] = sum(len(f.verts) > 4 for f in bm.faces); R['3枚以上の辺'] = sum(len(e.link_faces) > 2 for e in bm.edges); R['離れた点・線'] = sum(not v.link_faces for v in bm.verts)+sum(not e.link_faces for e in bm.edges)
+be = [e for e in bm.edges if e.is_boundary]; R['開いた縁の辺'] = len(be); R['開いた縁のzone'] = sorted({int(zone[v.index]) for e in be for v in e.verts}); a = np.array([f.calc_area() for f in bm.faces]); R['面積の最小mm2'] = round(float(a.min())*1e6, 4)
+def ang(f): v = [x.co for x in f.verts]; return [math.degrees((v[i-1]-v[i]).angle(v[(i+1) % len(v)]-v[i], 0)) for i in range(len(v))]
+A = [ang(f) for f in bm.faces if len(f.verts) == 4]; mn, mx = np.array([min(x) for x in A]), np.array([max(x) for x in A]); R['四角の最小角 5%/中央'] = [round(float(x), 1) for x in (np.percentile(mn, 5), np.median(mn))]; R['角度 10度未満か170度超の四角'] = int(((mn < 10) | (mx > 170)).sum())
+R['五叉以上・三叉の点の割合%'] = round(100*sum(len(v.link_edges) != 4 for v in bm.verts if not v.is_boundary)/n, 2)
+fs = {frozenset(v.index for v in f.verts) for f in bm.faces}; R['鏡の相手が正しい'] = bool((mir[mir] == np.arange(n)).all() and all(frozenset(int(mir[i]) for i in f) in fs for f in fs)); R['左右差mm 最大'] = round(float(np.linalg.norm(co-co[mir]*[-1, 1, 1], axis=1).max())*1e3, 2)
+R['同心の輪'] = {k: int(at(k).max()) for k in ('ring_eye', 'ring_mouth', 'ring_nostril')}
+bm.faces.ensure_lookup_table(); T = BVHTree.FromBMesh(bm); ov = [(i, j) for i, j in T.overlap(T) if i < j and not (set(v.index for v in bm.faces[i].verts) & set(v.index for v in bm.faces[j].verts))]; C = np.array([f.calc_center_median()[:] for f in bm.faces]); fz = np.array([max(zone[v.index] for v in f.verts) for f in bm.faces]); ex = [(i, j) for i, j in ov if fz[i] == 0 and fz[j] == 0]; R['交差する面の組 全体/皮膚どうし'] = [len(ov), len(ex)]; R['皮膚の交差の場所mm'] = [np.round(C[i]*1e3).astype(int).tolist() for i, _ in ex[:6]]
+q = np.abs(co)*[1, 0, 0]+co*[0, 1, 1]; r = np.linalg.norm(q-EYE_C, axis=1)-EYE_R; k = (zone == 3); R['まぶたの縁と眼球のすき間mm 最小'] = round(float(r[k].min())*1e3, 3); re_ = at('ring_eye'); R['UV 重なり画素(3072角)'] = m.get('uv_overlap_px')
+R['部品の三角形'] = {x.name: sum(len(p.vertices)-2 for p in x.data.polygons) for x in bpy.data.objects if x.type == 'MESH'}; R['全部の三角形'] = sum(R['部品の三角形'].values())
+json.dump(R, open(os.path.join(HERE, 'mesh_report.json'), 'w'), ensure_ascii=False, indent=1); [print(k, v) for k, v in R.items()]

@@ -1,0 +1,414 @@
+/** 舵取り：入力・決まった場所への用事・ひとり歩き・跳び先から、進みたい向きと速さを決める。長さは作業寸法。 */
+import { Vector3 } from 'three';
+import type { World } from './types.ts';
+import { BRAKE, type Drive } from './CatController.ts';
+import { CLIMB, DROP, type Foot, type Terrain } from './CatFootIK.ts';
+import type { Face } from './CatFacialAnimation.ts';
+import type { Locomotion } from './CatLocomotion.ts';
+import { RAD, clamp, frac, wrap } from './CatMath.ts';
+
+type Spot = World['spots'][number];
+/** 決まった場所まで歩いて向きをそろえ、着いたら then を行う */
+interface Errand {
+  x: number;
+  y: number;
+  yaw: number;
+  then: () => void;
+  time: number;
+  near: number;
+}
+/** 跳び先。short = 届かないので、途中まで跳んで見せる */
+interface Leap {
+  x: number;
+  y: number;
+  z: number;
+  wait: number;
+  age: number;
+  short: boolean;
+  /** 走っていても、いったん止まってから跳ぶ */ halt?: boolean;
+  /** 決まった台ではなく、踏み切った所から前へ */ free?: boolean;
+}
+export interface Launch {
+  /** 立ち位置からの距離と高低差 */
+  dist: number;
+  rise: number;
+  /** 助走の速さ。0 なら止まってから */
+  run: number;
+  reach: boolean;
+}
+
+/** 調べた先の地面の高さ（いちばん新しい 16 点） */
+const PAST = new Float64Array(16);
+
+export class Pilot {
+  /** 世界の 1m に対する作業寸法（子猫では小さくなる） */
+  unit = 1;
+  readonly user = { yaw: null as number | null, speed: 0, stalk: false };
+  /** 溜めるために、その場で止まる */ still = false;
+  leap: Leap | null = null;
+  errand: Errand | null = null;
+  auto: { turn: number; speed: number; reach: number } | null = null;
+  private home = [0, 0];
+  private back = false;
+  private avoid = 0;
+  private side = 1;
+  private ledge = 0;
+  private tmp = new Vector3();
+  private ball = { x: 0, y: 0, z: 0 };
+  constructor(
+    private drive: Drive,
+    private loco: Locomotion,
+    private feet: readonly Foot[],
+    private terrain: Terrain,
+    private world: World,
+    private face: Face,
+  ) {}
+  /** 何も頼まれていない */
+  get idle() {
+    return !this.leap && !this.errand && !this.auto && this.user.speed === 0;
+  }
+  /** 用事をすべて取り消す */
+  clear() {
+    this.leap = this.errand = this.auto = null;
+    this.user.speed = 0;
+    this.user.yaw = null;
+    this.back = false;
+    this.avoid = this.ledge = 0;
+  }
+  /** ひとりで歩き続ける（speed は実寸 m/s、turn は 0 なら進む、reach は離れてよい距離 m） */
+  stroll(turn: number, speed: number, reach: number) {
+    this.clear();
+    this.auto = { turn, speed, reach };
+    this.home = [this.drive.s[0], this.drive.s[1]];
+  }
+  /** 場所 k の正面、away だけ離れた所 */
+  front(k: Spot, away: number) {
+    const u = this.unit;
+    return { x: k.x / u + k.nx * away, y: -k.z / u - k.nz * away, yaw: Math.atan2(-k.nx, -k.nz) / RAD };
+  }
+  /** 近くの、平らで何もない所まで気ままに歩く。場所が無ければ false */
+  wander(range: (a: number, b: number) => number, then: () => void) {
+    const s = this.drive.s,
+      z = this.loco.ground,
+      u = this.unit,
+      b = this.ball,
+      f = { z: 0, n: this.tmp };
+    for (let i = 0; i < 6; i++) {
+      // 離れすぎたら、来たほうへ戻る向きを選ぶ
+      const home = Math.hypot(s[0], s[1]) * u > 3 ? Math.atan2(-s[0], s[1]) / RAD : null,
+        yaw = home === null ? s[2] + range(-120, 120) : home + range(-50, 50),
+        far = range(1.4, 5),
+        x = Math.sin(yaw * RAD),
+        y = -Math.cos(yaw * RAD);
+      let clear = true;
+      for (let d = 0.2; clear && d < far + 0.6; d += 0.2) {
+        const px = s[0] + x * d,
+          py = s[1] + y * d;
+        Object.assign(b, { x: px * u, y: (z + 0.3) * u, z: -py * u });
+        clear = this.terrain.probe(px, py, z + 0.3, f) && Math.abs(f.z - z) < 0.02 && !this.world.collide(b, 0.2 * u);
+      }
+      if (!clear) continue;
+      this.errand = { x: s[0] + x * far, y: s[1] + y * far, yaw: yaw + range(-50, 50), near: 0.12, time: -far * 2, then };
+      return true;
+    }
+    return false;
+  }
+  /** 着地点。すぐには跳ばず、走りだしてから探すとき */
+  leapLater(seconds: number) {
+    this.leap = { x: 0, y: 0, z: 0, wait: -seconds, age: 0, short: true };
+  }
+  /** 立ったまますぐに跳べれば、その踏み切り。向き直しや間合いが要れば、跳び先だけを決めて null。目の前が壁で、前へ跳ぶ所が無ければ 'wall' */
+  hop(): Launch | 'wall' | null {
+    const s = this.drive.s,
+      t = this.seek();
+    if (!t) return null;
+    const d = Math.hypot(t.x - s[0], t.y - s[1]);
+    if (t.halt && d < 0.5) return 'wall';
+    if (!t.short && d <= 1.5 && Math.abs(wrap(Math.atan2(t.x - s[0], s[1] - t.y) / RAD - s[2])) <= 6) return this.takeoff(t, d, 0);
+    this.leap = Object.assign(t, { wait: 0.2 });
+    return null;
+  }
+  /** いちばん近い、爪とぎや登れる場所 */
+  nearest(kind: 'scratch' | 'climb', max: number) {
+    const u = this.unit,
+      s = this.drive.s;
+    let best = max,
+      out: World['spots'][number] | null = null;
+    for (const k of this.world.spots)
+      if (k.kind === kind) {
+        const d = Math.hypot(k.x / u - s[0], -k.z / u - s[1]);
+        if (d < best) {
+          best = d;
+          out = k;
+        }
+      }
+    return out;
+  }
+  /** 着地点を確かめる */
+  landing(x: number, y: number, z?: number): Leap | null {
+    const f = { z: 0, n: this.tmp };
+    if (!this.terrain.probe(x, y, z === undefined ? this.loco.ground + 2 : z + 0.12, f)) return null;
+    return { x, y, z: f.z, wait: 0, age: 0, short: false };
+  }
+  /** 前にある台、足もとの段差、何もなければその場から前へ。down = 台は探さず、縁から降りる */
+  seek(down = false): Leap | null {
+    const s = this.drive.s,
+      z0 = this.loco.ground,
+      yaw = this.user.yaw ?? s[2],
+      run = s[3] > 2.2,
+      ahead = down ? null : this.perch(yaw, run ? 24 : 50, run ? 4.6 : 3.4); // 走りながら跳ぶときは、ほぼ正面の台だけを、遠くから狙う
+    if (ahead) return ahead;
+    // まっすぐ降りられなければ、向きを少しずつ変えて探す（斜めに縁へ出たときなど）
+    for (const side of down ? [0, 35, -35, 70, -70] : [0]) {
+      const l = this.brink(yaw + side, run);
+      if (l || (l === null && !down)) return l;
+    }
+    if (down) return null;
+    const fx = Math.sin(yaw * RAD),
+      fy = -Math.cos(yaw * RAD),
+      far = run ? 0.3 + s[3] * 0.34 : 1.05,
+      u = this.unit;
+    // 途中に壁があれば、その手前まで。走っていたら、止まって近くの台へ跳ぶ
+    const b = this.ball;
+    for (let d = 0.5; d < far + (run ? 1.5 + (s[3] * s[3]) / (2 * BRAKE) : 0.5); d += 0.1) {
+      b.x = (s[0] + fx * d) * u;
+      b.z = -(s[1] + fy * d) * u;
+      b.y = (z0 + 0.42) * u;
+      if (!this.world.collide(b, 0.1 * u)) continue;
+      const side = run ? this.perch(yaw, 50, 5.5) : null,
+        e = Math.min(Math.max(0.36, d - 0.66), 1.05),
+        to = side ?? this.landing(s[0] + fx * e, s[1] + fy * e, z0 + 0.2);
+      if (to) to.halt = true;
+      return to;
+    }
+    const to = this.landing(s[0] + fx * far, s[1] + fy * far, z0 + 0.2);
+    if (to) to.free = true;
+    return to;
+  }
+  /** yaw の先が切れ落ちていれば、降りる先。降りた体の入る場所が無ければ null、段差が無ければ undefined */
+  private brink(yaw: number, run: boolean): Leap | null | undefined {
+    const s = this.drive.s,
+      u = this.unit,
+      b = this.ball,
+      z0 = this.loco.ground,
+      fx = Math.sin(yaw * RAD),
+      fy = -Math.cos(yaw * RAD),
+      f = { z: 0, n: this.tmp };
+    for (let d = 0.4; d < 1.5; d += 0.1)
+      if (this.terrain.probe(s[0] + fx * d, s[1] + fy * d, z0 + 0.1, f) && f.z < z0 - 0.15) {
+        // 高い所ほど、腰が縁に触れないよう先へ降りる
+        const e = Math.max(run ? 0.3 + s[3] * 0.34 : 0.7, d + 0.38 + 0.34 * Math.min(2.4, z0 - f.z));
+        for (let q = d + 0.2; q < e + 0.6; q += 0.1) {
+          Object.assign(b, { x: (s[0] + fx * q) * u, y: (f.z + 0.4) * u, z: -(s[1] + fy * q) * u });
+          if (this.world.collide(b, 0.12 * u)) return null;
+        }
+        return this.landing(s[0] + fx * e, s[1] + fy * e, z0);
+      }
+    return undefined;
+  }
+  /** いまの場所から (x, y) までの、高さ z の道に物がないか。着く手前 short は調べない */
+  open(x: number, y: number, z: number, short = 0): boolean {
+    const s = this.drive.s,
+      p = this.tmp,
+      l = Math.hypot(x - s[0], y - s[1]);
+    for (let d = 0.4; d < l - short; d += 0.12) if (this.terrain.push(p.set(s[0] + ((x - s[0]) * d) / l, s[1] + ((y - s[1]) * d) / l, z), 0.12)) return false;
+    return true;
+  }
+  /** yaw から左右 wide 度までにある、far 以内で、いちばん跳びやすい台 */
+  private perch(yaw: number, wide: number, far: number): Leap | null {
+    const s = this.drive.s,
+      u = this.unit;
+    let best = 1.6,
+      out: Leap | null = null;
+    for (const k of this.world.spots)
+      if (k.kind === 'perch' && !k.charge) {
+        const x = k.x / u,
+          y = -k.z / u,
+          d = Math.hypot(x - s[0], y - s[1]),
+          a = Math.abs(wrap(Math.atan2(x - s[0], -(y - s[1])) / RAD - yaw)),
+          r = k.y / u - this.loco.ground,
+          cost = a / 42 + (Math.max(0, d - 1) * 1.36) / far + Math.max(0, 0.8 - d);
+        if (d > 0.35 && d < far && a < wide && r > -0.1 && cost < best && this.open(x, y, Math.max(this.loco.ground, k.y / u) + 0.36, 0.45)) {
+          best = cost;
+          out = { x, y, z: k.y / u, wait: 0, age: 0, short: r > 2 };
+        }
+      }
+    return out;
+  }
+
+  /** 行きたい向きと速さを drive.cmd に書く。踏み切る瞬間だけ、跳び先を返す。seated = 座るなどの動作の最中 */
+  steer(h: number, seated: boolean, jumping: boolean): Launch | null {
+    const { drive: D, user } = this,
+      s = D.s,
+      c = D.cmd;
+    c.yaw = null;
+    c.speed = 0;
+    c.stalk = false;
+    const u = this.unit;
+    if (this.still) c.yaw = null;
+    else if (user.speed > 0) {
+      c.yaw = user.yaw;
+      c.speed = user.speed / u;
+      c.stalk = user.stalk;
+    } else if (this.auto) {
+      const a = this.auto;
+      if (a.turn) c.yaw = s[2] + a.turn;
+      else {
+        c.speed = a.speed / u;
+        c.stalk = a.speed <= 0.3;
+        const hx = this.home[0] - s[0],
+          hy = this.home[1] - s[1];
+        if (Math.hypot(hx, hy) > a.reach / u) this.back = true;
+        else if (Math.hypot(hx, hy) < (a.reach * 0.75) / u) this.back = false;
+        c.yaw = this.back ? s[2] + clamp(wrap(Math.atan2(hx, -hy) / RAD - s[2]), -26, 26) : s[2];
+      }
+    } else if (this.errand && !seated) {
+      const e = this.errand,
+        dx = e.x - s[0],
+        dy = e.y - s[1],
+        d = Math.hypot(dx, dy);
+      e.time += h;
+      if (d > e.near) {
+        c.yaw = Math.atan2(dx, -dy) / RAD;
+        const off = Math.abs(wrap(c.yaw - s[2]));
+        c.speed = clamp(d * 2.4, 0.22, 0.8) * (off > 50 && d < 0.5 ? 0.2 : 1);
+      } else {
+        c.yaw = e.yaw;
+        e.near = 0.11;
+        if (Math.abs(wrap(e.yaw - s[2])) < 3 && this.loco.moving < 0.08) {
+          this.errand = null;
+          e.then();
+        }
+      }
+      if (e.time > 9) this.errand = null;
+    }
+    if (jumping) return null;
+    const go = this.leap && !seated ? this.prepare(h, this.leap) : null;
+    // 進む先を見て、止まる物の手前では自分の足で減速する。切れ落ちた縁を押し続けたら跳び降りる
+    c.limit = 99;
+    if (c.speed > 0 && !seated) {
+      const a = (c.yaw !== null && s[3] < 0.3 ? c.yaw : s[2]) * RAD,
+        stop = this.scout(a);
+      if (stop === 'ledge' && s[3] < 0.1 && user.speed > 0) {
+        this.ledge += h;
+        if (this.ledge > 0.4) {
+          this.ledge = 0;
+          this.leap = this.seek(true);
+        }
+      } else if (stop !== 'ledge') this.ledge = 0;
+      if (stop === 'wall' && user.speed === 0 && c.limit < 0.5) this.avoid = 0.7;
+    } else this.ledge = 0;
+    // 自分で歩いているときは、ぶつかる前に空いた側へ曲がってよける
+    if (this.avoid > 0) {
+      this.avoid -= h;
+      c.yaw = s[2] + 80 * this.side;
+    }
+    return go;
+  }
+  /** 進む向き a（ラジアン）の先を、止まれる距離まで調べて、出してよい速さ c.limit を決める。止まる物があれば、その種類を返す */
+  private scout(a: number): 'wall' | 'ledge' | null {
+    const { drive: D, tmp } = this,
+      s = D.s,
+      c = D.cmd,
+      b = this.ball,
+      u = this.unit,
+      x = Math.sin(a),
+      y = -Math.cos(a),
+      f = { z: this.loco.front, n: tmp },
+      far = 0.5 + (s[3] * s[3]) / (2 * BRAKE) + s[3] * 0.25,
+      // 気づいてから足で減速し始めるまでの遅れを見込む
+      slow = (d: number, to: number) => (c.limit = Math.min(c.limit, Math.sqrt(to * to + 2 * BRAKE * Math.max(0, d - s[3] * 0.09))));
+    let z = (PAST[0] = this.loco.front),
+      n = 0,
+      out: 'wall' | 'ledge' | null = null;
+    for (let d = 0.1; d < far; d += 0.06) {
+      const px = s[0] + x * d,
+        py = s[1] + y * d;
+      // 胸の先の球が当たる物は壁。段は足もとをたどって登る
+      if (!this.terrain.probe(px, py, z + CLIMB, f) || f.z < z - DROP) {
+        slow(d - 0.36, 0);
+        out = 'ledge';
+        break;
+      }
+      // 1 歩の間に高さが 7cm より変わる階段では 1.2m/s、坂では 2.1m/s まで。低い段は走ったまま越える
+      const step = Math.abs(f.z - z) > 0.03;
+      z = f.z;
+      PAST[++n & 15] = z;
+      if (step && Math.abs(z - PAST[Math.max(0, n - 14) & 15]) > 0.12) slow(d - 0.5, 2);
+      else if (f.n.z < 0.985) slow(d - 0.4, 3.6);
+      const wx = px * u,
+        wz = -py * u;
+      Object.assign(b, { x: wx, y: (z + 0.335) * u, z: wz });
+      if (d > 0.36 && this.world.collide(b, 0.13 * u)) {
+        const dx = b.x - wx,
+          dy = -(b.z - wz);
+        if (-(dx * x + dy * y) > 0.6 * Math.hypot(dx, dy)) {
+          if (this.avoid <= 0) this.side = x * dy - y * dx >= 0 ? 1 : -1;
+          slow(d - 0.5, 0);
+          out = 'wall';
+          break;
+        }
+      }
+    }
+    if (c.limit < 0.05) c.limit = 0;
+    return out;
+  }
+
+  /** 踏み切るまで：見る、向く、間合いを取る。走っているときは後足がそろう瞬間を待つ */
+  private prepare(h: number, l: Leap): Launch | null {
+    const D = this.drive,
+      s = D.s,
+      c = D.cmd;
+    l.wait += h;
+    if (l.wait < 0) return null;
+    if (l.short && l.x === 0 && l.y === 0) {
+      const t = this.seek();
+      if (!t) {
+        return (this.leap = null);
+      }
+      Object.assign(l, t, { wait: 0 });
+    }
+    const dx = l.x - s[0],
+      dy = l.y - s[1],
+      d = Math.hypot(dx, dy),
+      yaw = Math.atan2(dx, -dy) / RAD,
+      off = Math.abs(wrap(yaw - s[2]));
+    if (this.user.yaw !== null && Math.abs(wrap(this.user.yaw - yaw)) > 100) return (this.leap = null); // 逆へ押されたらやめる
+    this.face.target.set(l.x, l.y, l.z + 0.03);
+    this.face.targetOn = true;
+    // 走ったまま跳ぶのは、平らな所と低い段だけ。台へは、減速して沈んでから跳び乗る
+    if (s[3] > 2.2 && off < 25 && !l.halt && l.z - this.loco.ground < 0.25) {
+      c.yaw = yaw;
+      c.speed = Math.max(c.speed, s[3]);
+      const ph = frac(this.loco.phase);
+      if (d < 0.75 + s[3] * 0.34 && ph > 0.02 && ph < 0.09 && (this.feet[0].planted || this.feet[1].planted)) {
+        const now = l.free ? this.seek() : l; // 押してから進んだぶん、狙いを取り直す
+        if (!now || now.halt || now.z - this.loco.ground > 0.25) this.leap = now;
+        else return this.takeoff(now, Math.hypot(now.x - s[0], now.y - s[1]), s[3]);
+      }
+      if (l.wait > 2.5) this.leap = null;
+      return null;
+    }
+    const rise = l.z - this.loco.ground,
+      best = 0.95 + 0.25 * Math.max(0, rise),
+      near = l.short ? 9 : 1.5 + 0.4 * Math.max(0, -rise);
+    l.age += h;
+    if (l.age > 6 || (d > near && c.limit === 0 && d > 2.4)) return (this.leap = null);
+    if (d > near && c.limit > 0) {
+      c.yaw = yaw;
+      c.speed = clamp((d - best) * 2.2, 0.3, 1.2);
+      l.wait = Math.min(l.wait, 0.5);
+      return null;
+    }
+    c.yaw = off > 4 ? yaw : null;
+    c.speed = 0;
+    const [f0, f1, f2, f3] = this.feet;
+    if (off <= 6 && s[3] < 0.08 && l.wait > 0.2 && f0.planted && f1.planted && (f2.planted || f3.planted)) return this.takeoff(l, d, 0);
+    return null;
+  }
+  private takeoff(l: Leap, dist: number, run: number): Launch {
+    const rise = l.z - this.loco.ground;
+    this.leap = null;
+    return { dist, rise, run, reach: !l.short && rise < 1.95 && (run > 0 || dist < 2.6) };
+  }
+}

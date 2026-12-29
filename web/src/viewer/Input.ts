@@ -1,0 +1,149 @@
+/** キーボード・ゲームパッド・マウスと指。何が押されたかだけを決め、猫には触らない。 */
+import type { CatInput } from '../cat/types';
+
+export type Command = 'sit' | 'meow' | 'swat' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'view' | 'style';
+
+export const KEYS: readonly (readonly [string, string])[] = [
+  ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く'], ['F', '猫パンチ'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['Z', '眠る'], ['X', '威嚇'], ['C', '香箱'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調）'],
+  ['ドラッグ', '回す'], ['ホイール', '寄る・離れる'], ['右ドラッグ', 'ずらす'], ['クリック', 'そこを見させる'], ['右クリック', 'そこで音を鳴らす'],
+];
+const COMMAND: Record<string, Command> = {
+  KeyE: 'sit', KeyQ: 'meow', KeyF: 'swat', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', KeyV: 'view', KeyB: 'style',
+};
+/** 標準配置のボタン番号 → 動作。0 A はジャンプ, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 11 右スティック, 12-15 十字 */
+const PAD: Record<number, Command> = { 1: 'sit', 2: 'swat', 3: 'meow', 4: 'loaf', 5: 'hiss', 11: 'view', 12: 'stretch', 13: 'sleep', 14: 'groom', 15: 'scratch' };
+
+export interface InputHandlers {
+  command(c: Command): void;
+  /** ジャンプのキーを押した・離した */
+  jump(on: boolean): void;
+  /** 走るキーを押した。溜めているのをやめる */
+  cancel(): void;
+  turn(dx: number, dy: number): void;
+  shift(dx: number, dy: number): void;
+  zoom(ratio: number, x: number, y: number): void;
+  tap(x: number, y: number): void;
+  sound(x: number, y: number): void;
+}
+
+const dead = (v: number) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
+
+export class Input {
+  /** 画面座標での移動。x 右、z 奥が負 */
+  readonly state: CatInput = { moveX: 0, moveZ: 0, run: false, stalk: false, jump: false };
+  /** 画面のスティック。指で操作する時だけ使う */
+  readonly stick = { x: 0, y: 0 };
+
+  private readonly held = new Set<string>();
+  private readonly pads = new Map<number, number>();
+  private readonly points = new Map<number, { x: number; y: number }>();
+  private start = { x: 0, y: 0, t: 0, moved: false, button: 0 };
+  private readonly off = new AbortController();
+
+  constructor(private readonly el: HTMLElement, private readonly on: InputHandlers) {
+    const o = { signal: this.off.signal };
+    addEventListener('keydown', (e) => this.key(e), o);
+    addEventListener('keyup', (e) => {
+      if (this.held.delete(e.code) && e.code === 'Space') this.on.jump(false);
+    }, o);
+    addEventListener('blur', () => this.release(), o);
+    document.addEventListener('visibilitychange', () => this.release(), o);
+    el.addEventListener('pointerdown', (e) => this.down(e), o);
+    el.addEventListener('pointermove', (e) => this.move(e), o);
+    el.addEventListener('pointerup', (e) => this.up(e), o);
+    el.addEventListener('pointercancel', (e) => this.points.delete(e.pointerId), o);
+    el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      on.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * unit)) * (e.ctrlKey ? 0.008 : 0.0016)), e.clientX, e.clientY);
+    }, { signal: this.off.signal, passive: false });
+  }
+
+  dispose(): void {
+    this.off.abort();
+  }
+
+  /** 毎フレーム。押しっぱなしの物とゲームパッドを state にまとめる */
+  poll(dt: number): CatInput {
+    const h = this.held, s = this.state, has = (c: string) => (h.has(c) ? 1 : 0);
+    let x = has('KeyD') - has('KeyA') + this.stick.x, z = has('KeyS') - has('KeyW') + this.stick.y;
+    let run = h.has('ShiftLeft') || h.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.96;
+    let stalk = h.has('ControlLeft') || h.has('ControlRight');
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (!pad?.connected) continue;
+      x += dead(pad.axes[0] ?? 0);
+      z += dead(pad.axes[1] ?? 0);
+      const rx = dead(pad.axes[2] ?? 0), ry = dead(pad.axes[3] ?? 0);
+      if (rx || ry) this.on.turn(rx * dt * -420, ry * dt * 300);
+      run ||= (pad.buttons[7]?.value ?? 0) > 0.3;
+      stalk ||= (pad.buttons[6]?.value ?? 0) > 0.3;
+      let bits = (pad.buttons[7]?.value ?? 0) > 0.3 ? 1 << 7 : 0;
+      pad.buttons.forEach((b, i) => (bits |= b.pressed ? 1 << i : 0));
+      const was = this.pads.get(pad.index) ?? 0;
+      if (bits & ~was & (1 << 7)) this.on.cancel();
+      if ((bits ^ was) & 1) this.on.jump(!!(bits & 1));
+      for (const i in PAD) if (bits & ~was & (1 << +i)) this.on.command(PAD[i]);
+      this.pads.set(pad.index, bits);
+    }
+    const m = Math.hypot(x, z), k = m > 1 ? 1 / m : 1;
+    s.moveX = x * k;
+    s.moveZ = z * k;
+    s.run = run;
+    s.stalk = stalk;
+    s.jump = h.has('Space');
+    return s;
+  }
+
+  private release(): void {
+    if (this.held.has('Space')) this.on.cancel();
+    this.held.clear();
+    this.points.clear();
+    this.stick.x = this.stick.y = 0;
+  }
+
+  private key(e: KeyboardEvent): void {
+    // ⌘ の組み合わせはブラウザーの物。設定の欄をキーで操作している間は、そちらに任せる
+    const t = e.target instanceof HTMLElement ? e.target : null;
+    if (e.metaKey || e.altKey || t?.matches('select, input') || (e.code === 'Space' && t?.matches('button, summary'))) return;
+    const c = COMMAND[e.code];
+    if (!c && !/^(Key[WASD]|Shift|Control|Space)/.test(e.code)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    this.held.add(e.code);
+    if (e.code === 'Space') this.on.jump(true);
+    else if (e.code.startsWith('Shift')) this.on.cancel();
+    if (c) this.on.command(c);
+  }
+
+  private down(e: PointerEvent): void {
+    this.el.setPointerCapture(e.pointerId);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    this.points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.points.size === 1) this.start = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: false, button: e.button };
+    else this.start.moved = true;
+  }
+
+  private move(e: PointerEvent): void {
+    const p = this.points.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (this.points.size === 2) {
+      const other = [...this.points].find(([id]) => id !== e.pointerId)![1];
+      const before = Math.hypot(p.x - other.x, p.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      this.on.shift(dx / 2, dy / 2);
+      if (before > 8 && after > 8) this.on.zoom(before / after, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
+    } else {
+      if (Math.hypot(e.clientX - this.start.x, e.clientY - this.start.y) > 5) this.start.moved = true;
+      if (this.start.moved) this.on[this.start.button === 0 ? 'turn' : 'shift'](dx, dy);
+    }
+    p.x = e.clientX;
+    p.y = e.clientY;
+  }
+
+  private up(e: PointerEvent): void {
+    if (!this.points.delete(e.pointerId) || this.start.moved || this.points.size) return;
+    if (this.start.button === 0 && e.timeStamp - this.start.t < 450) this.on.tap(e.clientX, e.clientY);
+    else this.on.sound(e.clientX, e.clientY);
+  }
+}
