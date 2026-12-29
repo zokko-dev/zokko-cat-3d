@@ -4,7 +4,7 @@ export const words: Words = {
   controls: 'Controles', settings: 'Ajustes', camera: 'Câmera', support: 'Apoiar no Ko-fi', language: 'Idioma',
   views: { whole: 'Corpo todo', front: 'Frente', left: 'Perfil', back: 'Costas', top: 'De cima', face: 'Rosto', paws: 'Patas', soles: 'Almofadinhas', low: 'Visão do gato' }, rotate: 'Giro automático',
   open: 'Mostrar', close: 'Ocultar', move: 'Mover',
-  style: 'Estilo', styles: { real: 'Realista', paint: 'Pintura' }, loadingPaint: 'Carregando o estilo pintura', paintFailed: 'Não foi possível carregar o estilo pintura. Verifique a conexão e selecione de novo.',
+  style: 'Estilo', styles: { real: 'Realista', paint: 'Pintura', lite: 'Leve' }, loadingPaint: 'Carregando o estilo pintura', styleFailed: 'Não foi possível carregar este estilo. Verifique a conexão e selecione de novo.',
   cat: 'Gato', breed: 'Tipo', breeds: { short: 'Japonês pelo curto', coon: 'Maine Coon', kitten: 'Filhote' },
   coat: 'Pelagem', coats: { kijishiro: 'Rajado e branco', kijitora: 'Rajado', chatora: 'Laranja', mike: 'Tricolor', hachiware: 'Frajola', black: 'Preto', white: 'Branco', mainecoon: 'Rajado Maine Coon' },
   pattern: 'Marcações', furLength: 'Compr. do pelo', furDensity: 'Densidade', build: 'Porte', eye: 'Cor dos olhos', eyes: { amber: 'Âmbar', yellow: 'Amarelo', copper: 'Cobre', green: 'Verde', blue: 'Azul' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: 'Ossos', joints: 'Articulações', wire: 'Wireframe', contacts: 'Contatos', ik: 'Alvos de IK', colliders: 'Colisores' },
   stats: { triangles: 'Triângulos', strands: 'Pelos', ratio: 'Razão de pixels', phase: 'Fase', pupil: 'Pupila', down: 'chão', up: 'ar', load: 'carga', slip: 'desliz.', feet: ['Tras. E', 'Tras. D', 'Diant. E', 'Diant. D'] },
   keys: [
-    ['W A S D', 'Andar (em relação à câmera)'], ['Shift', 'Correr (continue segurando para correr a toda)'], ['Ctrl', 'Andar de fininho'], ['Espaço', 'Pular'], ['Segurar Espaço', 'Tomar impulso e pular mais alto. Se a beirada estiver um pouco fora do alcance, o gato se agarra nela e escala'], ['E', 'Sentar'], ['Q', 'Miar (sem som)'], ['F', 'Dar patada'], ['G', 'Se lamber'], ['R', 'Se espreguiçar'], ['T', 'Afiar as unhas'], ['Z', 'Dormir'], ['X', 'Bufar (sem som)'], ['C', 'Virar pãozinho'], ['V', 'Mudar a câmera'], ['B', 'Alternar entre realista e pintura'],
+    ['W A S D', 'Andar (em relação à câmera)'], ['Shift', 'Correr (continue segurando para correr a toda)'], ['Ctrl', 'Andar de fininho'], ['Espaço', 'Pular'], ['Segurar Espaço', 'Tomar impulso e pular mais alto. Se a beirada estiver um pouco fora do alcance, o gato se agarra nela e escala'], ['E', 'Sentar'], ['Q', 'Miar (sem som)'], ['F', 'Dar patada'], ['G', 'Se lamber'], ['R', 'Se espreguiçar'], ['T', 'Afiar as unhas'], ['Z', 'Dormir'], ['X', 'Bufar (sem som)'], ['C', 'Virar pãozinho'], ['V', 'Mudar a câmera'], ['B', 'Alternar o estilo (realista / pintura / leve)'],
     ['Arrastar', 'Girar a câmera'], ['Roda do mouse', 'Zoom'], ['Direito + arrastar', 'Deslocar a câmera'], ['Clique', 'Fazer o gato olhar para lá'], ['Clique direito', 'Fazer barulho ali'],
   ],
   gamepad: 'Também funciona com controle: analógico esquerdo para andar, analógico direito para a câmera, A para pular (segure para tomar impulso) e RT para correr.',

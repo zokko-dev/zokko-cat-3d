@@ -8,7 +8,7 @@ import { squeeze } from '../tools/squeeze.ts';
 const file = (name: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(`../public/cat/${name}`, import.meta.url)));
 const json = (name: string) => JSON.parse(new TextDecoder().decode(file(name)));
 
-test.each(['mesh', 'paint', 'motion'])('%s: まとめて戻すと元と同じ', async (name) => {
+test.each(['mesh', 'lite', 'paint', 'motion'])('%s: まとめて戻すと元と同じ', async (name) => {
   const raw = file(`${name}.bin`), { data, lags } = squeeze(raw.buffer, json(`${name}.json`)), back = await unpack(new Uint8Array(data).buffer, { lags });
   expect(data.length).toBeLessThan(raw.length * 0.6);
   expect(Buffer.compare(new Uint8Array(back), raw)).toBe(0);
@@ -23,4 +23,18 @@ test('毛: 照合に通り、目次どおりの大きさになる', () => {
   expect(packed.length).toBeLessThan(count * 5);
   packed[packed.length >> 1] ^= 1;
   expect(() => decode(packed, surface)).toThrow();
+});
+
+test('軽量版: 写実の版と同じ骨と補正シェイプを使い、全部で 0.7 MB に収まる', () => {
+  const lite = json('lite.json'), mesh = json('mesh.json'), bin = file('lite.bin').buffer, view = (name: string, T: typeof Uint8Array | typeof Uint16Array) => { const [, size, count, at] = lite.arrays[name]; return new T(bin, at, size * count); };
+  expect(lite.morphs).toEqual(mesh.morphs);
+  expect(lite.kinds).toEqual(mesh.kinds);
+  const bones = json('skeleton.json').bones.length, corners = lite.arrays['body.vid'][2], points = lite.arrays['body.pos'][2], weight = view('body.weight', Uint8Array);
+  expect(Math.max(...view('body.joint', Uint8Array))).toBeLessThan(bones);
+  for (const k of ['body.index', 'body.index2']) expect(Math.max(...view(k, Uint16Array))).toBeLessThan(corners);
+  expect(Math.max(...view('body.vid', Uint16Array))).toBe(points - 1);
+  for (let i = 0; i < weight.length; i += 4) expect(weight[i] + weight[i + 1] + weight[i + 2] + weight[i + 3]).toBe(255);
+  expect([...view('body.morphCount', Uint16Array)].reduce((a, b) => a + b, 0)).toBe(lite.arrays['body.morphAt'][2]);
+  const images = ['coat0', 'coat1', 'coat2', 'surface', 'mask', 'skin', 'iris'].reduce((n, k) => n + file(`lite_${k}.avif`).length, 0);
+  expect(images + squeeze(bin, lite).data.length).toBeLessThan(700e3);
 });

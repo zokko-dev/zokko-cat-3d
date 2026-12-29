@@ -134,7 +134,7 @@ export class CatFur {
       const low = (w: N) => float(int(w.shiftLeft(uint(16))).shiftRight(uint(16))), high = (w: N) => float(int(w).shiftRight(uint(16)));
       Loop({ start: s.morphStart.element(i), end: s.morphStart.element(i.add(one)), type: 'uint', condition: '<' }, ({ i: j }: N) => {
         const m = s.morph.element(j).toVar();
-        p.addAssign(vec3(high(m.x), low(m.y), high(m.y)).mul(assets.mesh.meta.morphScale / 32767).mul(weight.element(m.x.bitAnd(uint(0xffff)))));
+        p.addAssign(vec3(high(m.x), low(m.y), high(m.y)).mul(assets.mesh.meta.morphScale! / 32767).mul(weight.element(m.x.bitAnd(uint(0xffff)))));
       });
       // 目のまわりを中心から押し広げる（まぶたも一緒に動く）
       for (const side of [1, -1]) {

@@ -3,11 +3,11 @@
  * 初めて絵画調を選んだときに、この部品と素材（paint*）を読み込む。写実の版だけを使う間は、何も読まず、何も作らない。
  * 陰影は明暗の境目を 2 本持つやわらかい段で、陰に色を付け、縁だけを明るく取る。値の元は ../../../qa/paint_preview.py。
  */
-import { BufferAttribute, BufferGeometry, DetachedBindMode, DoubleSide, Group, InstancedBufferGeometry, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, PerspectiveCamera, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, Vector4, type DirectionalLight, type Material, type Scene, type Skeleton, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, DetachedBindMode, DoubleSide, Group, InstancedBufferGeometry, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, Vector4, type DirectionalLight, type Material, type Scene, type Skeleton, type Texture } from 'three';
 import { LightingModel, MeshStandardNodeMaterial, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { reader, type CatAssets, type Pack } from './CatAssets';
 import { COATS, EYES, LONG, PAINT_COATS, PAINTS, RISE, type Paint } from './CatConfig';
-import { attr, skinned, small } from './CatGeometry';
+import { attr, breath, skinned, small, warm } from './CatGeometry';
 import { belowBody, eyeSurface, partsTable, pupilEdge, whisker, type EyeFrame, type LookUniforms } from './CatMaterials';
 import type { CatLook } from './types';
 import { T, cover, ss, type N } from './tsl';
@@ -30,9 +30,6 @@ export function loadPaint(base: string, onProgress?: (ratio: number) => void): P
   }
   return p;
 }
-
-/** 次のコマまで待つ（裏のタブではコマが来ないので、時間でも進める） */
-const breath = (): Promise<void> => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); r(); }); });
 
 // ---------------------------------------------------------------- 陰影
 /** 陰影の値。paint_preview.py の STYLE にあたる。主光と環境の強さは舞台の光から来るので、ここは比だけを持つ */
@@ -317,18 +314,10 @@ export class CatPaint {
 
   /** すべての段階の材質を先に作っておく。画面が止まらないよう、絵も網目も 1 つずつ、間に 1 コマ以上はさんで送る */
   async compile(renderer: WebGPURenderer, scene: Scene): Promise<void> {
-    const camera = new PerspectiveCamera(40, 1.5, 0.05, 50), all = [...this.bodies, this.tufts, this.parts, this.eye], seen = all.map((o) => o.visible);
     for (const t of Object.values(this.paint.textures)) { renderer.initTexture(t); await breath(); }
     this.bake.render(renderer);
     await breath();
-    const jobs: Promise<void>[] = [];
-    for (const o of all) {
-      all.forEach((x) => (x.visible = x === o));
-      jobs.push(renderer.compileAsync(this.group, camera, scene));                                                                       // 描く物の一覧は、呼んだ時点で決まる
-      all.forEach((x, i) => (x.visible = seen[i]));
-      await breath();
-    }
-    await Promise.all(jobs);
+    await warm(renderer, this.group, [...this.bodies, this.tufts, this.parts, this.eye], scene);
   }
 
   stats(): { triangles: number; drawCalls: number } {

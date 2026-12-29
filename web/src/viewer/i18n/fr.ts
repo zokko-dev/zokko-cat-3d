@@ -4,7 +4,7 @@ export const words: Words = {
   controls: 'Commandes', settings: 'Réglages', camera: 'Caméra', support: 'Soutenir sur Ko-fi', language: 'Langue',
   views: { whole: 'En entier', front: 'De face', left: 'De profil', back: 'De dos', top: 'Du dessus', face: 'Tête', paws: 'Pattes', soles: 'Coussinets', low: 'À sa hauteur' }, rotate: 'Rotation auto',
   open: 'Afficher', close: 'Masquer', move: 'Déplacement',
-  style: 'Style', styles: { real: 'Réaliste', paint: 'Peinture' }, loadingPaint: 'Chargement du style peinture', paintFailed: 'Impossible de charger le style peinture. Vérifiez votre connexion, puis sélectionnez-le à nouveau.',
+  style: 'Style', styles: { real: 'Réaliste', paint: 'Peinture', lite: 'Léger' }, loadingPaint: 'Chargement du style peinture', styleFailed: 'Impossible de charger ce style. Vérifiez votre connexion, puis sélectionnez-le à nouveau.',
   cat: 'Chat', breed: 'Type', breeds: { short: 'Japonais poil court', coon: 'Maine Coon', kitten: 'Chaton' },
   coat: 'Robe', coats: { kijishiro: 'Tigré brun et blanc', kijitora: 'Tigré brun', chatora: 'Tigré roux', mike: 'Tricolore', hachiware: 'Noir et blanc', black: 'Noir', white: 'Blanc', mainecoon: 'Tigré Maine Coon' },
   pattern: 'Motifs', furLength: 'Long. du poil', furDensity: 'Densité du poil', build: 'Corpulence', eye: 'Yeux', eyes: { amber: 'Ambre', yellow: 'Jaunes', copper: 'Cuivre', green: 'Verts', blue: 'Bleus' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: 'Os', joints: 'Articulations', wire: 'Filaire', contacts: 'Points d’appui', ik: 'Cibles IK', colliders: 'Collisions' },
   stats: { triangles: 'Triangles', strands: 'Poils', ratio: 'Ratio de pixels', phase: 'Phase', pupil: 'Pupille', down: 'sol', up: 'air', load: 'charge', slip: 'glissement', feet: ['Arr. G', 'Arr. D', 'Av. G', 'Av. D'] },
   keys: [
-    ['Z Q S D', 'Marcher (par rapport à la caméra)'], ['Maj', 'Courir (maintenir pour sprinter)'], ['Ctrl', 'Avancer à pas de loup'], ['Espace', 'Sauter'], ['Maintenir Espace', 'Se tasser sur ses pattes pour bondir plus haut. Si un rebord est juste hors de portée, le chat s’y agrippe et se hisse dessus'], ['E', 'S’asseoir'], ['A', 'Miauler (sans le son)'], ['F', 'Taper de la patte'], ['G', 'Faire sa toilette'], ['R', 'S’étirer'], ['T', 'Faire ses griffes'], ['W', 'Dormir'], ['X', 'Cracher (sans le son)'], ['C', 'Faire le pain de mie'], ['V', 'Changer de vue'], ['B', 'Basculer entre réaliste et peinture'],
+    ['Z Q S D', 'Marcher (par rapport à la caméra)'], ['Maj', 'Courir (maintenir pour sprinter)'], ['Ctrl', 'Avancer à pas de loup'], ['Espace', 'Sauter'], ['Maintenir Espace', 'Se tasser sur ses pattes pour bondir plus haut. Si un rebord est juste hors de portée, le chat s’y agrippe et se hisse dessus'], ['E', 'S’asseoir'], ['A', 'Miauler (sans le son)'], ['F', 'Taper de la patte'], ['G', 'Faire sa toilette'], ['R', 'S’étirer'], ['T', 'Faire ses griffes'], ['W', 'Dormir'], ['X', 'Cracher (sans le son)'], ['C', 'Faire le pain de mie'], ['V', 'Changer de vue'], ['B', 'Changer de style (réaliste / peinture / léger)'],
     ['Clic glissé', 'Tourner autour du chat'], ['Molette', 'Zoomer'], ['Clic droit glissé', 'Décaler la vue'], ['Clic', 'Attirer son regard à cet endroit'], ['Clic droit', 'Faire un bruit à cet endroit'],
   ],
   gamepad: 'Les manettes fonctionnent aussi\u00a0: stick gauche pour se déplacer, stick droit pour la caméra, A pour sauter (maintenir pour prendre de l’élan), RT pour courir.',

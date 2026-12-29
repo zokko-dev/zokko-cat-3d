@@ -1,7 +1,8 @@
 import './viewer/style.css';
 import { Cat } from './cat/Cat';
 import { CatModel } from './cat/CatModel';
-import { CatViewer } from './viewer/CatViewer';
+import type { Style } from './cat/types';
+import { CatViewer, STYLES } from './viewer/CatViewer';
 import { firstLang, setLang, t } from './viewer/i18n';
 import { Panel, phone, remembered } from './viewer/Panel';
 
@@ -45,8 +46,8 @@ async function start(): Promise<void> {
     message.textContent = what;
   };
   // 前に選んだ画風で始める。無ければ、スマートフォンは絵画調、ほかは写実。URL の指定と、撮影（t）が優先
-  if (!query.has('style') && !query.has('t') && (remembered() ?? (phone() ? 'paint' : 'real')) === 'paint') query.set('style', 'paint');
-  const style = query.get('style') === 'paint' ? 'paint' : 'real';
+  if (!query.has('style') && !query.has('t')) query.set('style', remembered() ?? (phone() ? 'paint' : 'real'));
+  const asked = query.get('style') ?? '', style = Object.hasOwn(STYLES, asked) ? (asked as Style) : 'real';
   if (style === 'paint') import('./cat/CatPaint').then((m) => m.loadPaint('./cat/')).catch(() => { /* 使うときにもう一度読む */ });      // 体と並べて先に読み始める
   await viewer.load(async (stage, renderer) => {
     const model = await CatModel.load('./cat/', renderer, (r) => tell(r * 0.8, t.loadingBody), style);
@@ -62,7 +63,7 @@ async function start(): Promise<void> {
     viewer.hints = true;
     const panel = new Panel(by('ui'), viewer);
     viewer.onCommand = (c) => {
-      if (c === 'style') return panel.setStyle(viewer.style === 'real' ? 'paint' : 'real');
+      if (c === 'style') return panel.setStyle(viewer.nextStyle);
       viewer.command(c);
       panel.refresh();
     };

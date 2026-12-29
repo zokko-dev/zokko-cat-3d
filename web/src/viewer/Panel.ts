@@ -24,7 +24,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<H
 }
 /** 選んだ画風を覚える・思い出す。保存を断るブラウザーでは、覚えないだけで動く */
 export const remember = (style: Style): void => { try { localStorage.setItem('kiji.style', style); } catch { /* 保存できない */ } };
-export const remembered = (): Style | null => { try { const s = localStorage.getItem('kiji.style'); return s === 'paint' || s === 'real' ? s : null; } catch { return null; } };
+export const remembered = (): Style | null => { try { const s = localStorage.getItem('kiji.style'); return s !== null && Object.hasOwn(STYLES, s) ? (s as Style) : null; } catch { return null; } };
 /** スマートフォン（指で操作する小さい画面）。細い毛が見づらいので、始めは絵画調にする */
 export const phone = (): boolean => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 const pressed = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
@@ -55,9 +55,9 @@ export class Panel {
     root.addEventListener('click', (e) => (e.target as HTMLElement).matches('button, summary') && back());
     addEventListener('resize', () => this.inset());
     v.onFrame = () => this.frame();
-    v.onStyle = (r) => {
+    v.onStyle = (r, style) => {
       this.notice.hidden = r === null;
-      this.notice.textContent = `${t.loadingPaint} ${Math.round((r ?? 1) * 100)}%`;
+      this.notice.textContent = `${style === 'paint' ? t.loadingPaint : t.loadingBody} ${Math.round((r ?? 1) * 100)}%`;
     };
     this.refresh();
   }
@@ -115,13 +115,16 @@ export class Panel {
     if (!able) row.ariaDisabled = 'true';
     return row;
   }
-  private slider(label: string, [min, max, step]: [number, number, number], get: () => number, set: (v: number) => void, text = (v: number) => v.toFixed(2)): HTMLElement {
+  private slider(label: string, [min, max, step]: [number, number, number], get: () => number, set: (v: number) => void, text = (v: number) => v.toFixed(2), able = () => true): HTMLElement {
     const out = el('output'), s = el('input', { type: 'range', ariaLabel: label, min: `${min}`, max: `${max}`, step: `${step}`, oninput: () => { set(+s.value); out.value = text(+s.value); } });
+    const row = el('label', { className: 'row' }, label, s, out);
     this.sync.push(() => {
       s.value = `${get()}`;
       out.value = text(get());
+      s.disabled = !able();
+      row.ariaDisabled = able() ? null : 'true';
     });
-    return el('label', { className: 'row' }, label, s, out);
+    return row;
   }
   private check(label: string, get: () => boolean, set: (on: boolean) => void): HTMLElement {
     const c = el('input', { type: 'checkbox', onchange: () => { set(c.checked); this.refresh(); } });
@@ -170,7 +173,7 @@ export class Panel {
   setStyle(style: Style): void {
     this.v.setStyle(style).then(() => remember(this.v.style), (e: unknown) => {
       this.notice.hidden = false;
-      this.notice.textContent = t.paintFailed;
+      this.notice.textContent = t.styleFailed;
       setTimeout(() => (this.notice.hidden = true), 5000);
       console.error(e);
     }).finally(() => this.refresh());
@@ -185,7 +188,7 @@ export class Panel {
       this.select(t.coat, t.coats, () => look().coat, (coat) => set({ coat })),
       this.slider(t.pattern, [0, 1, 0.01], () => look().pattern, (pattern) => set({ pattern })),
       this.slider(t.furLength, [0.4, 4.6, 0.1], () => look().furLength, (furLength) => set({ furLength })),
-      this.slider(t.furDensity, [0.2, 1.4, 0.05], () => look().furDensity, (furDensity) => set({ furDensity })),
+      this.slider(t.furDensity, [0.2, 1.4, 0.05], () => look().furDensity, (furDensity) => set({ furDensity }), undefined, () => v.style !== 'lite'),                                    // 軽量版は、毛を絵に焼いてあるので変えられない
       this.slider(t.build, [0, 1, 0.01], () => look().build, (build) => set({ build })),
       this.select(t.eye, t.eyes, () => look().eye, (eye) => set({ eye })),
       this.check(t.autoPupil, () => look().pupil === null, (on) => set({ pupil: on ? null : v.cat.debug.pupil })),

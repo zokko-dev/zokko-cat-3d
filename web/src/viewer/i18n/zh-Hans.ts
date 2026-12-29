@@ -4,7 +4,7 @@ export const words: Words = {
   controls: '操作', settings: '设置', camera: '视角', support: 'Ko-fi 赞助', language: '语言',
   views: { whole: '全身', front: '正面', left: '侧面', back: '背面', top: '俯视', face: '脸部', paws: '爪子', soles: '肉垫', low: '猫咪视角' }, rotate: '自动旋转',
   open: '展开', close: '收起', move: '移动',
-  style: '画风', styles: { real: '写实', paint: '绘画' }, loadingPaint: '正在加载绘画风格', paintFailed: '绘画风格加载失败。请检查网络连接，然后重新选择。',
+  style: '画风', styles: { real: '写实', paint: '绘画', lite: '轻量' }, loadingPaint: '正在加载绘画风格', styleFailed: '该画风加载失败。请检查网络连接，然后重新选择。',
   cat: '猫咪', breed: '种类', breeds: { short: '日本短毛猫', coon: '缅因猫', kitten: '幼猫' },
   coat: '毛色', coats: { kijishiro: '狸花加白', kijitora: '狸花', chatora: '橘猫', mike: '三花', hachiware: '奶牛', black: '黑猫', white: '白猫', mainecoon: '缅因虎斑' },
   pattern: '斑纹', furLength: '毛长', furDensity: '毛量', build: '体型', eye: '眼睛颜色', eyes: { amber: '琥珀色', yellow: '黄色', copper: '铜色', green: '绿色', blue: '蓝色' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '骨骼', joints: '关节', wire: '线框', contacts: '接触点', ik: 'IK 目标', colliders: '碰撞体' },
   stats: { triangles: '三角形', strands: '毛发', ratio: '像素比', phase: '相位', pupil: '瞳孔', down: '着地', up: '腾空', load: '承重', slip: '打滑', feet: ['左后', '右后', '左前', '右前'] },
   keys: [
-    ['W A S D', '走路（方向以视角为准）'], ['Shift', '奔跑（按住不放会全速冲刺）'], ['Ctrl', '潜行'], ['Space', '跳跃'], ['长按 Space', '蓄力后跳得更高。高处只差一点够不着时，猫咪会用前爪扒住边缘爬上去'], ['E', '坐下'], ['Q', '喵喵叫（无声）'], ['F', '打猫猫拳'], ['G', '舔毛'], ['R', '伸懒腰'], ['T', '磨爪子'], ['Z', '睡觉'], ['X', '哈气（无声）'], ['C', '揣手'], ['V', '切换视角'], ['B', '切换画风（写实 / 绘画）'],
+    ['W A S D', '走路（方向以视角为准）'], ['Shift', '奔跑（按住不放会全速冲刺）'], ['Ctrl', '潜行'], ['Space', '跳跃'], ['长按 Space', '蓄力后跳得更高。高处只差一点够不着时，猫咪会用前爪扒住边缘爬上去'], ['E', '坐下'], ['Q', '喵喵叫（无声）'], ['F', '打猫猫拳'], ['G', '舔毛'], ['R', '伸懒腰'], ['T', '磨爪子'], ['Z', '睡觉'], ['X', '哈气（无声）'], ['C', '揣手'], ['V', '切换视角'], ['B', '切换画风（写实 / 绘画 / 轻量）'],
     ['拖动', '旋转视角'], ['滚轮', '缩放'], ['右键拖动', '平移'], ['单击', '让猫咪看向那里'], ['右键单击', '在那里弄出声响'],
   ],
   gamepad: '也支持手柄：左摇杆移动，右摇杆转动视角，A 键跳跃（按住可蓄力），RT 键奔跑。',

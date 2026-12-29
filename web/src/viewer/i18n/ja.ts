@@ -4,7 +4,7 @@ export const words: Words = {
   controls: '操作', settings: '設定', camera: '視点', support: 'Ko-fi で応援', language: '言語',
   views: { whole: '全身', front: '正面', left: '側面', back: '背面', top: '上面', face: '顔', paws: '足先', soles: '肉球', low: '猫目線' }, rotate: '自動回転',
   open: '開く', close: '閉じる', move: '移動',
-  style: '画風', styles: { real: '写実', paint: '絵画調' }, loadingPaint: '絵画調を読み込んでいます', paintFailed: '絵画調を読み込めませんでした。通信を確かめて、もう一度選んでください',
+  style: '画風', styles: { real: '写実', paint: '絵画調', lite: '軽量' }, loadingPaint: '絵画調を読み込んでいます', styleFailed: 'この画風を読み込めませんでした。通信を確かめて、もう一度選んでください',
   cat: '猫', breed: '種類', breeds: { short: '日本猫（短毛）', coon: 'メインクーン', kitten: '子猫' },
   coat: '毛色', coats: { kijishiro: 'キジ白', kijitora: 'キジトラ', chatora: '茶トラ', mike: '三毛', hachiware: 'ハチワレ', black: '黒', white: '白', mainecoon: 'メインクーン柄' },
   pattern: '模様', furLength: '毛の長さ', furDensity: '密度', build: '体格', eye: '目の色', eyes: { amber: '琥珀', yellow: '黄', copper: '銅', green: '緑', blue: '青' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '骨', joints: '関節', wire: 'ワイヤー', contacts: '接地点', ik: 'IK 目標', colliders: '当たり判定' },
   stats: { triangles: 'ポリゴン', strands: '毛', ratio: '画素比', phase: '位相', pupil: '瞳孔', down: '接地', up: '空中', load: '荷重', slip: '滑り', feet: ['左後', '右後', '左前', '右前'] },
   keys: [
-    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調）'],
+    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調 / 軽量）'],
     ['ドラッグ', '回す'], ['ホイール', '寄る・離れる'], ['右ドラッグ', 'ずらす'], ['クリック', 'そこを見させる'], ['右クリック', 'そこで音を鳴らす'],
   ],
   gamepad: 'ゲームパッドにも対応しています。左スティックで移動、右スティックで視点、A でジャンプ（長押しで溜める）、RT で走ります。',

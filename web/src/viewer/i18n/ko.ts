@@ -4,7 +4,7 @@ export const words: Words = {
   controls: '조작법', settings: '설정', camera: '시점', support: 'Ko-fi 후원', language: '언어',
   views: { whole: '전신', front: '앞', left: '옆', back: '뒤', top: '위', face: '얼굴', paws: '발', soles: '젤리', low: '고양이 시점' }, rotate: '자동 회전',
   open: '펼치기', close: '접기', move: '이동',
-  style: '화풍', styles: { real: '실사', paint: '회화풍' }, loadingPaint: '회화풍을 불러오는 중', paintFailed: '회화풍을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 선택해 주세요.',
+  style: '화풍', styles: { real: '실사', paint: '회화풍', lite: '경량' }, loadingPaint: '회화풍을 불러오는 중', styleFailed: '이 화풍을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 선택해 주세요.',
   cat: '고양이', breed: '종류', breeds: { short: '재패니즈 숏헤어', coon: '메인쿤', kitten: '아기 고양이' },
   coat: '털색', coats: { kijishiro: '고등어 & 화이트', kijitora: '고등어 태비', chatora: '치즈 태비', mike: '삼색이', hachiware: '턱시도', black: '올블랙', white: '올화이트', mainecoon: '메인쿤 태비' },
   pattern: '무늬', furLength: '털 길이', furDensity: '털 밀도', build: '체형', eye: '눈 색', eyes: { amber: '호박색', yellow: '노란색', copper: '구리색', green: '초록색', blue: '파란색' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '뼈대', joints: '관절', wire: '와이어프레임', contacts: '접지점', ik: 'IK 타깃', colliders: '콜라이더' },
   stats: { triangles: '폴리곤', strands: '털', ratio: '픽셀 비율', phase: '위상', pupil: '동공', down: '접지', up: '공중', load: '하중', slip: '미끄럼', feet: ['뒷발(좌)', '뒷발(우)', '앞발(좌)', '앞발(우)'] },
   keys: [
-    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍)'],
+    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
     ['드래그', '시점 회전'], ['휠', '확대/축소'], ['우클릭 드래그', '화면 이동'], ['클릭', '고양이가 그곳을 바라보게 하기'], ['우클릭', '그곳에서 소리 내기'],
   ],
   gamepad: '게임패드도 쓸 수 있어요. 왼쪽 스틱으로 이동하고 오른쪽 스틱으로 시점을 돌려요. A는 점프(길게 누르면 힘을 모아요), RT는 달리기예요.',

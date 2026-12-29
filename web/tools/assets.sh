@@ -25,6 +25,7 @@ if [[ -f $KIJI/textures/paint/T_KijiP_BaseColor.png ]]; then
   P tools/paint_assets.py $W $OUT $OUT
 else echo "textures/paint が無いので、絵画調の素材は前のまま残します（作り直すには ../scripts/63_paint.py）"; fi
 node tools/lod.ts $OUT
+node tools/lite.ts $OUT; P tools/lite_textures.py $OUT                       # 軽量版。これだけを直したときは npm run assets:lite（約 3 秒）
 P tools/glb.py $W $W $OUT $OUT/kijishiro.glb
 node tools/validate.ts $OUT/kijishiro.glb
 # 毛は 14 MB あるので、乱数と毛流れから生え方を再現できる形にまとめる（約 0.8 MB。戻すのは src/cat/FurCodec.ts）

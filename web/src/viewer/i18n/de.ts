@@ -4,7 +4,7 @@ export const words: Words = {
   controls: 'Steuerung', settings: 'Einstellungen', camera: 'Kamera', support: 'Via Ko-fi spenden', language: 'Sprache',
   views: { whole: 'Gesamt', front: 'Vorne', left: 'Seite', back: 'Hinten', top: 'Oben', face: 'Gesicht', paws: 'Pfoten', soles: 'Ballen', low: 'Augenhöhe' }, rotate: 'Auto-Rotation',
   open: 'Einblenden', close: 'Ausblenden', move: 'Bewegen',
-  style: 'Stil', styles: { real: 'Realistisch', paint: 'Gemalt' }, loadingPaint: 'Gemalter Stil wird geladen', paintFailed: 'Der gemalte Stil konnte nicht geladen werden. Prüfe die Verbindung und wähle ihn erneut aus.',
+  style: 'Stil', styles: { real: 'Realistisch', paint: 'Gemalt', lite: 'Leicht' }, loadingPaint: 'Gemalter Stil wird geladen', styleFailed: 'Dieser Stil konnte nicht geladen werden. Prüfe die Verbindung und wähle ihn erneut aus.',
   cat: 'Katze', breed: 'Typ', breeds: { short: 'Japanisch Kurzhaar', coon: 'Maine Coon', kitten: 'Kitten' },
   coat: 'Fellfarbe', coats: { kijishiro: 'Getigert mit Weiß', kijitora: 'Braun getigert', chatora: 'Rot getigert', mike: 'Glückskatze', hachiware: 'Schwarz-weiß', black: 'Schwarz', white: 'Weiß', mainecoon: 'Maine-Coon-Tabby' },
   pattern: 'Zeichnung', furLength: 'Haarlänge', furDensity: 'Felldichte', build: 'Körperbau', eye: 'Augenfarbe', eyes: { amber: 'Bernstein', yellow: 'Gelb', copper: 'Kupfer', green: 'Grün', blue: 'Blau' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: 'Knochen', joints: 'Gelenke', wire: 'Drahtgitter', contacts: 'Kontaktpunkte', ik: 'IK-Ziele', colliders: 'Kollisionskörper' },
   stats: { triangles: 'Dreiecke', strands: 'Haare', ratio: 'Pixelverhältnis', phase: 'Phase', pupil: 'Pupille', down: 'Boden', up: 'Luft', load: 'Last', slip: 'Schlupf', feet: ['Hinten L', 'Hinten R', 'Vorne L', 'Vorne R'] },
   keys: [
-    ['W A S D', 'Gehen (aus Sicht der Kamera)'], ['Umschalt', 'Rennen (länger halten zum Sprinten)'], ['Strg', 'Schleichen'], ['Leertaste', 'Springen'], ['Leertaste halten', 'Kraft sammeln und höher springen. Ist eine Kante knapp zu hoch, krallt sich die Katze fest und klettert hinauf'], ['E', 'Hinsetzen'], ['Q', 'Miauen (ohne Ton)'], ['F', 'Mit der Pfote hauen'], ['G', 'Putzen'], ['R', 'Strecken'], ['T', 'Krallen wetzen'], ['Y', 'Schlafen'], ['X', 'Fauchen (ohne Ton)'], ['C', 'Brotlaib machen'], ['V', 'Kamera wechseln'], ['B', 'Zwischen realistisch und gemalt wechseln'],
+    ['W A S D', 'Gehen (aus Sicht der Kamera)'], ['Umschalt', 'Rennen (länger halten zum Sprinten)'], ['Strg', 'Schleichen'], ['Leertaste', 'Springen'], ['Leertaste halten', 'Kraft sammeln und höher springen. Ist eine Kante knapp zu hoch, krallt sich die Katze fest und klettert hinauf'], ['E', 'Hinsetzen'], ['Q', 'Miauen (ohne Ton)'], ['F', 'Mit der Pfote hauen'], ['G', 'Putzen'], ['R', 'Strecken'], ['T', 'Krallen wetzen'], ['Y', 'Schlafen'], ['X', 'Fauchen (ohne Ton)'], ['C', 'Brotlaib machen'], ['V', 'Kamera wechseln'], ['B', 'Stil wechseln (realistisch / gemalt / leicht)'],
     ['Ziehen', 'Ansicht drehen'], ['Mausrad', 'Zoomen'], ['Mit rechts ziehen', 'Ansicht verschieben'], ['Klick', 'Die Katze dorthin schauen lassen'], ['Rechtsklick', 'Dort ein Geräusch machen'],
   ],
   gamepad: 'Gamepads funktionieren auch: linker Stick zum Laufen, rechter Stick für die Kamera, A zum Springen (halten, um Kraft zu sammeln), RT zum Rennen.',

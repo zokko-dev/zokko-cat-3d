@@ -5,7 +5,7 @@ export const en = {
   views: { whole: 'Full body', front: 'Front', left: 'Side', back: 'Back', top: 'Top', face: 'Face', paws: 'Paws', soles: 'Paw pads', low: 'Cat’s-eye view' }, rotate: 'Auto-rotate',
   open: 'Show', close: 'Hide', move: 'Move',
   // 画風
-  style: 'Style', styles: { real: 'Realistic', paint: 'Painted' }, loadingPaint: 'Loading the painted style', paintFailed: 'The painted style could not be loaded. Check your connection and choose it again.',
+  style: 'Style', styles: { real: 'Realistic', paint: 'Painted', lite: 'Light' }, loadingPaint: 'Loading the painted style', styleFailed: 'This style could not be loaded. Check your connection and choose it again.',
   // 猫
   cat: 'Cat', breed: 'Type', breeds: { short: 'Japanese shorthair', coon: 'Maine Coon', kitten: 'Kitten' },
   coat: 'Coat', coats: { kijishiro: 'Brown tabby & white', kijitora: 'Brown tabby', chatora: 'Orange tabby', mike: 'Calico', hachiware: 'Tuxedo', black: 'Black', white: 'White', mainecoon: 'Maine Coon tabby' },
@@ -28,7 +28,7 @@ export const en = {
   stats: { triangles: 'Triangles', strands: 'Hairs', ratio: 'Pixel ratio', phase: 'Phase', pupil: 'Pupil', down: 'ground', up: 'air', load: 'load', slip: 'slip', feet: ['Hind L', 'Hind R', 'Front L', 'Front R'] },
   // 操作
   keys: [
-    ['W A S D', 'Walk (relative to the camera)'], ['Shift', 'Run (keep holding to sprint)'], ['Ctrl', 'Stalk'], ['Space', 'Jump'], ['Hold Space', 'Coil up and leap higher. If a ledge is just out of reach, the cat catches it and climbs up'], ['E', 'Sit'], ['Q', 'Meow (no sound)'], ['F', 'Swat'], ['G', 'Groom'], ['R', 'Stretch'], ['T', 'Sharpen claws'], ['Z', 'Sleep'], ['X', 'Hiss (no sound)'], ['C', 'Loaf'], ['V', 'Change the camera'], ['B', 'Switch between realistic and painted'],
+    ['W A S D', 'Walk (relative to the camera)'], ['Shift', 'Run (keep holding to sprint)'], ['Ctrl', 'Stalk'], ['Space', 'Jump'], ['Hold Space', 'Coil up and leap higher. If a ledge is just out of reach, the cat catches it and climbs up'], ['E', 'Sit'], ['Q', 'Meow (no sound)'], ['F', 'Swat'], ['G', 'Groom'], ['R', 'Stretch'], ['T', 'Sharpen claws'], ['Z', 'Sleep'], ['X', 'Hiss (no sound)'], ['C', 'Loaf'], ['V', 'Change the camera'], ['B', 'Switch style (realistic / painted / light)'],
     ['Drag', 'Orbit'], ['Wheel', 'Zoom'], ['Right-drag', 'Pan'], ['Click', 'Make the cat look there'], ['Right-click', 'Make a sound there'],
   ] as [key: string, does: string][],
   gamepad: 'Gamepads work too: left stick to move, right stick for the camera, A to jump (hold to charge), RT to run.',

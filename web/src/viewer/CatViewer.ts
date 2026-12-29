@@ -19,7 +19,7 @@ const RATIO: Record<Quality, readonly [number, number]> = { ultra: [2, 2], high:
 const CYCLE: ViewId[] = ['whole', 'low', 'face'];
 /** 絵画調の階調の番号。three の定数と重ならない値 */
 const FLAT = 2602 as THREE.ToneMapping;
-export const STYLES: Record<Style, true> = { real: true, paint: true };
+export const STYLES: Record<Style, true> = { real: true, paint: true, lite: true };
 
 export interface Settings {
   quality: Quality; time: TimeId; light: RigId; turn: number; brightness: number; props: boolean;
@@ -42,7 +42,7 @@ export class CatViewer {
   onFrame: (() => void) | null = null;
   onCommand: ((c: Command) => void) | null = null;
   /** 画風の素材を読んでいる間の進み具合 (0-1)。終わったら null */
-  onStyle: ((ratio: number | null) => void) | null = null;
+  onStyle: ((ratio: number | null, style: Style) => void) | null = null;
   /** 溜めている間の着地点の印を出し、跳ぶ先まで画面に入れるか。撮影と ui=0 では false */
   hints = false;
   /** GPU とのつながりが切れた時 */
@@ -67,10 +67,12 @@ export class CatViewer {
   private slow = 0;
   private audio: AudioContext | null = null;
   private style_: Style = 'real';
+  /** いま描いている画風。素材を読めなければ、ここへ戻る */
+  private drawn: Style = 'real';
   private paint: StagePaint | null = null;
   private painting: Promise<StagePaint> | null = null;
-  /** 絵画調の猫と舞台の両方がそろったか */
-  private ready = false;
+  /** すぐに描ける画風。絵画調は、猫と舞台の両方がそろったら入れる */
+  private readonly ready = new Set<Style>();
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly spot = new THREE.Vector3();
@@ -117,6 +119,7 @@ export class CatViewer {
     await this.renderer.init();
     this.applyLight();
     this.cat = await make(this.stage, this.renderer);
+    this.ready.add((this.style_ = this.drawn = this.cat.model.look.style));
     this.scene.add(this.cat.model.group);
     this.cat.update(1 / 120);
     this.proxy = new CatProxy(this.cat.model.group, this.cat.model.skeleton);
@@ -297,7 +300,7 @@ export class CatViewer {
   command(c: Command): void {
     const { cat } = this;
     if (c === 'view') return this.orbit.set(CYCLE[(CYCLE.indexOf(this.orbit.view) + 1) % CYCLE.length]);
-    if (c === 'style') return void this.setStyle(this.style_ === 'real' ? 'paint' : 'real').catch((e: unknown) => console.error(e));
+    if (c === 'style') return void this.setStyle(this.nextStyle).catch((e: unknown) => console.error(e));
     cat[c]();
   }
   look(change: Partial<CatLook>): void {
@@ -363,25 +366,28 @@ export class CatViewer {
   }
   /** 選んでいる画風。素材を読んでいる間は、まだ前の画風で描いている */
   get style(): Style { return this.style_; }
-  /** 画風を替える。初めての絵画調では素材を読むので、描き替わったところで返す。猫は待つ間も動き続ける */
+  /** 順に替えるとき（B キー）の、次の画風 */
+  get nextStyle(): Style { const all = Object.keys(STYLES) as Style[]; return all[(all.indexOf(this.style_) + 1) % all.length]; }
+  /** 画風を替える。初めての画風では素材を読むので、描き替わったところで返す。猫は待つ間も動き続ける */
   async setStyle(style: Style): Promise<void> {
     this.style_ = style;
-    if (style === 'paint' && !this.ready) {
+    if (!this.ready.has(style)) {
       let live = true;                                                                              // 失敗したあとも残りの素材は届くので、終わってからの進み具合は捨てる
-      this.onStyle?.(0);
+      this.onStyle?.(0, style);
       try {
-        await Promise.all([this.cat.model.prepare?.('paint', (r) => live && this.onStyle?.(r)), (this.painting ??= this.makePaint().catch((e: unknown) => { this.painting = null; throw e; }))]);
-        this.ready = true;
+        await Promise.all([this.cat.model.prepare?.(style, (r) => live && this.onStyle?.(r, style)), style === 'paint' && (this.painting ??= this.makePaint().catch((e: unknown) => { this.painting = null; throw e; }))]);
+        this.ready.add(style);
       } catch (e) {
-        this.style_ = 'real';
+        this.style_ = this.drawn;
         throw e;
       } finally {
         live = false;
-        this.onStyle?.(null);
+        this.onStyle?.(null, style);
       }
     }
     // 待つ間にまた切り替えられていたら、最後に選んだほうに合わせる
-    const on = this.style_ === 'paint';
+    if (!this.ready.has(this.style_)) return;
+    const on = (this.drawn = this.style_) === 'paint';
     this.cat.model.setLook({ style: this.style_ });
     this.paint?.set(on);
     this.renderer.toneMapping = on ? FLAT : THREE.CustomToneMapping;
@@ -419,7 +425,7 @@ export class CatViewer {
 
   /**
    * URL の問い合わせと同じ書き方で場面を作る。t があれば、その秒で止まった 1 枚になる。
-   * style=real|paint clip view t quality coat pattern fur density build kitten eye pupil emotion tail time light turn bright props speed
+   * style=real|paint|lite clip view t quality coat pattern fur density build kitten eye pupil emotion tail time light turn bright props speed
    * yaw pitch dist fov debug look=x,y,z hear=x,y,z at=x,z,向き
    */
   async apply(q: URLSearchParams): Promise<void> {

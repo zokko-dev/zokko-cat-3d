@@ -4,7 +4,7 @@ export const words: Words = {
   controls: '操作說明', settings: '設定', camera: '視角', support: '在 Ko-fi 贊助', language: '語言',
   views: { whole: '全身', front: '正面', left: '側面', back: '背面', top: '上方', face: '臉部', paws: '貓掌', soles: '肉球', low: '貓咪視角' }, rotate: '自動旋轉',
   open: '展開', close: '收合', move: '移動',
-  style: '畫風', styles: { real: '寫實', paint: '繪畫風' }, loadingPaint: '正在載入繪畫風', paintFailed: '無法載入繪畫風。請檢查網路連線，然後再選一次。',
+  style: '畫風', styles: { real: '寫實', paint: '繪畫風', lite: '輕量' }, loadingPaint: '正在載入繪畫風', styleFailed: '無法載入這個畫風。請檢查網路連線，然後再選一次。',
   cat: '貓咪', breed: '種類', breeds: { short: '日本短毛貓', coon: '緬因貓', kitten: '幼貓' },
   coat: '毛色', coats: { kijishiro: '白底虎斑', kijitora: '棕虎斑', chatora: '橘貓', mike: '三花貓', hachiware: '賓士貓', black: '黑貓', white: '白貓', mainecoon: '緬因虎斑' },
   pattern: '花紋', furLength: '毛髮長度', furDensity: '毛髮密度', build: '體型', eye: '眼睛顏色', eyes: { amber: '琥珀色', yellow: '黃色', copper: '銅色', green: '綠色', blue: '藍色' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '骨骼', joints: '關節', wire: '線框', contacts: '接觸點', ik: 'IK 目標', colliders: '碰撞體' },
   stats: { triangles: '三角面', strands: '毛髮', ratio: '像素比', phase: '相位', pupil: '瞳孔', down: '著地', up: '騰空', load: '荷重', slip: '滑動', feet: ['左後', '右後', '左前', '右前'] },
   keys: [
-    ['W A S D', '走路（方向以目前視角為準）'], ['Shift', '奔跑（按住不放會衝刺）'], ['Ctrl', '潛行'], ['Space', '跳躍'], ['長按 Space', '蓄力後跳得更高。只差一點搆不到時，貓咪會用前腳攀住邊緣爬上去'], ['E', '坐下'], ['Q', '喵喵叫（沒有聲音）'], ['F', '揮貓拳'], ['G', '理毛'], ['R', '伸懶腰'], ['T', '磨爪子'], ['Z', '睡覺'], ['X', '哈氣（沒有聲音）'], ['C', '母雞蹲'], ['V', '切換視角'], ['B', '切換畫風（寫實／繪畫風）'],
+    ['W A S D', '走路（方向以目前視角為準）'], ['Shift', '奔跑（按住不放會衝刺）'], ['Ctrl', '潛行'], ['Space', '跳躍'], ['長按 Space', '蓄力後跳得更高。只差一點搆不到時，貓咪會用前腳攀住邊緣爬上去'], ['E', '坐下'], ['Q', '喵喵叫（沒有聲音）'], ['F', '揮貓拳'], ['G', '理毛'], ['R', '伸懶腰'], ['T', '磨爪子'], ['Z', '睡覺'], ['X', '哈氣（沒有聲音）'], ['C', '母雞蹲'], ['V', '切換視角'], ['B', '切換畫風（寫實／繪畫風／輕量）'],
     ['拖曳', '轉動視角'], ['滾輪', '拉近、拉遠'], ['右鍵拖曳', '平移畫面'], ['點左鍵', '讓貓咪看向那裡'], ['點右鍵', '在那裡製造聲響'],
   ],
   gamepad: '也支援遊戲手把：左搖桿移動，右搖桿轉動視角，A 跳躍（按住可蓄力），RT 奔跑。',

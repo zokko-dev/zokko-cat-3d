@@ -13,7 +13,7 @@ S rest 'view=three' --size 466x340 --cols 3 'clip=Sit&t=4' 'clip=Loaf&t=9' 'clip
 S groom 'view=three' --size 466x340 --cols 3 'clip=Groom_Paw&t=4' 'clip=Groom_Body&t=4.2' 'clip=Groom_Leg&t=4.5' 'clip=WashFace&t=4.2' 'clip=ScratchEar&t=2.8' 'clip=Stretch&t=2'
 S light 't=1.5' --size 466x340 --cols 3 'light=back&view=three' 'light=back&time=evening&view=left' 'light=back&time=evening&view=face' 'time=morning&view=three' 'time=noon&light=sun&view=three' 'time=night&view=three'
 S coats 't=1.5&dist=1.15&yaw=44' --size 350x280 --cols 4 'coat=kijishiro,kijitora,chatora,mike,hachiware,black,white,mainecoon' 'kitten=1' 'kitten=1&view=face&dist=.55&yaw=20' 'coat=mainecoon&build=1&clip=Sit&t=4' 'coat=white&eye=blue&view=face&dist=.5&yaw=20'
-S style 'view=three' --size 350x280 --cols 4 't=1.5&style=real,paint' 'clip=Sit&t=4&style=real,paint' 'clip=Walk&t=2.2&view=left&dist=1.5&style=real,paint' 't=1.5&view=face&style=real,paint' 'clip=Sleep&t=12&dist=1&style=real,paint' 't=1.5&time=evening&light=back&style=real,paint' 't=1.5&coat=mike&style=real,paint' 't=1.5&coat=black&style=real,paint'
+S style 'view=three' --size 350x280 --cols 6 't=1.5&style=real,paint,lite' 'clip=Sit&t=4&style=real,paint,lite' 'clip=Walk&t=2.2&view=left&dist=1.5&style=real,paint,lite' 't=1.5&view=face&style=real,paint,lite' 'clip=Sleep&t=12&dist=1&style=real,paint,lite' 't=1.5&time=evening&light=back&style=real,paint,lite' 't=1.5&coat=mike&style=real,paint,lite' 't=1.5&coat=black&style=real,paint,lite'
 S face 'view=face' --size 466x380 --cols 3 't=1.5&yaw=0' 'clip=Yawn&t=2.8' 'clip=Hiss&t=1' 'emotion=alert&t=2' 'emotion=sleepy&t=3' 'clip=Meow&t=.7'
 # 台へ跳び乗る → 降りる、走りながら跳ぶ、階段と坂
 D jump '0.1:Space 2.9:Space 5.4:+D' 'at=1.1,-0.28,102&yaw=-90&dist=1.9&pitch=8' --t 0.5:8.4:0.5

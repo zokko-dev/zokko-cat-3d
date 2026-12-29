@@ -12,7 +12,8 @@ export interface SkeletonFile {
   eye: { c: number[]; r: number; axis: number[]; up: number[]; side: number[]; limbus: number }; mouth: number[];
 }
 type Arr = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array;
-type Entry = [type: string, size: number, count: number, offset: number];
+/** step があれば、整数で入っている（軽量版）。値 = 整数 × step + from */
+type Entry = [type: string, size: number, count: number, offset: number, step?: number, from?: number[]];
 const TYPES = { f4: Float32Array, u4: Uint32Array, u2: Uint16Array, u1: Uint8Array, i2: Int16Array } as const;
 
 /** 目次つきのひとまとまりのファイル（tools/build_assets.py の Pack） */
@@ -21,11 +22,12 @@ export class Pack<M> {
   get<T extends Arr = Float32Array>(name: string): T {
     const e = this.meta.arrays[name];
     if (!e) throw new Error(`${name} is missing from the assets. Run npm run assets`);
-    return new TYPES[e[0] as keyof typeof TYPES](this.data, e[3], e[1] * e[2]) as T;
+    const [type, size, count, at, step, from] = e, a = new TYPES[type as keyof typeof TYPES](this.data, at, size * count);
+    return (step ? Float32Array.from(a, (v, i) => v * step + from![i % size]) : a) as T;
   }
   has(name: string): boolean { return name in this.meta.arrays; }
 }
-export interface MeshMeta { morphs: string[]; morphScale: number; kinds: Record<string, number> }
+export interface MeshMeta { morphs: string[]; /** 軽量版には無い */ morphScale?: number; kinds: Record<string, number> }
 export interface FurMeta { count: number; first: number; clumps: number; geoWords: number; colWords: number; maxLength: number; maxWidth: number; maxHigh: number; sink: number }
 export type TextureName = 'coat0' | 'coat1' | 'coat2' | 'surface' | 'mask' | 'skin' | 'normal' | 'iris';
 const TEXTURES: Record<TextureName, ColorSpace> = {
@@ -33,21 +35,25 @@ const TEXTURES: Record<TextureName, ColorSpace> = {
 };
 
 export interface CatAssets {
+  kit: Kit;
   skeleton: SkeletonFile;
   mesh: Pack<MeshMeta>;
-  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない。絵画調で始めたときは、写実に替えたときに loadFur で足す */
+  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない。絵画調で始めたときは、写実に替えたときに loadFur で足す。軽量版には無い */
   fur: Pack<FurMeta> | null;
   palette: Palette;
   iris: RGB[];
-  textures: Record<TextureName, Texture>;
+  /** normal は、軽量版には無い */
+  textures: Record<Exclude<TextureName, 'normal'>, Texture> & { normal?: Texture };
 }
+/** 素材の組。full = 写実と絵画調が使う全部、bald = 毛 1 本ずつの分を除いた全部、lite = 軽量版（約 0.6 MB。tools/lite.ts と lite_textures.py） */
+export type Kit = 'full' | 'bald' | 'lite';
 
 const cache = new Map<string, Promise<CatAssets>>();
-export function loadAssets(base: string, onProgress?: (ratio: number) => void, strands = true): Promise<CatAssets> {
-  const key = `${base} ${strands}`;
+export function loadAssets(base: string, onProgress?: (ratio: number) => void, kit: Kit = 'full'): Promise<CatAssets> {
+  const key = `${base} ${kit}`;
   let p = cache.get(key);
   if (!p) {
-    cache.set(key, (p = read(base, strands, onProgress)));
+    cache.set(key, (p = read(base, kit, onProgress)));
     p.catch(() => cache.delete(key));
   }
   return p;
@@ -111,14 +117,14 @@ export async function loadFur(base: string, assets: CatAssets): Promise<Pack<Fur
   return (assets.fur ??= await reader(base).pack<FurMeta>('fur').then((fur) => grow(fur, assets.mesh)).catch((e: unknown) => { console.error(e); return null; }));
 }
 
-async function read(base: string, strands: boolean, onProgress?: (ratio: number) => void): Promise<CatAssets> {
-  const { json, pack, image } = reader(base, onProgress), body = pack<MeshMeta>('mesh');
+async function read(base: string, kit: Kit, onProgress?: (ratio: number) => void): Promise<CatAssets> {
+  const { json, pack, image } = reader(base, onProgress), lite = kit === 'lite', body = pack<MeshMeta>(lite ? 'lite' : 'mesh'), names = (Object.keys(TEXTURES) as TextureName[]).filter((k) => !lite || k !== 'normal');
   // 毛が戻せなくても、毛の層で描ける
-  const hairs = strands ? Promise.all([pack<FurMeta>('fur'), body]).then(([fur, mesh]) => grow(fur, mesh)).catch((e: unknown) => { console.error(e); return null; }) : null;
+  const hairs = kit === 'full' ? Promise.all([pack<FurMeta>('fur'), body]).then(([fur, mesh]) => grow(fur, mesh)).catch((e: unknown) => { console.error(e); return null; }) : null;
   const [skeleton, mesh, fur, { iris, ...palette }, ...images] = await Promise.all([
     json<SkeletonFile>('skeleton.json'), body, hairs, json<Palette & { iris: RGB[] }>('coat.json'),
-    ...(Object.keys(TEXTURES) as TextureName[]).map((k) => image(k, TEXTURES[k], k === 'iris' ? RepeatWrapping : ClampToEdgeWrapping)),
+    ...names.map((k) => image(lite ? `lite_${k}` : k, TEXTURES[k], k === 'iris' ? RepeatWrapping : ClampToEdgeWrapping)),
   ]);
   onProgress?.(1);
-  return { skeleton, mesh, fur, palette, iris, textures: Object.fromEntries(images) as Record<TextureName, Texture> };
+  return { kit, skeleton, mesh, fur, palette, iris, textures: Object.fromEntries(images.map(([, t], i) => [names[i], t])) as CatAssets['textures'] };
 }

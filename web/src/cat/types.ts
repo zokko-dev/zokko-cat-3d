@@ -5,12 +5,12 @@ export type Quality = 'ultra' | 'high' | 'medium' | 'low';
 export type Emotion = 'calm' | 'happy' | 'curious' | 'alert' | 'irritated' | 'hunting' | 'startled' | 'sleepy';
 export type CoatId = 'kijishiro' | 'kijitora' | 'black' | 'white' | 'chatora' | 'mike' | 'hachiware' | 'mainecoon';
 
-/** 画風。real = 毛を 1 本ずつ描く写実、paint = 手で塗った絵のような絵画調 */
-export type Style = 'real' | 'paint';
+/** 画風。real = 毛を 1 本ずつ描く写実、paint = 手で塗った絵のような絵画調、lite = 毛を絵に焼き込んだ軽量版 */
+export type Style = 'real' | 'paint' | 'lite';
 
 /** 毛色・模様・体格・毛の長さ・目の色は互いに独立して変えられる */
 export interface CatLook {
-  /** paint は、初めて選んだときに素材を読む。読み終わるまでは写実のまま描く（待つには CatModel.prepare） */
+  /** 初めて選んだ画風は、そこで素材を読む。読み終わるまでは前の画風のまま描く（待つには CatModel.prepare） */
   style: Style;
   coat: CoatId;
   /** 0-1。模様の濃さ */

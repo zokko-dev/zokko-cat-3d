@@ -4,7 +4,7 @@ export const words: Words = {
   controls: 'Controles', settings: 'Ajustes', camera: 'Cámara', support: 'Apoyar en Ko-fi', language: 'Idioma',
   views: { whole: 'Cuerpo entero', front: 'Frontal', left: 'Lateral', back: 'Trasera', top: 'Superior', face: 'Cara', paws: 'Patas', soles: 'Almohadillas', low: 'A su altura' }, rotate: 'Giro automático',
   open: 'Mostrar', close: 'Ocultar', move: 'Mover',
-  style: 'Estilo', styles: { real: 'Realista', paint: 'Pictórico' }, loadingPaint: 'Cargando el estilo pictórico', paintFailed: 'No se pudo cargar el estilo pictórico. Revisa tu conexión y vuelve a elegirlo.',
+  style: 'Estilo', styles: { real: 'Realista', paint: 'Pictórico', lite: 'Ligero' }, loadingPaint: 'Cargando el estilo pictórico', styleFailed: 'No se pudo cargar este estilo. Revisa tu conexión y vuelve a elegirlo.',
   cat: 'Gato', breed: 'Tipo', breeds: { short: 'Pelo corto japonés', coon: 'Maine Coon', kitten: 'Gatito' },
   coat: 'Pelaje', coats: { kijishiro: 'Atigrado con blanco', kijitora: 'Atigrado marrón', chatora: 'Atigrado naranja', mike: 'Calicó', hachiware: 'Esmoquin', black: 'Negro', white: 'Blanco', mainecoon: 'Atigrado Maine Coon' },
   pattern: 'Marcas', furLength: 'Largo del pelo', furDensity: 'Densidad', build: 'Complexión', eye: 'Color de ojos', eyes: { amber: 'Ámbar', yellow: 'Amarillo', copper: 'Cobre', green: 'Verde', blue: 'Azul' },
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: 'Huesos', joints: 'Articulaciones', wire: 'Malla', contacts: 'Puntos de apoyo', ik: 'Objetivos IK', colliders: 'Colisionadores' },
   stats: { triangles: 'Triángulos', strands: 'Pelos', ratio: 'Densidad de píxeles', phase: 'Fase', pupil: 'Pupila', down: 'suelo', up: 'aire', load: 'carga', slip: 'desliz.', feet: ['Tras. I', 'Tras. D', 'Del. I', 'Del. D'] },
   keys: [
-    ['W A S D', 'Caminar (según la cámara)'], ['Shift', 'Correr (mantén pulsado para esprintar)'], ['Ctrl', 'Acechar'], ['Espacio', 'Saltar'], ['Mantener Espacio', 'Tomar impulso y saltar más alto. Si no llega por poco, el gato se agarra al borde y trepa'], ['E', 'Sentarse'], ['Q', 'Maullar (sin sonido)'], ['F', 'Dar un zarpazo'], ['G', 'Acicalarse'], ['R', 'Estirarse'], ['T', 'Afilarse las uñas'], ['Z', 'Dormir'], ['X', 'Bufar (sin sonido)'], ['C', 'Ponerse en modo pan'], ['V', 'Cambiar de cámara'], ['B', 'Cambiar entre realista y pictórico'],
+    ['W A S D', 'Caminar (según la cámara)'], ['Shift', 'Correr (mantén pulsado para esprintar)'], ['Ctrl', 'Acechar'], ['Espacio', 'Saltar'], ['Mantener Espacio', 'Tomar impulso y saltar más alto. Si no llega por poco, el gato se agarra al borde y trepa'], ['E', 'Sentarse'], ['Q', 'Maullar (sin sonido)'], ['F', 'Dar un zarpazo'], ['G', 'Acicalarse'], ['R', 'Estirarse'], ['T', 'Afilarse las uñas'], ['Z', 'Dormir'], ['X', 'Bufar (sin sonido)'], ['C', 'Ponerse en modo pan'], ['V', 'Cambiar de cámara'], ['B', 'Cambiar de estilo (realista / pictórico / ligero)'],
     ['Arrastre', 'Girar la cámara'], ['Rueda', 'Acercar o alejar'], ['Arrastre derecho', 'Desplazar la vista'], ['Clic', 'Hacer que el gato mire ahí'], ['Clic derecho', 'Hacer ruido ahí'],
   ],
   gamepad: 'También puedes usar un gamepad: joystick izquierdo para mover al gato, joystick derecho para la cámara, A para saltar (mantenlo pulsado para tomar impulso) y RT para correr.',

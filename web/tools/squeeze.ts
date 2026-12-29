@@ -1,4 +1,4 @@
-/** npm run build の仕上げ: dist/cat の mesh・paint・motion を、中身を変えずに小さくまとめる。戻すのは src/cat/unpack.ts */
+/** npm run build の仕上げ: dist/cat の mesh・lite・paint・motion を、中身を変えずに小さくまとめる。戻すのは src/cat/unpack.ts */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -49,7 +49,7 @@ export function squeezeAssets(): Plugin {
     name: 'squeeze-assets', apply: 'build',
     configResolved(c) { dir = resolve(c.root, c.build.outDir, 'cat'); },
     async closeBundle() {
-      for (const name of ['mesh', 'paint', 'motion']) {
+      for (const name of ['mesh', 'lite', 'paint', 'motion']) {
         const bin = `${dir}/${name}.bin`, json = `${dir}/${name}.json`;
         if (!existsSync(bin)) continue;
         const file = readFileSync(bin), src = new Uint8Array(file).buffer, meta = JSON.parse(readFileSync(json, 'utf8')), { data, lags } = squeeze(src, meta);

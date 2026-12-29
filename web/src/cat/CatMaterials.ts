@@ -218,9 +218,12 @@ export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 
   m.colorNode = mix(mix(skin, ear, ss(0.01, 0.2, surface.z)).mul(mix(vec3(1), cat.skin, mix(float(0.93), float(0.62), surface.z))), coat.mul(mask.x.mul(2).pow(under ? 2.4 : 1.4)), ss(0.15, 0.6, hairy));
   m.roughnessNode = mix(surface.y, float(0.85), hairy);
   m.aoNode = surface.x.mul(belowBody(normalLocal, positionLocal.y));
-  const bump = normalMap(texture(tex.normal), vec2(1, -1));
-  m.normalNode = under ? bump : mix(bump, normalView, hairy.mul(0.4)).normalize();
-  m.specularIntensityNode = mix(ss(0.3, 0.42, surface.y).mul(0.7).add(0.25), float(0.1), hairy);                                         // まぶたの縁は濡れて暗い
+  if (tex.normal) {                                                                                                                    // 軽量版は、面の向きのまま描く
+    const bump = normalMap(texture(tex.normal), vec2(1, -1));
+    m.normalNode = under ? bump : mix(bump, normalView, hairy.mul(0.4)).normalize();
+  }
+  const wet = ss(0.3, 0.42, surface.y).mul(0.7).add(0.25);                                                                              // まぶたの縁は濡れて暗い
+  m.specularIntensityNode = mix(tex.normal ? wet : wet.mul(ss(0.35, 0.8, surface.x)), float(0.1), hairy);                              // 法線の絵が無いと、喉の奥の広い面がそろって光るので、くぼみのつやを消す
   const { fat, high } = thickness(cat);
   m.positionNode = positionLocal.add(normalLocal.mul(fat.add(high.mul(lift))));
   return m;
