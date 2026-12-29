@@ -35,7 +35,7 @@ const TEXTURES: Record<TextureName, ColorSpace> = {
 export interface CatAssets {
   skeleton: SkeletonFile;
   mesh: Pack<MeshMeta>;
-  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない */
+  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない。絵画調で始めたときは、写実に替えたときに loadFur で足す */
   fur: Pack<FurMeta> | null;
   palette: Palette;
   iris: RGB[];
@@ -104,6 +104,11 @@ function grow(fur: Pack<FurMeta>, mesh: Pack<MeshMeta>): Promise<Pack<FurMeta>> 
     worker.onerror = (e) => end(() => fail(new Error(e.message || 'Could not unpack the fur')));
     worker.postMessage({ bytes: new Uint8Array(fur.data), surface: { pos: mesh.get('body.pos').slice(), tri: mesh.get<Uint32Array>('body.tri').slice() } });
   });
+}
+
+/** 後回しにした毛の素材を読んで、assets に足す。戻せなければ null（毛の層で描ける） */
+export async function loadFur(base: string, assets: CatAssets): Promise<Pack<FurMeta> | null> {
+  return (assets.fur ??= await reader(base).pack<FurMeta>('fur').then((fur) => grow(fur, assets.mesh)).catch((e: unknown) => { console.error(e); return null; }));
 }
 
 async function read(base: string, strands: boolean, onProgress?: (ratio: number) => void): Promise<CatAssets> {

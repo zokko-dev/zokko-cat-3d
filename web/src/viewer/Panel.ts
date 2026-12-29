@@ -24,7 +24,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<H
 }
 /** 選んだ画風を覚える・思い出す。保存を断るブラウザーでは、覚えないだけで動く */
 export const remember = (style: Style): void => { try { localStorage.setItem('kiji.style', style); } catch { /* 保存できない */ } };
-export const remembered = (): Style => { try { return localStorage.getItem('kiji.style') === 'paint' ? 'paint' : 'real'; } catch { return 'real'; } };
+export const remembered = (): Style | null => { try { const s = localStorage.getItem('kiji.style'); return s === 'paint' || s === 'real' ? s : null; } catch { return null; } };
+/** スマートフォン（指で操作する小さい画面）。細い毛が見づらいので、始めは絵画調にする */
+export const phone = (): boolean => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 const pressed = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
 
 export class Panel {

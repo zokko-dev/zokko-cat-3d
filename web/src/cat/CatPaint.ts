@@ -16,16 +16,17 @@ const { Fn, attribute, cross, diffuseColor, dot, float, int, max, mix, normalGeo
 
 type PaintTexture = 'color' | 'tone' | 'mask' | 'surface' | 'normal' | 'eye';
 export interface PaintAssets { pack: Pack<{ morphScale: number; growScale: number; tufts: number }>; textures: Record<PaintTexture, Texture> }
-const cache = new Map<string, Promise<PaintAssets>>();
+const cache = new Map<string, Promise<PaintAssets>>(), watching = new Set<(ratio: number) => void>();
 /** 絵画調の素材（約 5 MB）。何匹いても 1 度だけ読む */
 export function loadPaint(base: string, onProgress?: (ratio: number) => void): Promise<PaintAssets> {
+  if (onProgress) watching.add(onProgress);                                                         // 先に読み始めていても、進み具合は後から来た人にも伝える
   let p = cache.get(base);
   if (!p) {
-    const { pack, image } = reader(base, onProgress), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
+    const { pack, image } = reader(base, (r) => watching.forEach((f) => f(r))), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
     p = Promise.all([pack<PaintAssets['pack']['meta']>('paint'), ...names.map((k) => image(`paint_${k}`, k === 'eye' ? SRGBColorSpace : NoColorSpace))] as const)
       .then(([pack, ...images]) => ({ pack: pack as PaintAssets['pack'], textures: Object.fromEntries(images.map((e, i) => [names[i], (e as readonly [string, Texture])[1]])) as PaintAssets['textures'] }));
     cache.set(base, p);
-    p.catch(() => cache.delete(base));
+    p.catch(() => cache.delete(base)).finally(() => watching.clear());
   }
   return p;
 }

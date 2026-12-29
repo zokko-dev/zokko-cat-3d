@@ -1,7 +1,7 @@
 /** 猫 1 匹の描画。姿勢を骨へ書き、距離に応じて 毛(ストランド) / 毛の層 / 遠景 を切り替える。素材と材質はできるだけ共有する。 */
 import { Bone, Color, DetachedBindMode, Frustum, Group, InstancedBufferGeometry, Matrix4, Mesh, PerspectiveCamera, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Object3D, type Scene } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { loadAssets, type CatAssets } from './CatAssets';
+import { loadAssets, loadFur, type CatAssets } from './CatAssets';
 import { COATS, DEFAULT_LOOK, LOD_PIXELS, ORDER, PAINT_EYE, PAINT_HEAD, TIERS } from './CatConfig';
 import { CatFur, type FurLevel, type FurState } from './CatFur';
 import { skinned, small } from './CatGeometry';
@@ -70,7 +70,9 @@ export class CatModel implements CatModelApi {
   private readonly eyeRest: { bone: number; axes: Vector3[]; center: Vector3 }[];
   private readonly meshes: { near: SkinnedMesh; far: SkinnedMesh; shells: SkinnedMesh; parts: SkinnedMesh; eye: Mesh; tear: Mesh };
   /** 毛 1 本ずつの計算は WebGPU だけ。WebGL2 と、毛の素材を読めなかったときは、毛の層までにする */
-  private readonly strands: boolean;
+  private strands: boolean;
+  private readonly gpu: boolean;
+  private growing = false;
   /** 近くで描くときに初めて作る（1 匹で約 60MB） */
   private fur: CatFur | null = null;
   private readonly furState: FurState = { length: 1, fat: 0, puff: 0, eyeGrow: 0, wind: 0 };
@@ -94,14 +96,16 @@ export class CatModel implements CatModelApi {
   private painted = false;
   private preparing: Promise<void> | null = null;
 
-  static async load(base: string, renderer: WebGPURenderer, onProgress?: (ratio: number) => void): Promise<CatModel> {
-    return new CatModel(await loadAssets(base, onProgress, webgpu(renderer)), renderer, base);
+  /** style: 始めの画風。絵画調で始めるなら、写実の毛の素材は、写実に替えたときまで読まない */
+  static async load(base: string, renderer: WebGPURenderer, onProgress?: (ratio: number) => void, style: Style = 'real'): Promise<CatModel> {
+    return new CatModel(await loadAssets(base, onProgress, webgpu(renderer) && style === 'real'), renderer, base);
   }
 
   /** base は素材の置き場。絵画調の素材を後から読むのに使う */
   constructor(private readonly assets: CatAssets, private readonly renderer: WebGPURenderer, private readonly base = './cat/') {
-    this.strands = webgpu(renderer) && !!assets.fur;
-    const info = assets.skeleton.bones, n = info.length, s = share(assets, this.strands);
+    this.gpu = webgpu(renderer);
+    this.strands = this.gpu && !!assets.fur;
+    const info = assets.skeleton.bones, n = info.length, s = share(assets, this.gpu);
     this.parent = Int16Array.from(info, (b) => b.parent);
     this.rest = Float32Array.from(info.flatMap((b) => b.head));
     this.at = new Float64Array(n * 3);
@@ -243,13 +247,13 @@ export class CatModel implements CatModelApi {
   async prepare(style: Style, onProgress?: (ratio: number) => void): Promise<void> {
     if (style === 'paint' && !this.paint) {
       this.preparing ??= this.makePaint(onProgress);
-      await this.preparing.catch((e: unknown) => { this.preparing = null; this.now.style = 'real'; throw e; });
+      await this.preparing.catch((e: unknown) => { this.preparing = null; this.now.style = 'real'; void this.addHairs(); throw e; });
     }
     this.setLook({});
   }
   private async makePaint(onProgress?: (ratio: number) => void): Promise<void> {
     const { CatPaint, loadPaint } = await import('./CatPaint'), assets = await loadPaint(this.base, (r) => onProgress?.(r * 0.9));
-    const paint = new CatPaint({ assets: this.assets, look: this.look_, eyes: this.eyes, skeleton: this.skeleton, weights: this.weights, webgpu: this.strands }, assets), scene = this.scene();
+    const paint = new CatPaint({ assets: this.assets, look: this.look_, eyes: this.eyes, skeleton: this.skeleton, weights: this.weights, webgpu: this.gpu }, assets), scene = this.scene();
     if (!this.light) this.findLight();
     paint.keyLight = this.light;
     paint.setLook(this.now, this.perCat.furLength, this.perCat.fat, this.furState.eyeGrow);
@@ -271,7 +275,15 @@ export class CatModel implements CatModelApi {
       this.meshes.eye.visible = true;
       this.tier = -1;
       this.show(tier);
+      void this.addHairs();
     }
+  }
+  /** 後回しにした毛を読む。届くまでは毛の層で描き、届いたら重ねて入れ替わる（updateLod と mix） */
+  private async addHairs(): Promise<void> {
+    if (!this.gpu || this.strands || this.growing) return;
+    this.growing = true;
+    this.strands = !!(await loadFur(this.base, this.assets));
+    this.growing = false;
   }
 
   setQuality(q: Quality): void { this.quality = q; }
