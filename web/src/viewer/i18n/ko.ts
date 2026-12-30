@@ -11,7 +11,7 @@ export const words: Words = {
   autoPupil: '밝기에 따라 동공 조절', pupil: '동공 크기',
   motion: '움직임', action: '동작',
   actions: {
-    Idle: '자유 행동', Walk: '걷기', Trot: '빠른 걸음', Run: '달리기', Sprint: '전력 질주', Stalk: '살금살금 걷기', TurnLeft: '왼쪽으로 돌기', TurnRight: '오른쪽으로 돌기', Jump: '점프', RunJump: '달려서 점프', Land: '착지', Sit: '앉기', Loaf: '식빵 굽기', LieDown: '눕기', Sleep: '잠자기', Stretch: '기지개', Yawn: '하품', Groom: '그루밍', WashFace: '세수', ScratchEar: '귀 긁기', ScratchWall: '스크래칭', Knead: '꾹꾹이', Meow: '야옹', Purr: '골골송', Hiss: '하악질', Sniff: '냄새 맡기', LookAround: '두리번거리기', RollOver: '뒹굴기', Pounce: '덮치기', PawTap: '냥펀치', ShakeBody: '몸 털기', Climb: '기어오르기',
+    Idle: '자유 행동', Walk: '걷기', Trot: '빠른 걸음', Run: '달리기', Sprint: '전력 질주', Stalk: '살금살금 걷기', TurnLeft: '왼쪽으로 돌기', TurnRight: '오른쪽으로 돌기', Jump: '점프', RunJump: '달려서 점프', Land: '착지', Sit: '앉기', Loaf: '식빵 굽기', LieDown: '눕기', Sleep: '잠자기', Stretch: '기지개', Yawn: '하품', Groom: '그루밍', WashFace: '세수', ScratchEar: '귀 긁기', ScratchWall: '스크래칭', Knead: '꾹꾹이', Meow: '야옹', Purr: '골골송', Hiss: '하악질', Sniff: '냄새 맡기', LookAround: '두리번거리기', RollOver: '뒹굴기', Pounce: '덮치기', PawTap: '냥펀치', PawSlap: '큰 냥펀치', Rear: '일어서기', ShakeBody: '몸 털기', Climb: '기어오르기',
   },
   speed: '속도', tail: '꼬리', tailAuto: '기분에 맞춤', emotion: '기분', emotions: { calm: '편안함', happy: '기쁨', curious: '호기심', alert: '경계', irritated: '짜증', hunting: '사냥 모드', startled: '놀람', sleepy: '졸림' },
   reset: '처음 위치로 돌아가기',
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '뼈대', joints: '관절', wire: '와이어프레임', contacts: '접지점', ik: 'IK 타깃', colliders: '콜라이더' },
   stats: { triangles: '폴리곤', strands: '털', ratio: '픽셀 비율', phase: '위상', pupil: '동공', down: '접지', up: '공중', load: '하중', slip: '미끄럼', feet: ['뒷발(좌)', '뒷발(우)', '앞발(좌)', '앞발(우)'] },
   keys: [
-    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
+    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['F 길게', '한쪽 앞발을 높이 치켜들었다가, 떼면 내리쳐요. 다시 누르면 계속 때려요'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
     ['드래그', '시점 회전'], ['휠', '확대/축소'], ['우클릭 드래그', '화면 이동'], ['클릭', '고양이가 그곳을 바라보게 하기'], ['우클릭', '그곳에서 소리 내기'],
   ],
   gamepad: '게임패드도 쓸 수 있어요. 왼쪽 스틱으로 이동하고 오른쪽 스틱으로 시점을 돌려요. A는 점프(길게 누르면 힘을 모아요), RT는 달리기예요.',

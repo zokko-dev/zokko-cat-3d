@@ -28,6 +28,7 @@ WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛�
 | E / C / Z | 座る / 香箱 / 眠る |
 | Q / X | 鳴く / 威嚇 |
 | F / G / R / T | 猫パンチ / 毛づくろい / 伸び / 爪とぎ |
+| F 長押し | 片手を大きく振りかぶり、離すとはたく。はたいている間に押し足すと、同じ手で続く |
 | V | 視点の切り替え |
 | B | 画風の切り替え（写実 / 絵画調 / 軽量） |
 | ドラッグ / ホイール / 右ドラッグ | 回す / 寄る・離れる / ずらす |
@@ -39,7 +40,7 @@ WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛�
 - 溜めて跳ぶための高い家具が、始めの場所から 3 m 前（+Z の側）にあります。左から 2.35 m（届かない）、1.4 m、1.75 m（よじ登る）、1.0 m です。
 - 縁へ向かって押し続けると、跳び降ります。高さ 11 cm までの段は、歩いて登ります。
 - 走ったまま壁や台へ向かうと、手前で自分の足で止まります。階段では毎秒 1.2 m、坂では 2.1 m まで落とします。走りながら早めに Space を押すと、前の台まで進んでから跳び乗ります。
-- ゲームパッドは、左スティックで移動、右スティックで視点、A でジャンプ（長押しで溜める）、RT で走ります。スマートフォンなどの指で操作する画面では、左下に移動のパッド（半分倒すと歩き、いっぱいで走る）、右下にジャンプや座るなどのボタンが出ます。なぞると視点が回り、2 本の指で拡大です。
+- ゲームパッドは、左スティックで移動、右スティックで視点、A でジャンプ、X で猫パンチ（どちらも長押しで溜める）、RT で走ります。スマートフォンなどの指で操作する画面では、左下に移動のパッド（半分倒すと歩き、いっぱいで走る）、右下にジャンプや座るなどのボタンが出ます。なぞると視点が回り、2 本の指で拡大です。
 - 何もしなければ、猫は自分で過ごします。座る、ひとしきり毛づくろいをする、少し歩いて嗅ぐ、箱や低い段、ときには 1 m の棚に跳び乗って見回す、爪をとぐ、眠るなどを、疲れや退屈に応じて選びます。
 - Windows のブラウザーでは Ctrl + W がタブを閉じます。ページからは止められないので、忍び歩きには A・S・D かゲームパッド（LT）を使ってください。
 
@@ -63,7 +64,7 @@ WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛�
 軽量は、通信の遅い所や GPU の弱い機器のための画風です。
 
 - 素材は約 0.6 MB（形 0.17 MB、絵 0.43 MB）です。軽量で始めれば、写実の素材は読みません。写実や絵画調に替えたときに読みます。
-- 体は 14,000 三角形で、毛は体の絵に焼き込んであります。79 本の動き、補正シェイプ、まばたき、口の中、ひげは写実と同じです。8 種類の毛色、模様、体格、目の色、時間帯と光も効きます。
+- 体は 14,000 三角形で、毛は体の絵に焼き込んであります。動き、補正シェイプ、まばたき、口の中、ひげは写実と同じです。8 種類の毛色、模様、体格、目の色、時間帯と光も効きます。
 - 毛が 1 本ずつではないので、揺れ・風・逆立ちは無く、毛の密度は変えられません。長毛では、体が少しふくらむだけです。
 - 描画品質を「低」にしても、近くでは形を粗くしません。遠くでは 3,500 三角形にします。
 
@@ -113,7 +114,10 @@ renderer.render(scene, camera);
 | `cat.charge(true)` → `cat.charge(false)` | 押している間は溜め、離すと跳ぶ。0.18 秒より短ければ `jump()` と同じ。溜めている間の `move()` は、狙う向きだけを変える |
 | `cat.cancelCharge()` / `cat.aim` | 溜めるのをやめる / 溜めている間の跳ぶ先（位置、`leap` か `climb`、溜まり具合）。無ければ `null` |
 | `cat.sit()` `loaf()` `lie()` `sleep()` `stand()` | 姿勢 |
-| `cat.meow()` `purr()` `hiss()` `groom()` `scratch()` `stretch()` `swat()` | 動作 |
+| `cat.meow()` `purr()` `hiss()` `groom()` `scratch()` `stretch()` | 動作 |
+| `cat.swat()` | 前足で軽く叩く。後ろ足で立ち上がっている間は、続けて呼ぶほど手数が増える（1 発 → 3 発 → 7 発） |
+| `cat.slap(true)` → `cat.slap(false)` | 片手の大きな猫パンチ。`true` で振りかぶったまま溜め、`false` で振り下ろす（2 発）。溜めないときは続けて呼ぶ。叩いている間にもう一度 `slap(true)` を呼ぶと、同じ手で続ける |
+| `cat.rear()` | 後ろ足で立ち上がり、両方の前足を胸の前に上げる。`stand()` か `move()` で下り、放っておいても自分で下りる |
 | `cat.play('Pounce')` | 名前で動作。下の一覧か、クリップの名前 |
 | `cat.lookAt({x, y, z})` / `lookAt(null)` | 見させる / やめる |
 | `cat.hear(x, y, z, 大きさ)` | 物音。大きさは 0〜1 |
@@ -125,7 +129,9 @@ renderer.render(scene, camera);
 
 速さの目安（m/s）は、忍び 0.22、歩き 0.48、小走り 0.95、走り 3.2、疾走 4.8 です。その間の値を渡すと、近い歩き方を選びます（1.6 を超えると走りになります）。
 
-動作の名前: Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap ShakeBody Climb
+動作の名前: Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap PawSlap Rear RearSlap RearJab RearCombo RearFlurry ShakeBody Climb
+
+`PawSlap`（四つ足から）と、`Rear`（後ろ足で立ち上がる）・`RearSlap`・`RearJab`・`RearCombo`・`RearFlurry` は、その場で行い、始めと同じ姿勢で終わります。怒った顔で叩かせたいときは `setEmotion('irritated')` を重ねてください。当たりの判定は持たないので、`cat.model.skeleton` の `finger_02_l` / `finger_02_r` の位置から決めます。この 6 つは `public/cat/motion.bin` にあり、`kijishiro.glb` にはまだ入っていません。
 
 跳んでいる間などに `play` を呼ぶと、手が空いてから始めます。
 

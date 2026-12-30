@@ -14,7 +14,7 @@ export const en = {
   // 動き
   motion: 'Motion', action: 'Action',
   actions: {
-    Idle: 'Do as it likes', Walk: 'Walk', Trot: 'Trot', Run: 'Run', Sprint: 'Sprint', Stalk: 'Stalk', TurnLeft: 'Turn left', TurnRight: 'Turn right', Jump: 'Jump', RunJump: 'Running jump', Land: 'Land', Sit: 'Sit', Loaf: 'Loaf', LieDown: 'Lie down', Sleep: 'Sleep', Stretch: 'Stretch', Yawn: 'Yawn', Groom: 'Groom', WashFace: 'Wash face', ScratchEar: 'Scratch ear', ScratchWall: 'Sharpen claws', Knead: 'Knead', Meow: 'Meow', Purr: 'Purr', Hiss: 'Hiss', Sniff: 'Sniff', LookAround: 'Look around', RollOver: 'Roll over', Pounce: 'Pounce', PawTap: 'Swat', ShakeBody: 'Shake', Climb: 'Climb',
+    Idle: 'Do as it likes', Walk: 'Walk', Trot: 'Trot', Run: 'Run', Sprint: 'Sprint', Stalk: 'Stalk', TurnLeft: 'Turn left', TurnRight: 'Turn right', Jump: 'Jump', RunJump: 'Running jump', Land: 'Land', Sit: 'Sit', Loaf: 'Loaf', LieDown: 'Lie down', Sleep: 'Sleep', Stretch: 'Stretch', Yawn: 'Yawn', Groom: 'Groom', WashFace: 'Wash face', ScratchEar: 'Scratch ear', ScratchWall: 'Sharpen claws', Knead: 'Knead', Meow: 'Meow', Purr: 'Purr', Hiss: 'Hiss', Sniff: 'Sniff', LookAround: 'Look around', RollOver: 'Roll over', Pounce: 'Pounce', PawTap: 'Swat', PawSlap: 'Big swat', Rear: 'Rear up', ShakeBody: 'Shake', Climb: 'Climb',
   },
   speed: 'Speed', tail: 'Tail', tailAuto: 'Follow mood', emotion: 'Mood', emotions: { calm: 'Calm', happy: 'Happy', curious: 'Curious', alert: 'Alert', irritated: 'Irritated', hunting: 'Hunting', startled: 'Startled', sleepy: 'Sleepy' },
   reset: 'Back to the starting spot',
@@ -28,7 +28,7 @@ export const en = {
   stats: { triangles: 'Triangles', strands: 'Hairs', ratio: 'Pixel ratio', phase: 'Phase', pupil: 'Pupil', down: 'ground', up: 'air', load: 'load', slip: 'slip', feet: ['Hind L', 'Hind R', 'Front L', 'Front R'] },
   // 操作
   keys: [
-    ['W A S D', 'Walk (relative to the camera)'], ['Shift', 'Run (keep holding to sprint)'], ['Ctrl', 'Stalk'], ['Space', 'Jump'], ['Hold Space', 'Coil up and leap higher. If a ledge is just out of reach, the cat catches it and climbs up'], ['E', 'Sit'], ['Q', 'Meow (no sound)'], ['F', 'Swat'], ['G', 'Groom'], ['R', 'Stretch'], ['T', 'Sharpen claws'], ['Z', 'Sleep'], ['X', 'Hiss (no sound)'], ['C', 'Loaf'], ['V', 'Change the camera'], ['B', 'Switch style (realistic / painted / light)'],
+    ['W A S D', 'Walk (relative to the camera)'], ['Shift', 'Run (keep holding to sprint)'], ['Ctrl', 'Stalk'], ['Space', 'Jump'], ['Hold Space', 'Coil up and leap higher. If a ledge is just out of reach, the cat catches it and climbs up'], ['E', 'Sit'], ['Q', 'Meow (no sound)'], ['F', 'Swat'], ['Hold F', 'Wind up one paw high, then let go to slap. Press again to keep slapping'], ['G', 'Groom'], ['R', 'Stretch'], ['T', 'Sharpen claws'], ['Z', 'Sleep'], ['X', 'Hiss (no sound)'], ['C', 'Loaf'], ['V', 'Change the camera'], ['B', 'Switch style (realistic / painted / light)'],
     ['Drag', 'Orbit'], ['Wheel', 'Zoom'], ['Right-drag', 'Pan'], ['Click', 'Make the cat look there'], ['Right-click', 'Make a sound there'],
   ] as [key: string, does: string][],
   gamepad: 'Gamepads work too: left stick to move, right stick for the camera, A to jump (hold to charge), RT to run.',

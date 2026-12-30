@@ -12,6 +12,8 @@ const act = (name: string, stance: Stance, clips: string | string[], more: Parti
   tail: 0,
   ...more,
 });
+/** 振りかぶりきる時刻と、同じ手で続けるときに戻る区間（scripts/clips_paw.py の T1, T2, T3） */
+const SLAP = { pause: 0.35, again: [0.585, 0.805] } as const;
 /** クリップの動作。1 つの名前に候補がいくつかあるときは、あるものから選ぶ */
 export const ACTS: Act[] = [
   act('LookUp', 'stand', 'Look_Up', { tail: 0.4, over: true }),
@@ -44,9 +46,20 @@ export const ACTS: Act[] = [
   act('Yawn', 'sit', 'Yawn', { life: 0 }),
   act('BlinkSlow', 'sit', 'Blink_Slow', { life: 0.2 }),
   act('Purr', 'sit', 'Purr', { secs: [6, 14] }),
+  // 片手を大きく振りかぶってはたく。狙いを見すえている間は、まばたきをしない（life を 0.2 以下に）
+  act('PawSlap', 'stand', 'Paw_Slap_L', { life: 0.15, blend: 0.1, ...SLAP }),
+  act('PawSlap', 'stand', 'Paw_Slap_R', { life: 0.15, blend: 0.1, ...SLAP }),
+  act('RearSlap', 'rear', 'Rear_Slap_L', { life: 0.15, blend: 0.06, ...SLAP }),
+  act('RearSlap', 'rear', 'Rear_Slap_R', { life: 0.15, blend: 0.06, ...SLAP }),
+  act('RearJab', 'rear', 'Rear_Jab_L', { blend: 0.06 }),
+  act('RearJab', 'rear', 'Rear_Jab_R', { blend: 0.06 }),
+  act('RearCombo', 'rear', 'Rear_Combo_L', { blend: 0.06 }),
+  act('RearCombo', 'rear', 'Rear_Combo_R', { blend: 0.06 }),
+  act('RearFlurry', 'rear', 'Rear_Flurry_L', { blend: 0.06 }),
+  act('RearFlurry', 'rear', 'Rear_Flurry_R', { blend: 0.06 }),
   act('RollOver', 'lie', 'Roll_Over', { life: 0.1, rate: 0.8, exit: 4.5 }),
 ];
-export const STANCES: Record<string, Stance> = { Idle: 'stand', Stand: 'stand', Sit: 'sit', LieDown: 'lie', Lie: 'lie', Loaf: 'loaf', Curl: 'curl', Side: 'side', Sleep_Side: 'side' };
+export const STANCES: Record<string, Stance> = { Idle: 'stand', Stand: 'stand', Sit: 'sit', LieDown: 'lie', Lie: 'lie', Loaf: 'loaf', Curl: 'curl', Side: 'side', Sleep_Side: 'side', Rear: 'rear' };
 const key = (n: string) => n.replace(/_/g, '').toLowerCase();
 export const stanceOf = (n: string): Stance | undefined => Object.entries(STANCES).find(([k]) => key(k) === key(n))?.[1];
 
@@ -106,10 +119,11 @@ const GESTURES: Record<Stance, [string, Weigh, number][]> = {
   ],
   curl: [['lie', (m) => 1 - m.tired, 0]],
   side: [['lie', (m) => 1 - m.tired, 0]],
+  rear: [['stand', () => 3, 0]],
 };
 /** 姿勢ごとの、次の仕草までの間の中央値（秒）と、その姿勢でいる最短の時間（秒） */
-const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl: 34, side: 34 },
-  STAY: Record<Stance, number> = { stand: 8, sit: 20, lie: 45, loaf: 45, curl: 120, side: 120 };
+const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl: 34, side: 34, rear: 2 },
+  STAY: Record<Stance, number> = { stand: 8, sit: 20, lie: 45, loaf: 45, curl: 120, side: 120, rear: 3 };
 /** 毛づくろいは、手・顔・脇腹・脚と、短い間をはさんでひとしきり続ける */
 const WASH = ['Groom', 'Groom', 'WashFace'];
 

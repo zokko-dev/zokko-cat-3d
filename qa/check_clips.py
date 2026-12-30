@@ -59,13 +59,13 @@ def run(nm):
     out['form']=AN.measure(nm,d,H,T,{k:v[0] for k,v in SK.items()},os.path.join(BD,PX+'skin.npz'))
     return out
 def judge(o):
-    f=[]; fast=o['name'].startswith(('Run','Sprint','Jump','Pounce','Startle','Shake','Trot','Attack','Scratch','Climb'))
+    f=[]; fast=o['name'].startswith(('Run','Sprint','Jump','Pounce','Startle','Shake','Trot','Attack','Scratch','Climb','Paw_','Rear_'))
     if (o['slide_mm_per_frame'] or 0)>.6 and not o['name'].startswith(('Curl','Groom','Scratch','Loaf','Sleep','Roll')): f.append('足滑り')
     if o.get('floor_mm',0)<-6: f.append('床')
     if o['loop'] and (o['loop_gap_mm']>.05 or o['loop_vel_mm']>(4.5 if fast else .3)): f.append('ループ')
     if o['joint_excess_deg']>0: f.append('可動域')
     if o['rot_acc_deg']>4 and o['spike']>2.2: f.append('急回転')
-    if o['jerk_max']>(150 if o['name']=='Sprint' else 115 if fast else 45): f.append('躍度')
+    if o['jerk_max']>(150 if o['name']=='Sprint' else 180 if '_Slap' in o['name'] else 115 if fast else 45): f.append('躍度')
     if any(v>(15 if k=='spine' else 5) for k,v in o['reach_over_mm'].items()): f.append('届かない')
     return f+AN.judge(o['name'],o['form'])
 if __name__=='__main__':

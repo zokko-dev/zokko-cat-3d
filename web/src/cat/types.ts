@@ -102,7 +102,13 @@ export interface CatApi {
   /** 溜めている間の、跳ぶ先。届く所が無ければ null */
   readonly aim: Readonly<CatAim> | null;
   sit(): void; loaf(): void; lie(): void; sleep(): void; stand(): void;
-  meow(): void; purr(): void; hiss(): void; groom(): void; scratch(): void; stretch(): void; swat(): void;
+  meow(): void; purr(): void; hiss(): void; groom(): void; scratch(): void; stretch(): void;
+  /** 前足で軽く叩く。後ろ足で立ち上がっている間は、続けて呼ぶほど手数が増える（1 発 → 3 発 → 7 発） */
+  swat(): void;
+  /** 片手の大きな猫パンチ。true で振りかぶったまま溜め、false で振り下ろす（2 発）。叩いている間にもう一度呼ぶと、同じ手で続ける */
+  slap(on?: boolean): void;
+  /** 後ろ足で立ち上がり、両方の前足を胸の前に上げる。stand() か move() で下りる */
+  rear(): void;
   play(action: ActionName): boolean;
   lookAt(target: { x: number; y: number; z: number } | null): void;
   hear(x: number, y: number, z: number, loudness: number): void;

@@ -243,8 +243,36 @@ export class Cat implements CatApi {
   stretch() {
     this.play('Stretch');
   }
+  /** 前足で軽く叩く。後ろ足で立ち上がっている間は、続けて呼ぶほど手数が増える（1 発 → 3 発 → 7 発） */
   swat() {
-    this.play('PawTap');
+    if (this.stance === 'rear') this.boxing = 0.6;
+    else this.play('PawTap');
+  }
+  /** 片手の大きな猫パンチ。true で振りかぶったまま溜め、false で振り下ろす（2 発）。叩いている間にもう一度呼ぶと、同じ手で続ける */
+  slap(on = true) {
+    const p = this.player,
+      a = p.act;
+    if (!on) p.hold = false;
+    else if (a?.again && !p.next) {
+      if (p.clock > a.pause! + 0.03) p.more = Math.min(3, p.more + 1);
+    } else if (this.play(this.stance === 'rear' ? 'RearSlap' : 'PawSlap')) p.hold = true;
+  }
+  /** 後ろ足で立ち上がり、両方の前足を胸の前に上げる。stand() か move() で下りる */
+  rear() {
+    this.play('Rear');
+  }
+  /** 立ったまま叩くよう頼まれて、まだ始めていない残り時間（秒）と、次に先に出す手 */
+  private boxing = 0;
+  private lead = 0;
+  private box(h: number) {
+    const p = this.player,
+      last = p.act ? BOUTS.findIndex(([n]) => n === p.act!.name) : -1;
+    this.boxing -= h;
+    if (p.stance !== 'rear' || p.next || p.moving || (p.act && (last < 0 || p.clock < BOUTS[last][1]))) return;
+    this.boxing = 0;
+    this.mind.told(6);
+    const a = this.mind.find(`Rear_${BOUTS[Math.min(last + 1, 2)][0].slice(4)}_${(this.lead ^= 1) ? 'L' : 'R'}`);
+    if (a) p.go('rear', a, this.dice);
   }
   scratch() {
     this.play('ScratchWall');
@@ -313,7 +341,7 @@ export class Cat implements CatApi {
     }
     const s = stanceOf(n);
     if (s) {
-      this.mind.told(s === 'stand' ? 0 : 60);
+      this.mind.told(s === 'stand' ? 0 : s === 'rear' ? 6 : 60);
       return this.settleIn(p.has(s) ? s : 'lie');
     }
     if (n === 'purr') {
@@ -353,7 +381,7 @@ export class Cat implements CatApi {
     this.jumping = this.started = this.enter = this.anchor = this.failed = false;
     this.holding = this.letGo = this.coil.on = this.ledge.on = this.pilot.still = false;
     this.goal = null;
-    this.held = this.wide = this.self = 0;
+    this.held = this.wide = this.self = this.boxing = this.lead = 0;
     this.entering = this.again = 0;
     this.wish = '';
     this.hopTo = null;
@@ -673,6 +701,7 @@ export class Cat implements CatApi {
       this.play(name);
     }
     this.brace(h);
+    if (this.boxing > 0) this.box(h);
     const off = this.pilot.steer(h, p.active, this.jumping || this.coil.on || this.ledge.on);
     if (off) this.launch(off);
     const free = !this.jumping && !this.holding && !this.coil.on && !this.ledge.on && this.pilot.idle && !p.busy && D.s[3] < 0.05 && !face.surveying,
@@ -716,7 +745,8 @@ export class Cat implements CatApi {
       own = 0.1;
       stiff = 1.9;
     } else if (p.active && this.resting()) {
-      const got = p.tick(h, c);
+      const reared = p.stance === 'rear',
+        got = p.tick(h, c);
       if (got === null) this.stop();
       else {
         const k = p.step!,
@@ -725,7 +755,7 @@ export class Cat implements CatApi {
         this.settleDown(h, c, k.hold ? p.stance : null);
         if (got !== 'same') {
           this.blend.start(c, got.blend * 2.2);
-          this.keep.enter(c);
+          this.keep.enter(c, reared && p.stance === 'rear' ? 9 : undefined); // 立ち上がっている間は、宙の前足を踏み替えとして扱わない
         }
         this.keep.tick(h, c);
         if (a) {
@@ -1111,8 +1141,10 @@ const POSTURE: Record<Emotion, [number, number, number]> = {
   sleepy: [0.012, -0.034, 4],
 };
 const FOOTING = { z: 0, n: new Vector3() };
+/** 立ったまま叩く動作と、次の動作へ移れるようになる時刻（秒） */
+const BOUTS = [['RearJab', 0.27], ['RearCombo', 0.64], ['RearFlurry', 1.22]] as const;
 /** 落ち着いた姿勢ごとの、体のゆらぎの大きさ */
-const CALM: Record<Stance, number> = { stand: 1, sit: 1, lie: 0.9, loaf: 0.6, curl: 0.35, side: 0.35 };
+const CALM: Record<Stance, number> = { stand: 1, sit: 1, lie: 0.9, loaf: 0.6, curl: 0.35, side: 0.35, rear: 0.8 };
 /** 周期 8〜25 秒の、くり返さないゆらぎを 3 つ */
 const _drift = [0, 0, 0],
   drift = (t: number) => {

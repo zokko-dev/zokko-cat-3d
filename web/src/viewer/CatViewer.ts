@@ -13,6 +13,8 @@ import type { StagePaint } from './StagePaint';
 
 /** 速さ (m/s)。走り続けて RUSH 秒たつと全力になる */
 const SPEED = { walk: 0.48, run: 3.2, sprint: 4.8, stalk: 0.22 }, RUSH = 1.6;
+/** 猫パンチのキーをこれより長く押すと、大きく振りかぶる（秒） */
+const HOLD = 0.16;
 const PAWS = ['hand_l', 'hand_r', 'foot_l', 'foot_r'], BACK = ['pelvis', 'chest', 'head'];
 /** 描く細かさ（CSS の 1px あたり）の下限と上限。毛先のざらつきを抑えるため、粗い画面でも高画質は 2 倍で描く。PIXELS は撮影用を除く画素数の上限 */
 const RATIO: Record<Quality, readonly [number, number]> = { ultra: [2, 2], high: [2, 2], medium: [1, 1.25], low: [1, 1] }, PIXELS = 7.5e6;
@@ -55,12 +57,16 @@ export class CatViewer {
   private readonly aim = new AimMark();
   /** 狙う所のほうへ画面を広げる度合い 0-1 と、その場所 */
   private widen = 0;
+  /** 前足を高く上げている度合い 0-1 */
+  private tall = 0;
   private readonly there = new THREE.Vector3();
   private lookLeft = 0;
   private last = 0;
   private time = 0;
   private moving = false;
   private rush = 0;
+  /** 猫パンチのキーを押している秒数。押していなければ -1 */
+  private pressed = -1;
   /** 撮影中は、時計を止めて呼ばれた分だけ進める */
   private manual = false;
   private scale = 1;
@@ -99,6 +105,7 @@ export class CatViewer {
     this.input = new Input(canvas, {
       command: (c) => (this.onCommand ?? this.command).call(this, c),
       jump: (on) => this.cat.charge(on),
+      swat: (on) => this.swat(on),
       cancel: () => this.cat.cancelCharge(),
       turn: (x, y) => this.orbit.turn(x, y),
       shift: (x, y) => this.orbit.shift(x, y),
@@ -174,8 +181,22 @@ export class CatViewer {
     this.draw(dt);
   }
 
+  /** 短く押すと軽く叩き、押し続けると大きく振りかぶって、離すと振り下ろす。はたいている間に押し足すと、同じ手で続く */
+  private swat(on: boolean): void {
+    const { cat } = this, held = this.pressed;
+    this.pressed = on ? 0 : -1;
+    if (on && /Slap$/.test(cat.debug.action)) {
+      this.pressed = -1;
+      cat.slap(true);
+    } else if (!on && held >= 0) {
+      if (held > HOLD) cat.slap(false);
+      else cat.swat();
+    }
+  }
+
   /** 操作を、カメラから見た向きの移動に直す */
   private steer(dt: number): void {
+    if (this.pressed >= 0 && this.pressed <= HOLD && (this.pressed += dt) > HOLD) this.cat.slap(true);
     const s = this.input.poll(dt), power = Math.hypot(s.moveX, s.moveZ);
     this.rush = s.run && power > 0.9 ? this.rush + dt : 0;
     if (power > 0.02) {
@@ -202,7 +223,10 @@ export class CatViewer {
     if (a) this.there.set(a.x, a.y, a.z);
     this.widen += ((a ? 1 : 0) - this.widen) * (1 - Math.exp(-dt / (a ? 0.25 : 0.5)));
     if (this.widen < 1e-3) this.widen = 0;
-    this.orbit.room = 1 + 0.5 * this.widen;
+    // 前足を頭より高く上げている間も、手先まで枠に収める
+    const reach = Math.max(this.height('hand_l'), this.height('hand_r')) - this.height('head');
+    this.tall += (THREE.MathUtils.clamp(reach / 0.1, 0, 1) - this.tall) * (1 - Math.exp(-dt / 0.12));
+    this.orbit.room = 1 + 0.5 * this.widen + 0.24 * this.tall;
     this.aim.update(a, dt, this.orbit.camera);
   }
 
@@ -271,6 +295,7 @@ export class CatViewer {
   /** カメラの狙い */
   private watchPoint(id: FocusId, out: THREE.Vector3): void {
     this.focus(id, out);
+    if (id === 'body') out.y += 0.05 * this.tall;
     if (this.widen) out.lerp(this.there, (this.widen * 0.2) / Math.max(0.6, out.distanceTo(this.there)));
   }
   /** 体の部分の場所 */

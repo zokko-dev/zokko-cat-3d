@@ -268,9 +268,9 @@ export class Blend {
 }
 
 /** 落ち着いていられる姿勢。クリップの始まりと終わりは、必ずこのどれか */
-export type Stance = 'stand' | 'sit' | 'lie' | 'loaf' | 'curl' | 'side';
+export type Stance = 'stand' | 'sit' | 'lie' | 'loaf' | 'curl' | 'side' | 'rear';
 /** 姿勢ごとの、保つときのクリップと、姿勢から姿勢への渡り（クリップが無ければ足を踏み替えながら混ぜる） */
-export const HOLD: Record<Stance, string> = { stand: '', sit: 'Sit', lie: 'Lie', loaf: 'Loaf', curl: 'Curl', side: 'Sleep_Side' };
+export const HOLD: Record<Stance, string> = { stand: '', sit: 'Sit', lie: 'Lie', loaf: 'Loaf', curl: 'Curl', side: 'Sleep_Side', rear: 'Rear' };
 const EDGES: [Stance, Stance, string, number?][] = [
   ['stand', 'sit', 'Sit_Down'],
   ['sit', 'stand', 'Sit_Up'],
@@ -284,6 +284,8 @@ const EDGES: [Stance, Stance, string, number?][] = [
   ['curl', 'lie', 'Curl_Out'],
   ['lie', 'side', 'Sleep_Side_In'],
   ['side', 'lie', 'Sleep_Side_Out'],
+  ['stand', 'rear', 'Rear_Up'],
+  ['rear', 'stand', 'Rear_Down'],
 ];
 
 /** 1 つの動作。life = 顔を自分の判断で動かす度合い, turn = 頭を自由に向けてよい度合い, tail = 尾を感情で動かす度合い */
@@ -302,6 +304,8 @@ export interface Act {
   /** 途中で止めない */ lock?: boolean;
   /** 途中でやめるとき、クリップのこの時刻から後の「戻り」の部分を使う（仰向けからの起き上がりなど） */ exit?: number;
   /** 毛を逆立てる */ puff?: number;
+  /** 溜めている間、この時刻で止まる（秒） */ pause?: number;
+  /** 続けるとき、[戻る時刻, 戻り始める時刻]。2 つの時刻の姿勢は同じ */ again?: readonly [number, number];
   /** クリップごとの上下の動き（登る） */ climb?: (clip: number) => { secs?: number; speed?: number };
 }
 interface Step {
@@ -351,7 +355,8 @@ export class Player {
     this.step = null;
     this.queue.length = 0;
     this.t = this.u = this.live = 0;
-    this.next = this.cut = false;
+    this.next = this.cut = this.hold = false;
+    this.more = 0;
   }
   /** 姿勢 a から b への道筋 */
   private route(a: Stance, b: Stance): { clip: string; from: Stance; to: Stance; secs?: number }[] | null {
@@ -400,6 +405,14 @@ export class Player {
     return this.stance;
   }
   /** 段の途中で時刻が飛んだ */ private cut = false;
+  /** 振りかぶったまま溜めるか（Act.pause） */
+  hold = false;
+  /** 同じ手で続ける、残りの回数（Act.again） */
+  more = 0;
+  /** いまの動作の、クリップの中の時刻（秒） */
+  get clock() {
+    return this.u;
+  }
   /** 姿勢 to へ渡り、act があれば続けて行う。できなければ false */
   go(to: Stance, act: Act | null, dice: { range(a: number, b: number): number }, hurry = 1): boolean {
     const clips = act ? act.clips.map((n) => this.M.clips.get(n)) : [];
@@ -408,6 +421,7 @@ export class Player {
       way = this.route(start, to)!,
       stay = this.step?.leaving === true; // いまの段を最後まで流してから次へ進む
     this.queue.length = 0;
+    this.hold = false;
     // 動作の途中なら、いまの姿勢へ戻る間を短くはさむ
     if (this.step && !this.step.hold && !this.moving && !stay && start !== 'stand' && way.length) this.queue.push(this.holding(start, 0.12, 0.34));
     for (const w of way) {
@@ -453,7 +467,13 @@ export class Player {
     const s = this.step;
     if (s) {
       this.t += h;
-      this.u += s.rate * h;
+      const { pause, again } = s.act ?? {};
+      if (!(pause && this.hold && this.u < pause + 0.02 && this.u + h >= pause)) this.u += s.rate * h;
+      if (again && this.more && this.u >= again[1]) {
+        this.more--;
+        this.u += again[0] - again[1];
+        this.cut = true;
+      }
       this.at.z += s.speed * h;
       if (this.cut) changed = s;
       this.cut = false;
@@ -470,7 +490,7 @@ export class Player {
         }
       } else {
         this.step = n;
-        this.t = this.live = 0;
+        this.t = this.live = this.more = 0;
         this.u = n.range[0];
         changed = n;
         this.stance = n.to;
@@ -478,8 +498,9 @@ export class Player {
     }
     const k = this.step!;
     if (k.hold || k.rate === 0) {
-      k.clip.sample(0, c);
-      if (k.hold) this.idle(h, k.clip, c);
+      const sway = k.hold && k.to === 'rear'; // 立ち上がっている間は、体を揺らし続ける
+      k.clip.sample(sway ? this.t : 0, c);
+      if (k.hold && !sway) this.idle(h, k.clip, c);
     } else k.clip.sample(this.u, c);
     place(c, this.at);
     return changed ?? 'same';

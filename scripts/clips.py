@@ -195,6 +195,6 @@ def _(t):
         else: C[key+s]=C[key+s]+V(.012*G[s]*g,-.125*a+.120*b_,.110*a+.075*b_); C[qk+s]=E(6*a+58*b_); C['splayh'+s]=9*a; C['hclaw'+s]=a; C['tcu'+s]=14*b_
         sway(C,-.012*G[s]*g,0,0)
     hold_head(C); C['tail_e']=C['tail_e']+90*k(22.4,.7)*np.linspace(.5,1.1,8); C['tail_a']=C['tail_a']*1+70*(k(23.0,.4)-k(23.5,.4))*np.linspace(.3,1.2,8); breath(C,u,2.,.8); return C
-import clips_jump,clips_extra,clips_life      # 読み込むだけで CL に登録される
+import clips_jump,clips_extra,clips_life,clips_paw      # 読み込むだけで CL に登録される
 def _p(n,f): CL['_'+n]=dict(n=2,sec=.03,loop=True,fn=lambda t:f(),prop=None,speed=None,ja='',stiff=1.,skip=(),frames=False,rm=False,tailk=1.,extra=False)
 for n_,f_ in(('sit',sit),('lie',lie),('curl',curl),('crouch',crouch),('std',std),('loaf',loaf),('side',side),('back',back)): _p(n_,f_)

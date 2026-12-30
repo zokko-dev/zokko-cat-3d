@@ -11,7 +11,7 @@ export const words: Words = {
   autoPupil: '瞳孔随光线变化', pupil: '瞳孔大小',
   motion: '动作与情绪', action: '动作',
   actions: {
-    Idle: '自由活动', Walk: '走路', Trot: '小跑', Run: '奔跑', Sprint: '全速冲刺', Stalk: '潜行', TurnLeft: '左转', TurnRight: '右转', Jump: '跳跃', RunJump: '助跑跳跃', Land: '落地', Sit: '坐下', Loaf: '揣手', LieDown: '趴下', Sleep: '睡觉', Stretch: '伸懒腰', Yawn: '打哈欠', Groom: '舔毛', WashFace: '洗脸', ScratchEar: '挠耳朵', ScratchWall: '磨爪子', Knead: '踩奶', Meow: '喵喵叫', Purr: '打呼噜', Hiss: '哈气', Sniff: '闻一闻', LookAround: '四处张望', RollOver: '打滚', Pounce: '飞扑', PawTap: '打猫猫拳', ShakeBody: '抖毛', Climb: '攀爬',
+    Idle: '自由活动', Walk: '走路', Trot: '小跑', Run: '奔跑', Sprint: '全速冲刺', Stalk: '潜行', TurnLeft: '左转', TurnRight: '右转', Jump: '跳跃', RunJump: '助跑跳跃', Land: '落地', Sit: '坐下', Loaf: '揣手', LieDown: '趴下', Sleep: '睡觉', Stretch: '伸懒腰', Yawn: '打哈欠', Groom: '舔毛', WashFace: '洗脸', ScratchEar: '挠耳朵', ScratchWall: '磨爪子', Knead: '踩奶', Meow: '喵喵叫', Purr: '打呼噜', Hiss: '哈气', Sniff: '闻一闻', LookAround: '四处张望', RollOver: '打滚', Pounce: '飞扑', PawTap: '打猫猫拳', PawSlap: '大力猫猫拳', Rear: '站起来', ShakeBody: '抖毛', Climb: '攀爬',
   },
   speed: '速度', tail: '尾巴', tailAuto: '跟随情绪', emotion: '情绪', emotions: { calm: '平静', happy: '开心', curious: '好奇', alert: '警觉', irritated: '烦躁', hunting: '捕猎', startled: '受惊', sleepy: '犯困' },
   reset: '回到起点',
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '骨骼', joints: '关节', wire: '线框', contacts: '接触点', ik: 'IK 目标', colliders: '碰撞体' },
   stats: { triangles: '三角形', strands: '毛发', ratio: '像素比', phase: '相位', pupil: '瞳孔', down: '着地', up: '腾空', load: '承重', slip: '打滑', feet: ['左后', '右后', '左前', '右前'] },
   keys: [
-    ['W A S D', '走路（方向以视角为准）'], ['Shift', '奔跑（按住不放会全速冲刺）'], ['Ctrl', '潜行'], ['Space', '跳跃'], ['长按 Space', '蓄力后跳得更高。高处只差一点够不着时，猫咪会用前爪扒住边缘爬上去'], ['E', '坐下'], ['Q', '喵喵叫（无声）'], ['F', '打猫猫拳'], ['G', '舔毛'], ['R', '伸懒腰'], ['T', '磨爪子'], ['Z', '睡觉'], ['X', '哈气（无声）'], ['C', '揣手'], ['V', '切换视角'], ['B', '切换画风（写实 / 绘画 / 轻量）'],
+    ['W A S D', '走路（方向以视角为准）'], ['Shift', '奔跑（按住不放会全速冲刺）'], ['Ctrl', '潜行'], ['Space', '跳跃'], ['长按 Space', '蓄力后跳得更高。高处只差一点够不着时，猫咪会用前爪扒住边缘爬上去'], ['E', '坐下'], ['Q', '喵喵叫（无声）'], ['F', '打猫猫拳'], ['长按 F', '高高举起一只前爪，松开就拍下去。再按一次继续拍'], ['G', '舔毛'], ['R', '伸懒腰'], ['T', '磨爪子'], ['Z', '睡觉'], ['X', '哈气（无声）'], ['C', '揣手'], ['V', '切换视角'], ['B', '切换画风（写实 / 绘画 / 轻量）'],
     ['拖动', '旋转视角'], ['滚轮', '缩放'], ['右键拖动', '平移'], ['单击', '让猫咪看向那里'], ['右键单击', '在那里弄出声响'],
   ],
   gamepad: '也支持手柄：左摇杆移动，右摇杆转动视角，A 键跳跃（按住可蓄力），RT 键奔跑。',

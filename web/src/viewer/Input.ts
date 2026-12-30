@@ -1,18 +1,20 @@
 /** キーボード・ゲームパッド・マウスと指。何が押されたかだけを決め、猫には触らない。 */
 import type { CatInput } from '../cat/types';
 
-export type Command = 'sit' | 'meow' | 'swat' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'view' | 'style';
+export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'view' | 'style';
 
 const COMMAND: Record<string, Command> = {
-  KeyE: 'sit', KeyQ: 'meow', KeyF: 'swat', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', KeyV: 'view', KeyB: 'style',
+  KeyE: 'sit', KeyQ: 'meow', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', KeyV: 'view', KeyB: 'style',
 };
-/** 標準配置のボタン番号 → 動作。0 A はジャンプ, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 11 右スティック, 12-15 十字 */
-const PAD: Record<number, Command> = { 1: 'sit', 2: 'swat', 3: 'meow', 4: 'loaf', 5: 'hiss', 11: 'view', 12: 'stretch', 13: 'sleep', 14: 'groom', 15: 'scratch' };
+/** 標準配置のボタン番号 → 動作。0 A はジャンプ, 2 X は猫パンチ, 1 B, 3 Y, 4 LB, 5 RB, 11 右スティック, 12-15 十字 */
+const PAD: Record<number, Command> = { 1: 'sit', 3: 'meow', 4: 'loaf', 5: 'hiss', 11: 'view', 12: 'stretch', 13: 'sleep', 14: 'groom', 15: 'scratch' };
 
 export interface InputHandlers {
   command(c: Command): void;
   /** ジャンプのキーを押した・離した */
   jump(on: boolean): void;
+  /** 猫パンチのキーを押した・離した */
+  swat(on: boolean): void;
   /** 走るキーを押した。溜めているのをやめる */
   cancel(): void;
   turn(dx: number, dy: number): void;
@@ -40,7 +42,9 @@ export class Input {
     const o = { signal: this.off.signal };
     addEventListener('keydown', (e) => this.key(e), o);
     addEventListener('keyup', (e) => {
-      if (this.held.delete(e.code) && e.code === 'Space') this.on.jump(false);
+      if (!this.held.delete(e.code)) return;
+      if (e.code === 'Space') this.on.jump(false);
+      else if (e.code === 'KeyF') this.on.swat(false);
     }, o);
     addEventListener('blur', () => this.release(), o);
     document.addEventListener('visibilitychange', () => this.release(), o);
@@ -60,12 +64,13 @@ export class Input {
     this.off.abort();
   }
 
-  /** 画面のボタン。ジャンプは押している間だけ溜める */
-  press(c: Command | 'jump', down = true): void {
-    if (c !== 'jump') { if (down) this.on.command(c); return; }
-    if (down) this.held.add('Space');
-    else if (!this.held.delete('Space')) return;
-    this.on.jump(down);
+  /** 画面のボタン。ジャンプと猫パンチは、押している間だけ溜める */
+  press(c: Command | 'jump' | 'swat', down = true): void {
+    if (c !== 'jump' && c !== 'swat') { if (down) this.on.command(c); return; }
+    const key = c === 'jump' ? 'Space' : 'KeyF';
+    if (down) this.held.add(key);
+    else if (!this.held.delete(key)) return;
+    this.on[c](down);
   }
 
   /** 毎フレーム。押しっぱなしの物とゲームパッドを state にまとめる */
@@ -89,6 +94,7 @@ export class Input {
       const was = this.pads.get(pad.index) ?? 0;
       if (bits & ~was & (1 << 7)) this.on.cancel();
       if ((bits ^ was) & 1) this.on.jump(!!(bits & 1));
+      if ((bits ^ was) & (1 << 2)) this.on.swat(!!(bits & (1 << 2)));
       for (const i in PAD) if (bits & ~was & (1 << +i)) this.on.command(PAD[i]);
       this.pads.set(pad.index, bits);
     }
@@ -103,6 +109,7 @@ export class Input {
 
   private release(): void {
     if (this.held.has('Space')) this.on.cancel();
+    if (this.held.has('KeyF')) this.on.swat(false);
     this.held.clear();
     this.points.clear();
     this.stick.x = this.stick.y = 0;
@@ -113,11 +120,12 @@ export class Input {
     const t = e.target instanceof HTMLElement ? e.target : null;
     if (e.metaKey || e.altKey || t?.matches('select, input') || (e.code === 'Space' && t?.matches('button, summary'))) return;
     const c = COMMAND[e.code];
-    if (!c && !/^(Key[WASD]|Shift|Control|Space)/.test(e.code)) return;
+    if (!c && !/^(Key[WASDF]|Shift|Control|Space)/.test(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
     this.held.add(e.code);
     if (e.code === 'Space') this.on.jump(true);
+    else if (e.code === 'KeyF') this.on.swat(true);
     else if (e.code.startsWith('Shift')) this.on.cancel();
     if (c) this.on.command(c);
   }

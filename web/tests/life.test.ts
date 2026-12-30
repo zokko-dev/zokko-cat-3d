@@ -105,7 +105,7 @@ test('放っておくと、いろいろな仕草をし、間隔がそろわな�
   expect(sd / mean).toBeGreaterThan(0.6);
 });
 test('動作一覧の名前をすべて受け取る', () => {
-  for (const n of 'Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap ShakeBody Climb'.split(
+  for (const n of 'Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap PawSlap Rear RearSlap RearJab RearCombo RearFlurry ShakeBody Climb'.split(
     ' ',
   )) {
     const { cat } = makeCat(yard());
