@@ -21,9 +21,10 @@ interface Report {
   air: number[];
   joints: Record<Joint, [number, number]>;
   bend: { side: number; nod: number };
-  /** 腰・胸・頭の速さの 1 刻みの変わり方 (m/s)。蹴る間（踏み切りの前 0.2 秒）、足が着いてからの 0.12 秒、それ以外 */
+  /** 腰・胸・頭の速さの 1 刻みの変わり方 (m/s)。蹴る間（踏み切りの前 0.2 秒）、足が着いてからの 0.12 秒、縁を掴んでからの 0.05 秒、それ以外 */
   kick: number;
   land: number;
+  grab: number;
   jerk: number;
   jerkAt: string;
   /** 胴の回る速さ（度/秒） */ spin: number;
@@ -44,11 +45,12 @@ function play(name: string, x: number, z: number, yaw: number, hold: number, sec
     angle = (i: string, j: string, k: string) => a.subVectors(P[id[i]], P[id[j]]).angleTo(b.subVectors(P[id[k]], P[id[j]])) * DEG,
     trunk = ['pelvis', 'chest', 'head'].map((n) => ({ i: id[n], n, p: new Vector3(), v: new Vector3(), q: new Quaternion(), k: 0 })),
     spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'chest'].map((n) => id[n]),
-    r: Report = { log: [], apex: 0, air: [], joints: { elbow: [180, 0], knee: [180, 0], hock: [180, 0], hip: [180, 0] }, bend: { side: 0, nod: 0 }, kick: 0, land: 0, jerk: 0, jerkAt: '', spin: 0, spinAt: '', end: [0, 0, 0] };
+    r: Report = { log: [], apex: 0, air: [], joints: { elbow: [180, 0], knee: [180, 0], hock: [180, 0], hip: [180, 0] }, bend: { side: 0, nod: 0 }, kick: 0, land: 0, grab: 0, jerk: 0, jerkAt: '', spin: 0, spinAt: '', end: [0, 0, 0] };
   let last = '',
     recent: { t: number; d: number; at: string }[] = [],
     flew = false,
-    touch = -9;
+    touch = -9,
+    held = 9;
   const look = (t: number) => {
     const act = lab.cat.debug.action,
       tag = `${t.toFixed(2)}s ${act}`;
@@ -90,7 +92,9 @@ function play(name: string, x: number, z: number, yaw: number, hold: number, sec
       for (const e of recent) if (e.t > t - 0.05) r.land = Math.max(r.land, e.d);
       recent = recent.filter((e) => e.t <= t - 0.05);
     }
+    held = act === 'Hang' ? Math.min(held, t) : 9;
     if (t < touch + 0.12) r.land = Math.max(r.land, worst);
+    else if (t < held + 0.05 && held < 9) r.grab = Math.max(r.grab, worst);
     else recent.push({ t, d: worst, at: `${who} ${tag}` });
     // 踏み切ったら、その前の 0.2 秒は蹴りとして別に数える
     if (flying && !flew && act === 'Jump') {
@@ -113,7 +117,7 @@ function play(name: string, x: number, z: number, yaw: number, hold: number, sec
   const p = lab.peak,
     j = Object.entries(r.joints).map(([k, v]) => `${k} ${v.map((n) => n.toFixed(0)).join('-')}`);
   console.log(
-    `${name}\n   ${r.log.join(' ')}  頂点 ${r.apex.toFixed(2)}m  終わり ${r.end.map((n) => n.toFixed(2))}\n   めり込み ${p.pen.value.toFixed(0)}mm (${p.pen.at}) 尾 ${p.tailPen.value.toFixed(0)}  滑り ${p.slip.value.toFixed(2)}mm (${p.slip.at})  ${j.join('  ')}  背骨 横 ${r.bend.side.toFixed(1)} 縦 ${r.bend.nod.toFixed(1)}\n   速さの折れ ${r.jerk.toFixed(2)}m/s (${r.jerkAt}) 蹴り ${r.kick.toFixed(2)} 着地 ${r.land.toFixed(2)}  胴の回転 ${r.spin.toFixed(0)}度/秒 (${r.spinAt})`,
+    `${name}\n   ${r.log.join(' ')}  頂点 ${r.apex.toFixed(2)}m  終わり ${r.end.map((n) => n.toFixed(2))}\n   めり込み ${p.pen.value.toFixed(0)}mm (${p.pen.at}) 尾 ${p.tailPen.value.toFixed(0)}  滑り ${p.slip.value.toFixed(2)}mm (${p.slip.at})  ${j.join('  ')}  背骨 横 ${r.bend.side.toFixed(1)} 縦 ${r.bend.nod.toFixed(1)}\n   速さの折れ ${r.jerk.toFixed(2)}m/s (${r.jerkAt}) 蹴り ${r.kick.toFixed(2)} 着地 ${r.land.toFixed(2)} 掴む ${r.grab.toFixed(2)}  胴の回転 ${r.spin.toFixed(0)}度/秒 (${r.spinAt})`,
   );
   return r;
 }
@@ -129,10 +133,11 @@ function sound(r: Report) {
     expect(r.joints[k as Joint][0], k).toBeGreaterThan(lo - 0.5);
     expect(r.joints[k as Joint][1], k).toBeLessThan(hi + 0.5);
   }
-  // 立っているとき・溜め・宙・ぶら下がりでは急に動かない。蹴りと着地は、力の続く範囲で
+  // 立っているとき・溜め・宙・ぶら下がりでは急に動かない。蹴り・着地・縁を掴む瞬間は、力の続く範囲で
   expect(r.jerk, r.jerkAt).toBeLessThan(0.6);
   expect(r.kick).toBeLessThan(1.3);
   expect(r.land).toBeLessThan(2.2);
+  expect(r.grab).toBeLessThan(1);
 }
 /** 4 本の足で高さ y に立っている */
 function standing(y: number) {
@@ -194,10 +199,9 @@ test('溜めるほど高く、遠くへ跳ぶ', () => {
 
 describe('一気に乗る', () => {
   for (const [name, s, hold] of [
-    ['1.0m', SHELF, 0.7],
+    ['1.0m', SHELF, 0.8],
     ['1.0m 最大', SHELF, 1.1],
-    ['1.4m', TALLER, 1.1],
-    ['1.4m 溜めて待つ', TALLER, 2.6],
+    ['1.0m 溜めて待つ', SHELF, 2.6],
   ] as const)
     test(name, () => {
       for (const z of [FRONT - 0.5, FRONT, FRONT + 0.25]) {
@@ -217,7 +221,10 @@ describe('よじ登る', () => {
   for (const [name, s, hold, x] of [
     ['1.75m', CHEST, 1.1, 0],
     ['1.75m 端の近く', CHEST, 1.1, 0.33],
-    ['1.4m を浅い溜めで', TALLER, 0.62, 0],
+    ['1.4m', TALLER, 1.1, 0],
+    ['1.4m 溜めて待つ', TALLER, 2.6, 0],
+    ['1.4m を浅い溜めで', TALLER, 0.68, 0],
+    ['1.0m を浅い溜めで', SHELF, 0.4, 0],
   ] as const)
     test(name, () => {
       const r = play(name, s.x + x, FRONT, 0, hold, 4.4);

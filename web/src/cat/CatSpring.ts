@@ -3,17 +3,16 @@ import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
 import { type Anchor, type Clip, type Motion, place } from './CatAnimation.ts';
 import type { Foot, Terrain } from './CatFootIK.ts';
-import { type JumpPlan, type Spring, Trunk } from './CatJump.ts';
+import { type Dip, type JumpPlan, type Spring, Trunk } from './CatJump.ts';
 import { Curve, RAD, bump, clamp, euler, lerp, rotX, rotZ, smooth, track, wrap } from './CatMath.ts';
 
 /** これより短い押し方は、溜めない普通のジャンプ（秒）。FULL まで押し続けると、いちばん深く溜まる */
 export const TAP = 0.18,
   FULL = 0.9;
-/** 一気に乗れる高さ [溜め 0, 溜め 1] と、前足が掛かるのでよじ登れる高さの足し分、跳べる距離 [溜め 0, 溜め 1] */
-const LEAP = [0.65 / SCALE, 1.5 / SCALE],
-  GRIP = 0.35 / SCALE,
+/** 一気に乗れる高さと、前足が縁に掛かってよじ登れる高さ、跳べる距離 [溜め 0, 溜め 1] */
+const LEAP = [0.65 / SCALE, 1.1 / SCALE],
+  GRIP = [1 / SCALE, 1.85 / SCALE],
   FAR = [1.05, 1.6 / SCALE];
-export const highest = (q: number) => lerp(LEAP[0], LEAP[1], q);
 
 // ---------------------------------------------------------------- 溜めの姿勢
 /** 溜めの節目の時刻：立ち姿、深く座った形、体を折り畳んだ形 */
@@ -256,7 +255,8 @@ export class Coil {
     };
   }
 }
-const _f = { z: 0, n: new Vector3() };
+const _f = { z: 0, n: new Vector3() },
+  _q = new Quaternion();
 
 // ---------------------------------------------------------------- 狙い
 export interface Aim {
@@ -313,6 +313,14 @@ export class Aimer {
       last = h;
     }
   }
+  /** (x, y) から yaw の向きに far まで進む間にある、高さ top の面の縁までの距離と、そこの壁の正面の向き。無ければ null */
+  rim(x: number, y: number, z: number, yaw: number, far: number, top: number): { d: number; face: number } | null {
+    let out: { d: number; face: number } | null = null;
+    this.edges(x, y, z, yaw, far, top + 0.12, (d, h, under) => {
+      if (!out && Math.abs(h - top) < 0.03) out = { d, face: this.facing(x + Math.sin(yaw * RAD) * d, y - Math.cos(yaw * RAD) * d, top, under, yaw) };
+    });
+    return out;
+  }
   /** (x, y) に yaw を向いて立てるか。体の下が平らで、体の入る空きがある */
   private room(x: number, y: number, z: number, yaw: number) {
     const fx = Math.sin(yaw * RAD),
@@ -355,9 +363,9 @@ export class Aimer {
   }
   /** 溜め q で、(x, y, z) から yaw の前方へ跳ぶときの、いちばん自然な行き先。前に選んだ物 keep は、少しの差では替えない。hind は後足の中心 */
   find(x: number, y: number, z: number, yaw: number, q: number, keep: Aim | null, hind: { x: number; y: number }): Aim {
-    const high = highest(q),
+    const high = lerp(LEAP[0], LEAP[1], q),
       far = lerp(FAR[0], FAR[1], q),
-      hold = high + GRIP;
+      hold = lerp(GRIP[0], GRIP[1], q);
     let best: Aim | null = null,
       wall: Aim | null = null;
     const offer = (a: Aim) => {
@@ -392,7 +400,7 @@ export class Aimer {
               const gx = ex + Math.cos(n * RAD) * s,
                 gy = ey + Math.sin(n * RAD) * s;
               // 壁に沿って斜めに跳びつくことになる所は掴まない
-              if (!this.grip(gx, gy, top, n) || Math.abs(wrap(n - Math.atan2(gx - hind.x, hind.y - gy) / RAD)) > 38) continue;
+              if (!this.grip(gx, gy, top, n) || Math.abs(wrap(n - Math.atan2(gx - hind.x, hind.y - gy) / RAD)) > 27) continue;
               offer({ kind: 'climb', x: gx, y: gy, z: top, yaw: n, cost: cost + 0.35 + Math.abs(s) });
               break;
             }
@@ -494,9 +502,34 @@ export function launch(coil: Coil, a: Aim, q: number, o: Anchor): JumpPlan {
     p.wall = -fore(a.x, a.y);
     // 落ちる間に壁から離れ、頭が触れずに立てる所へ着く
     p.travel = p.wall - 0.74;
-    p.apex = highest(q) + 0.42;
+    p.apex = lerp(GRIP[0], GRIP[1], q) - 0.18;
   }
   return { dist: 0, rise, run: 0, aim: 0, spring: p };
+}
+/** 溜めずに、前や台へ跳ぶ計画。沈んだ勢いのまま蹴る。travel は立ち位置から立ち位置まで、rim は乗る面の縁 */
+export function hop(travel: number, rise: number, dip: Dip, aim: number, rim: { d: number; face: number } | null, yaw: number): JumpPlan {
+  // 高い所へ跳ぶほど、深く沈んで腰を落とし、胸を起こす
+  const apex = rim ? rise + 0.39 + 0.015 * travel : Math.max(rise, 0) + 0.4 + clamp(0.24 * Math.max(0, travel - 0.2), 0.08, 0.7),
+    e = clamp((apex - 0.5) / 0.95);
+  dip.knee = lerp(6, 16, e);
+  const spring: Spring = {
+    kind: rim ? 'leap' : 'free',
+    com: new Vector3(0, lerp(0.005, 0.02, e), lerp(0.305, 0.275, e)), // 重心は、後足の上に残す
+    phi: lerp(0, -17, e),
+    kap: lerp(22, 26, e),
+    nose: lerp(-6, -12, e),
+    feet: dip.feet,
+    mp: lerp(-26, -52, e),
+    hp: lerp(-12, -5, e),
+    travel,
+    side: 0,
+    wall: rim?.d ?? 0,
+    skew: rim && !Number.isNaN(rim.face) ? Math.tan(clamp(wrap(rim.face - yaw), -45, 45) * RAD) : 0,
+    top: rise,
+    apex,
+    yaw: [dip.from, 0],
+  };
+  return { dist: 0, rise, run: 0, aim, spring, dip };
 }
 /** 掴む瞬間の重心（縁から見た 手前, 高さ）と、前足を掛ける所（左右, 手前, 高さ）。HOLD は Ledge_Hang の前足と同じ */
 const GRAB = { y: 0.27, z: -0.42 },
@@ -505,10 +538,19 @@ const GRAB = { y: 0.27, z: -0.42 },
 // ---------------------------------------------------------------- 縁
 /** クリップの中での縁の位置（scripts/clips_extra.py の LED） */
 const LED = { y: -0.56, z: 1.06 };
-/** 引き上げを流す速さ */
-const HAUL = 1.3;
+/** 引き上げを流す速さと、掛かってから登り始めるまでの秒数 [余裕のある高さ, 届くぎりぎりの高さ] */
+const HAUL = [1.55, 1.35],
+  HANG = [0.12, 0.34];
+/** 引き上げのクリップの、始めに体が沈む所 */
+const SAG = 0.14;
+/** 後足で壁を蹴る：腰から見た、着く所と離れる所の低さ、宙にある秒数、蹴るたびにずり落ちる速さ。引き上げが KICKS を過ぎた足から、縁をまたぐ動きへ移る */
+const NEAR_HIP = 0.092,
+  FAR_HIP = 0.18,
+  FLICK = 0.08,
+  SKID = 0.65,
+  KICKS = [0.72, 0.69];
 /** クリップの体と縁の間に足す、わずかな空き（引き上げの時刻, 値, …）。TOE は壁に着く後足の分 */
-const AWAY = [0, 0.012, 0.3, 0.018, 0.5, 0.034, 1.05, 0.036, 1.3, 0.018, 1.6, 0],
+const AWAY = [0, 0.012, 0.3, 0.02, 0.5, 0.037, 1.05, 0.039, 1.3, 0.018, 1.6, 0],
   ABOVE = [0.35, 0, 0.7, 0.014, 1.2, 0.034, 1.45, 0.014, 1.7, 0],
   TOE = 0.014;
 const LEGS = [0, 1].flatMap((s) => [0, 1, 2].map((i) => KS.bp[s] + i).concat([0, 1, 2, 3].map((i) => KS.b_q[s] + i), KS.mp[s]));
@@ -516,8 +558,12 @@ const LEGS = [0, 1].flatMap((s) => [0, 1, 2].map((i) => KS.bp[s] + i).concat([0,
 export class Ledge {
   on = false;
   t = 0;
+  /** 縁を掴んでからの秒数 */ since = 0;
   /** 引き上げている */ haul = false;
-  /** 登り始めるまでの秒数 */ wait = 0.38;
+  /** 登り始めるまでの秒数 */ wait = 0;
+  /** 引き上げの速さ */ private pace = 1;
+  /** 壁を蹴る後足 [左, 右]：縁から見た高さ、宙にある間の進み（1 以上なら壁にある）、壁に着いてからの秒数、縁をまたぐ動きに移ったか */
+  private kicks = [0, 1].map(() => ({ z: 0, from: 0, u: 1, t: 0, over: false }));
   readonly at: Anchor = { x: 0, y: 0, z: 0, yaw: 0 };
   /** 縁の点と高さ */ readonly rim = new Vector3();
   private ahead: Ctl = new Float64Array(CTL_SIZE);
@@ -527,33 +573,43 @@ export class Ledge {
     this.hang = M.clips.get('Ledge_Hang')!;
     this.pull = M.clips.get('Ledge_PullUp')!;
   }
-  start(x: number, y: number, z: number, yaw: number) {
+  /** rise = 踏み切った床から縁までの高さ */
+  start(x: number, y: number, z: number, yaw: number, rise: number) {
+    const hard = smooth(LEAP[1], GRIP[1], rise);
     this.on = true;
     this.haul = false;
-    this.t = 0;
-    this.wait = 0.38;
+    this.t = this.since = 0;
+    this.wait = lerp(HANG[0], HANG[1], hard);
+    this.pace = lerp(HAUL[0], HAUL[1], hard);
+    for (const k of this.kicks) Object.assign(k, { z: NaN, u: 1, t: 0, over: false });
     this.rim.set(x, y, z);
     Object.assign(this.at, { x: x + LED.y * Math.sin(yaw * RAD), y: y - LED.y * Math.cos(yaw * RAD), z: z - LED.z, yaw });
   }
   /** 引き上げきって、もう歩き出せるか */
   get up() {
-    return this.haul && this.t * HAUL > 1.86;
+    return this.haul && this.t * this.pace > 1.86;
+  }
+  /** まだ手を離して降りられるか */
+  get loose() {
+    return !this.haul || this.t * this.pace < 0.5;
   }
   /** 1 刻み進める。in = 掴んだ、haul = 引き上げ始めた、done = 乗りきった */
   tick(h: number, c: Ctl): 'in' | 'haul' | 'same' | 'done' {
     const first = this.t === 0 && !this.haul;
     this.t += h;
+    this.since += h;
     let out: 'in' | 'haul' | 'same' | 'done' = first ? 'in' : 'same';
     if (!this.haul && this.t > this.wait) {
       this.haul = true;
-      this.t = h;
+      this.t = SAG / this.pace; // 体が沈むところは、ぶら下がる間に済んでいる
       out = 'haul';
+
     }
     if (this.haul) {
-      this.pull.sample(this.t * HAUL, c);
-      if (this.t * HAUL >= this.pull.seconds) out = 'done';
+      const u = this.t * this.pace;
+      this.pull.sample(u, c);
+      if (u >= this.pull.seconds) out = 'done';
       // クリップのままだと胸が縁の角に触れるので、越える間だけ手前の上を通す
-      const u = this.t * HAUL;
       // 腰が起きる前に、壁に残った後足を引き上げる（遅れると股が伸びきる）
       this.pull.sample(u + 0.09 * bump(u, 1.17, 0.26), this.ahead);
       for (const o of LEGS) c[o] = this.ahead[o];
@@ -564,6 +620,7 @@ export class Ledge {
         c[KS.bp[s] + 1] += TOE * (1 - smooth(at - 0.05, at + 0.15, u));
         c[KS.bp[s] + 2] += (s ? 0.042 : 0.026) * bump(u, at + 0.08, 0.2);
       }
+      this.scramble(h, u, c);
     } else {
       this.hang.sample(this.t * 0.7, c);
       // 体の重みで腕が伸び、すぐに引き戻す
@@ -573,9 +630,47 @@ export class Ledge {
       c[K.hd_p + 2] -= 0.6 * sag;
       this.clear(c, AWAY[1], 0);
       for (const s of [0, 1]) c[KS.bp[s] + 1] += TOE;
+      this.scramble(h, 0, c);
     }
     place(c, this.at);
     return out;
+  }
+  /** 引き上げる間、後足で壁を交互に蹴って登る。蹴った足は少しずり落ち、腰が上がって脚が伸びたら、腰の近くへ掛け直す */
+  private scramble(h: number, u: number, c: Ctl) {
+    const hip = c[K.pel_p + 2] - LED.z;
+    for (const s of [0, 1]) {
+      const k = this.kicks[s],
+        mate = this.kicks[s ^ 1],
+        o = KS.bp[s];
+      if (k.over && k.u >= 1) continue;
+      const clip = c[o + 2] - LED.z;
+      if (Number.isNaN(k.z)) k.z = clip - 0.02 * s;
+      if (k.u >= 1) {
+        k.t += h;
+        k.z -= SKID * h * Math.exp(-k.t / 0.08);
+        // 体の重みは、いつもどちらかの足が受けている。低い所にある足から掛け直す
+        if (u > KICKS[s] + 0.06 || (this.since > 0.1 && hip - k.z > (u < 0.3 ? 0.125 : FAR_HIP) && (mate.over || (mate.u >= 1 ? k.z < mate.z : mate.u > 0.7)))) Object.assign(k, { from: k.z, u: 0, over: u > KICKS[s] });
+      }
+      if (k.u < 1) {
+        k.u = Math.min(1, k.u + h / FLICK);
+        k.t = 0;
+        k.z = lerp(k.from, k.over ? clip : hip - NEAR_HIP, smooth(0, 1, k.u));
+      }
+      const off = Math.sin(Math.PI * k.u) ** 2,
+        push = clamp((hip - k.z - NEAR_HIP) / (FAR_HIP - NEAR_HIP));
+      if (!k.over) {
+        c[o] = 0.082 * SIGN[s];
+        c[o + 1] = LED.y + 0.024 + TOE;
+        euler(_q, -90).toArray(c, KS.b_q[s]);
+      }
+      c[o + 1] += 0.045 * off;
+      c[o + 2] = LED.z + k.z;
+      // 蹴る間はかかとが壁から離れ、宙では足首を曲げて引き上げる
+      if (!k.over) c[KS.mp[s]] = lerp(-4, 30, push) * (1 - off) + 24 * off;
+      c[KS.hclaw[s]] = 0.95;
+      // 蹴っている側へ、腰が少し寄る
+      c[K.pel_p] += 0.007 * SIGN[s] * push * (1 - off) * (1 - smooth(0.8, 1.1, u));
+    }
   }
   /** 胴と頭を、壁から away、縁より up だけ離す */
   private clear(c: Ctl, away: number, up: number) {

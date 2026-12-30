@@ -204,6 +204,17 @@ export class FootKeeper {
       f.want.set(c[o], c[o + 1], c[o + 2]);
     }
   }
+  /** 踏み切る前に足をそろえる。seconds 秒後には後足が 2 本とも着いている。moves が false の足は、いまの所に置いたまま */
+  gather(c: Ctl, seconds: number, moves: readonly boolean[]) {
+    this.enter(c, 9);
+    let k = 0;
+    // 宙にある足はすぐに、床にある足は、遅れているものから先に運ぶ
+    for (const i of ORDER.filter((i) => moves[i]).sort((a, b) => this.feet[b].off.lengthSq() - this.feet[a].off.lengthSq())) {
+      const f = this.feet[i];
+      f.wait = f.at.z - f.h0 - f.z > 0.02 ? 0 : Math.min(0.025 * k++, seconds * 0.25);
+      f.time = Math.max(0.09, seconds * 0.95 - f.wait);
+    }
+  }
   /** 宙にある足を、すぐに下ろす */
   drop() {
     for (const f of this.feet)

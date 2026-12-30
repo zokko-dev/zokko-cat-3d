@@ -1,0 +1,145 @@
+/** 溜めない跳躍と跳び降りの踏み切り：もたつかないこと、勢いを殺さないこと、脚で跳んだように見えること */
+import { Vector3 } from 'three';
+import { describe, expect, test } from 'vitest';
+import { SCALE } from '../src/cat/CatSkeleton.ts';
+import { HIGH, LANDING, PLATFORMS } from '../src/viewer/Solids.ts';
+import { Lab, StageWorld } from './lab.ts';
+
+const lab = new Lab(new StageWorld(), { skin: 5 }),
+  [SHELF, CHEST, TALLER] = HIGH,
+  [LOW, MID] = PLATFORMS;
+
+interface Scene {
+  /** 始まりの (x, z, yaw, y) */ at: [number, number, number, number?];
+  /** 押し続ける向きと速さ */ go?: [number, number, number];
+  /** 跳ぶキーを 0.1 秒だけ押す時刻。無ければ、縁へ歩いて降りる */ tap?: number;
+}
+/** 踏み切るまでと、踏み切りの形を測る */
+function leap(name: string, { at: [x, z, yaw, y = 0], go, tap }: Scene) {
+  const { cat } = lab,
+    { P, id } = cat.solver,
+    com = new Vector3(),
+    was = new Vector3(),
+    thigh = new Vector3(),
+    shin = new Vector3(),
+    r = { /** 押してから、または縁に気づいてから離れるまで */ wait: 0, /** そのうち、体がほぼ止まっていた長さ */ dead: 0, /** 踏み切るまでの、いちばん遅い前向きの速さ */ slow: 9, /** 離れるときの膝の角度 */ knee: 0, /** 蹴る間に、腰がしゃがみの高さより沈んだ量 (mm) */ sag: 0, tall: y };
+  let from = tap ?? -1,
+    still = 0,
+    off = 0,
+    seat = 9,
+    hips = 9;
+  lab.place(x, z, yaw, y);
+  lab.run(tap === undefined ? 4.5 : tap + 2.6, (t) => {
+    const flying = cat.debug.feet.every((f) => !f.planted) && cat.debug.action === 'Jump';
+    if (go) cat.move(go[0], go[1], off ? 0 : go[2]);
+    if (tap !== undefined && Math.abs(t - tap) < 0.004) cat.charge(true);
+    if (tap !== undefined && Math.abs(t - tap - 0.1) < 0.004) cat.charge(false);
+    com.addVectors(P[id.pelvis], P[id.chest]).multiplyScalar(SCALE / 2);
+    const v = was.distanceTo(com) * 120,
+      ahead = Math.hypot(com.x - was.x, com.y - was.y) * 120;
+    was.copy(com);
+    if (from < 0 && cat.debug.action === 'Jump') from = t - 0.35; // 縁では、しゃがみ始めの少し前から数える
+    if (from < 0 || t < from || off) return;
+    still = v < 0.05 ? still + 1 / 120 : 0;
+    r.dead = Math.max(r.dead, still);
+    if (t > from + 0.05) r.slow = Math.min(r.slow, ahead);
+    const hip = P[id.pelvis].z * SCALE,
+      toes = Math.max(P[id.toes_l].z, P[id.toes_r].z) * SCALE - y;
+    if (cat.debug.action === 'Jump') {
+      if (hip < hips) seat = hips = hip;
+      else if (hip > hips + 0.004) r.sag = Math.max(r.sag, (seat - hip) * 1000);
+    }
+    // 踏み替えで足がそろって浮く間は、踏み切りと数えない
+    if (flying && toes > 0.022 && (hip > hips + 0.03 || hip < y)) {
+      off = t;
+      r.wait = t - from;
+      for (const s of ['_l', '_r']) r.knee = Math.max(r.knee, (thigh.subVectors(P[id['thigh' + s]], P[id['calf' + s]]).angleTo(shin.subVectors(P[id['foot' + s]], P[id['calf' + s]])) * 180) / Math.PI);
+    }
+  });
+  r.tall = lab.where[1];
+  console.log(`${name.padEnd(16)} 離れるまで ${r.wait.toFixed(2)}s  止まり ${r.dead.toFixed(2)}s  最も遅い ${r.slow.toFixed(2)}m/s  膝 ${r.knee.toFixed(0)}度\n   ${lab.line('')}`);
+  expect(off, '跳ばなかった').toBeGreaterThan(0);
+  expect(r.dead, '踏み切る前に止まっている').toBeLessThan(0.07);
+  expect(lab.peak.pen.value, lab.peak.pen.at).toBeLessThan(8);
+  expect(lab.peak.slip.value, lab.peak.slip.at).toBeLessThan(1.5);
+  return r;
+}
+
+describe('立ったまま短く押す', () => {
+  for (const [name, at, top, most] of [
+    ['前へ', [-4, -4, 90], 0, 0.4],
+    ['34cm の台へ', [LOW.x, -1.45, 0], LOW.y1, 0.42],
+    ['64cm の台へ', [MID.x, -1.65, 0], MID.y1, 0.46],
+    ['1.0m から下へ', [SHELF.x, SHELF.z, 180, SHELF.y1], 0, 0.5],
+    ['1.75m から下へ', [CHEST.x, CHEST.z, 180, CHEST.y1], 0, 0.55],
+  ] as [string, Scene['at'], number, number][])
+    test(name, () => {
+      const r = leap(name, { at, tap: 0.5 });
+      expect(r.wait).toBeLessThan(most);
+      expect(r.tall).toBeCloseTo(top, 1);
+      // 上や前へは、後ろ脚が伸びきって離れる
+      if (top >= (at[3] ?? 0)) {
+        expect(r.knee).toBeGreaterThan(135);
+        expect(r.sag).toBeLessThan(10);
+      }
+    });
+});
+
+describe('進みながら短く押すと、止まらずに踏み切る', () => {
+  for (const [name, at, speed, tap, top, slow] of [
+    ['歩いて前へ', [-4, -4, 90], 0.48, 1.6, 0, 0.12],
+    ['小走りで前へ', [-4, -4, 90], 0.95, 1.6, 0, 0.25],
+    ['歩いて台へ', [0, -0.45, 90], 0.48, 1.8, LOW.y1, 0.1],
+    ['小走りで台へ', [-0.6, -0.45, 90], 0.95, 1.6, LOW.y1, 0.2],
+    ['走って台へ', [-1.6, -0.45, 90], 3.2, 1.1, LOW.y1, 0.4],
+  ] as [string, Scene['at'], number, number, number, number][])
+    test(name, () => {
+      const r = leap(name, { at, go: [1, 0, speed], tap });
+      expect(r.wait).toBeLessThan(0.7);
+      expect(r.slow).toBeGreaterThan(slow);
+      expect(r.tall).toBeCloseTo(top, 1);
+    });
+});
+
+describe('縁へ歩き続けると、立ち止まらずに降りる', () => {
+  for (const [name, at, speed] of [
+    ['44cm', [LANDING.x, LANDING.z, 180, LANDING.y1], 0.48],
+    ['44cm 小走り', [LANDING.x, LANDING.z + 0.2, 180, LANDING.y1], 0.95],
+    ['1.0m', [SHELF.x, SHELF.z + 0.1, 180, SHELF.y1], 0.48],
+    ['1.4m', [TALLER.x, TALLER.z + 0.1, 180, TALLER.y1], 0.48],
+  ] as [string, Scene['at'], number][])
+    test(name, () => {
+      expect(leap(name, { at, go: [0, -1, speed] }).tall).toBeCloseTo(0, 1);
+    });
+  test('押すのをやめれば、縁で止まって降りない', () => {
+    lab.place(LANDING.x, LANDING.z, 180, LANDING.y1);
+    lab.run(3, (t) => lab.cat.move(0, -1, t < 0.18 ? 0.48 : 0));
+    expect(lab.where[1]).toBeCloseTo(LANDING.y1, 2);
+  });
+});
+
+test('低い箱へは、近くからでも前足を頭より上げず、胸の下にたたんで跳び乗る', () => {
+  const { P, id } = lab.cat.solver;
+  for (const box of [LOW, MID])
+    for (const away of [0.32, 0.45, 0.6, 0.7]) {
+      let over = -9,
+        at = '';
+      lab.place(box.x, box.z - box.hz - away, 0);
+      lab.run(3, (t) => {
+        if (Math.abs(t - 0.5) < 0.004) lab.cat.charge(true);
+        if (Math.abs(t - 0.6) < 0.004) lab.cat.charge(false);
+        if (lab.cat.debug.action !== 'Jump') return;
+        const up = (Math.max(P[id.hand_l].z, P[id.hand_r].z) - P[id.head].z) * SCALE;
+        if (up > over) [over, at] = [up, t.toFixed(2)];
+      });
+      console.log(`${box.y1}m の箱へ ${away}m 手前から  前足は頭より ${(-over * 100).toFixed(1)}cm 下 (${at}s)  めり込み ${lab.peak.pen.value.toFixed(0)}mm (${lab.peak.pen.at})`);
+      expect(over).toBeLessThan(0.01);
+      expect(lab.peak.pen.value, lab.peak.pen.at).toBeLessThan(8);
+      expect(lab.where[1]).toBeCloseTo(box.y1, 2);
+    }
+});
+
+test('台の上で遠くの台を狙っても、間が切れ落ちていれば、その縁から降りる', () => {
+  const r = leap('台の上から', { at: [LOW.x, LOW.z, 180, LOW.y1], tap: 0.5 });
+  expect(r.tall).toBeCloseTo(0, 1);
+});

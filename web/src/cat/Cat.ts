@@ -8,12 +8,12 @@ import { Drive } from './CatController.ts';
 import { dilate } from './CatConfig.ts';
 import { CLIMB, Foot, FootKeeper, Terrain } from './CatFootIK.ts';
 import { Locomotion } from './CatLocomotion.ts';
-import { Jump } from './CatJump.ts';
-import { type Aim, Aimer, Coil, Ledge, TAP, launch as plan } from './CatSpring.ts';
+import { DOWN, type Dip, Jump, dipping, runway } from './CatJump.ts';
+import { type Aim, Aimer, Coil, Ledge, TAP, hop, launch as plan } from './CatSpring.ts';
 import { Jiggle, Tail } from './CatTailPhysics.ts';
 import { Face } from './CatFacialAnimation.ts';
 import { Mindset, stanceOf } from './CatBehavior.ts';
-import { type Launch, Pilot } from './CatPilot.ts';
+import { EDGE, type Launch, Pilot } from './CatPilot.ts';
 import { Dice, RAD, chase, clamp, rotY, rotZ, smooth, wrap } from './CatMath.ts';
 
 export const TICK = 1 / 120;
@@ -185,7 +185,7 @@ export class Cat implements CatApi {
       this.leave();
       if (!go) return;
       this.launch(go);
-      this.jumper.u = k.t;
+      this.jumper.skip(k.t);
     } else k.go = true;
   }
   /** 溜めるのをやめて、立ち姿に戻る */
@@ -513,24 +513,67 @@ export class Cat implements CatApi {
   }
   private hopTo: Point | null = null;
   private launch(l: Launch) {
-    const s = this.drive.s;
-    Object.assign(this.origin, { x: s[0], y: s[1], z: this.loco.ground, yaw: s[2] });
+    const s = this.drive.s,
+      z = this.loco.ground,
+      o = Object.assign(this.origin, { x: s[0], y: s[1], z, yaw: s[2] }),
+      rise = l.reach ? l.rise : 0;
     this.failed = !l.reach;
-    // 降りるときは、床が切れる所を調べておく
-    let edge = 0;
-    const a = s[2] * RAD;
-    if (l.rise < -0.1) for (edge = 0.1; edge < 1.2 && this.terrain.probe(s[0] + Math.sin(a) * edge, s[1] - Math.cos(a) * edge, this.origin.z + 0.05, FOOTING) && FOOTING.z > this.origin.z - 0.1; ) edge += 0.03;
-    // 届かない高さは、途中まで跳んで同じ床に戻る
-    this.jumper.start({
-      dist: Jump.flight(l.reach ? l.dist : Math.min(l.dist, 0.7), l.run > 0),
-      rise: l.reach ? l.rise : 0,
-      run: l.run,
-      edge,
-      aim: l.run > 0 ? 0 : clamp(Math.abs(l.rise) * 0.3 + (l.dist - 0.9) * 0.2, 0, 0.55),
-    });
     this.jumping = true;
-    this.entering = l.run > 0 ? 0.13 : 0.18;
+    if (l.run > 0) {
+      this.jumper.start({ dist: Jump.flight(l.reach ? l.dist : Math.min(l.dist, 0.7), true), rise, run: l.run, edge: rise < -0.1 ? this.brink(o.x, o.y, z, o.yaw) : 0, aim: 0 });
+      this.entering = 0.13;
+      return;
+    }
+    // 沈みながら、いまの勢いで少し進んだ所から踏み切る。縁や壁に近ければ、その手前まで
+    const down = rise < DOWN,
+      time = l.calm ? 0.34 : dipping(rise),
+      fx = Math.sin(l.yaw * RAD),
+      fy = -Math.cos(l.yaw * RAD),
+      // 届かない高さは、途中まで跳んで同じ床に戻る
+      far = l.reach ? l.dist : Math.min(l.dist, 0.7),
+      rim = rise > 0.15 ? this.aimer.rim(o.x, o.y, z, l.yaw, far, z + rise) : null,
+      edge = down ? this.brink(o.x, o.y, z, l.yaw) : 0,
+      room = down ? edge - EDGE : (rim?.d ?? far) - 0.42,
+      // 進みながらなら、後足を体の下へ深く踏み込む
+      deep = down ? 0 : 0.08 * smooth(0.2, 0.8, s[3]),
+      lead = clamp(runway(s[3], time) + deep / 2, 0, Math.max(0, room));
+    o.x += fx * lead;
+    o.y += fy * lead;
+    o.yaw = l.yaw;
+    if (rim) rim.d -= lead;
+    const from = wrap(s[2] - l.yaw),
+      dip: Dip = { time, pace: s[3], lead, from, feet: [], yaws: [], knee: 6 };
+    this.gather = this.feet.map((f, i) => {
+      // 立ち姿の置き場所から離れすぎた足と、宙にある足だけを踏み替える
+      const k = (f.front ? KS.fp : KS.bp)[f.s],
+        home = new Vector3(this.M.std[k], this.M.std[k + 1] - (f.front ? 0 : deep), this.M.std[k + 2]),
+        now = this.local(f.at, new Vector3()),
+        moves = f.at.z - f.h0 - f.z > 0.006 || Math.hypot(now.x - home.x, now.y - home.y) > (f.front ? 0.1 : 0.06);
+      dip.feet[i] = moves ? home : now;
+      dip.yaws[i] = moves ? 0 : from;
+      return moves;
+    });
+    const aim = l.calm && !down ? clamp(Math.abs(rise) * 0.3 + (far - 0.9) * 0.2, 0, 0.55) : 0;
+    this.from = [o.x, o.y];
+    this.jumper.start(down ? { dist: Jump.flight(far - lead, false), rise, run: 0, edge: edge - lead, aim, dip } : hop(Math.max(0.1, far - lead), rise, dip, aim, rim, l.yaw));
+    this.entering = 0.13;
   }
+  /** 世界の点を、跳ぶ向きの座標で表す */
+  private local(p: Vector3, out: Vector3) {
+    const o = this.origin,
+      c = Math.cos(o.yaw * RAD),
+      n = Math.sin(o.yaw * RAD);
+    return out.set((p.x - o.x) * c + (p.y - o.y) * n, -(p.x - o.x) * n + (p.y - o.y) * c, p.z - o.z);
+  }
+  /** (x, y) から yaw の向きに、床が切れる所までの距離 */
+  private brink(x: number, y: number, z: number, yaw: number) {
+    const a = yaw * RAD;
+    let d = 0.1;
+    while (d < 1.2 && this.terrain.probe(x + Math.sin(a) * d, y - Math.cos(a) * d, z + 0.05, FOOTING) && FOOTING.z > z - 0.1) d += 0.03;
+    return d;
+  }
+  /** 踏み切る前に踏み替える足 */
+  private gather: boolean[] = [];
   // ------------------------------------------------------------ 溜めて跳ぶ
   /** 押されている間の世話。立ち止まってから、溜めの姿勢に入る */
   private brace(h: number) {
@@ -549,7 +592,7 @@ export class Cat implements CatApi {
     }
     if (!this.holding || this.jumping || this.ledge.on || p.act?.lock) return;
     this.held += h;
-    if (D.s[3] > 2.2 && this.held < TAP) return; // 走っている間は、短く押したのか長く押したのかを待つ
+    if (D.s[3] > 0.25 && this.held < TAP) return; // 進んでいる間は、短く押したのか長く押したのかを待つ。短ければ、止まらずに跳ぶ
     this.pilot.still = true;
     this.pilot.leap = null;
     if (p.active && !(p.stance === 'sit' && p.step?.hold)) return this.rise();
@@ -583,6 +626,7 @@ export class Cat implements CatApi {
     // 目と頭は、狙う所を見上げる
     this.face.targetOn = true;
     this.face.target.set(g.x, g.y, g.kind === 'wall' ? a.z + 1.2 + 1.6 * k.full : g.z + 0.05);
+    this.back(a);
     k.tick(h, c);
     if (this.entering) {
       this.fade(c, this.entering * 2, 0);
@@ -590,6 +634,24 @@ export class Cat implements CatApi {
       this.entering = 0;
     }
     this.keep.tick(h, c);
+  }
+  /** 溜めながら壁のほうへ向き直って、頭や肩が当たるときは、後ろに床がある限り下がる */
+  private back(a: { x: number; y: number; z: number; yaw: number }) {
+    const x = Math.sin(a.yaw * RAD),
+      y = -Math.cos(a.yaw * RAD);
+    for (const d of [0.44, 0.3]) {
+      const p = this.tmp.set(a.x + x * d, a.y + y * d, a.z + 0.34),
+        { x: px, y: py } = p;
+      if (!this.terrain.push(p, 0.13)) continue;
+      const far = Math.hypot(p.x - px, p.y - py),
+        k = Math.min(1, 0.006 / Math.max(far, 1e-9)),
+        nx = a.x + (p.x - px) * k,
+        ny = a.y + (p.y - py) * k;
+      if (!this.terrain.probe(nx - x * 0.16, ny - y * 0.16, a.z + 0.05, FOOTING) || Math.abs(FOOTING.z - a.z) > 0.03) return;
+      a.x = nx;
+      a.y = ny;
+      return;
+    }
   }
   /** いまの溜めで跳ぶ先。体の前から外れる向きには跳ばない */
   private search() {
@@ -643,18 +705,28 @@ export class Cat implements CatApi {
     const l = this.ledge,
       u = this.pilot.user,
       back = u.yaw !== null && u.speed > 0 && Math.abs(wrap(u.yaw - l.at.yaw)) > 115;
-    if (u.speed > 0 && !back) l.wait = Math.min(l.wait, 0.3);
-    if (!l.haul && (this.letGo || back)) {
+    if (u.speed > 0 && !back) l.wait = Math.min(l.wait, 0.2);
+    if (l.loose && (this.letGo || back)) {
+      if (l.haul || l.t > 0.2) return this.drop(h, c);
       l.wait = 9;
-      if (l.t > 0.2) return this.drop(h, c);
     }
-    const got = l.tick(h, c);
+    const got = l.tick(h, c),
+      a = l.at.yaw * RAD;
+    if (got === 'in') this.slam = Math.max(0, -this.jumper.vy - 1);
+    if (this.slam) {
+      // 壁へ向かう勢いは、縁に掛けた前足と、壁に着いた後足で、少し引き寄せられながら受け止める
+      const t = l.since;
+      for (const o of [K.pel_p, K.che_p, K.hd_p]) {
+        // 頭は壁に当たらないよう、早く止めて少し引く
+        const d = this.slam * (o === K.hd_p ? t * Math.exp(-t / 0.03) - 0.014 * smooth(0, 0.08, t) * (1 - smooth(0.14, 0.4, t)) : t * Math.exp(-t / 0.035));
+        c[o] += Math.sin(a) * d;
+        c[o + 1] -= Math.cos(a) * d;
+      }
+    }
     if (got === 'in' || got === 'haul') {
-      // 壁へ向かう勢いは、縁に掛けた前足で受け止める
-      const a = l.at.yaw * RAD,
-        v = got === 'in' ? Math.max(0, -this.jumper.vy - 1) : 0;
-      this.blend.start(c, got === 'in' ? 0.42 : 0.24, Math.sin(a) * v, -Math.cos(a) * v);
-      this.keep.enter(c, 0.022, 1.5);
+      const v = got === 'in' ? this.slam : 0;
+      this.blend.start(c, got === 'in' ? 0.34 : 0.24, Math.sin(a) * v, -Math.cos(a) * v, v ? TICK : 0);
+      this.keep.enter(c, 0.022, got === 'in' ? 2 : 1.5);
     }
     this.keep.tick(h, c);
     if (got !== 'done' && !(l.up && u.speed > 0)) return;
@@ -673,6 +745,7 @@ export class Cat implements CatApi {
     this.fly(h, c);
   }
   private failed = false;
+  /** 縁を掴んだときの、壁へ向かう速さ */ private slam = 0;
   private entering = 0;
   private again = 0;
   /** 跳んでいる間などに頼まれた動作。手が空いたら始める */
@@ -793,7 +866,7 @@ export class Cat implements CatApi {
     this.tail.express(h, c, this.own, this.loco.moving * +!p.active);
     const over = this.overlay.act;
     face.tick(h, c, over ? Math.min(this.life, 0.6) : this.life, over ? this.turn * 0.6 : this.turn, D.s[3], p.active || this.jumping ? 0 : this.loco.lead);
-    const keen = this.coil.on ? this.coil.full : this.jumping && this.jumper.plan.spring && this.jumper.u < this.jumper.t2 ? 0.7 : 0;
+    const keen = this.coil.on ? this.coil.full : this.jumping && this.jumper.plan.spring && !this.jumper.plan.dip && this.jumper.u < this.jumper.t2 ? 0.7 : 0;
     this.wide += (keen - this.wide) * chase(h, keen > this.wide ? 0.12 : 0.5);
     c[K.pup] = clamp(c[K.pup] + 0.42 * this.wide);
     this.close(h, c);
@@ -937,7 +1010,8 @@ export class Cat implements CatApi {
       if (this.terrain.probe(o.x + Math.sin(y) * d, o.y - Math.cos(y) * d, o.z + j.plan.rise + 0.1, f) && Math.abs(f.z - o.z - j.plan.rise) > 0.03) j.retarget(f.z - o.z);
     }
     this.again -= h;
-    const on = j.tick(h, c),
+    const before = j.wait,
+      on = j.tick(h, c),
       dy = c[K.root_p + 1],
       drift = j.plan.spring?.side ?? 0;
     if (drift) {
@@ -948,9 +1022,9 @@ export class Cat implements CatApi {
     }
     placeAt(c, o);
     if (this.entering) {
-      this.fade(c, this.entering * 2, j.plan.run);
-      this.keep.enter(c, 9);
-      if (!j.plan.run && !j.plan.spring) this.keep.drop();
+      this.fade(c, this.entering * 2, j.plan.run || (j.plan.dip?.pace ?? 0));
+      if (j.plan.dip) this.keep.gather(c, before, this.gather);
+      else this.keep.enter(c, 9);
       this.entering = 0;
     }
     this.keep.tick(h, c);
@@ -958,7 +1032,7 @@ export class Cat implements CatApi {
       if (on) return;
       const g = this.goal!;
       this.jumping = false;
-      return this.ledge.start(g.x, g.y, g.z, g.yaw);
+      return this.ledge.start(g.x, g.y, g.z, g.yaw, j.plan.rise);
     }
     const early = !j.plan.run && D.cmd.speed > 0 && j.u > j.t2 + 0.34;
     if (on && !early) return;

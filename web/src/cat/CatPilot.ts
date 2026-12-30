@@ -5,7 +5,8 @@ import { BRAKE, type Drive } from './CatController.ts';
 import { CLIMB, DROP, type Foot, type Terrain } from './CatFootIK.ts';
 import type { Face } from './CatFacialAnimation.ts';
 import type { Locomotion } from './CatLocomotion.ts';
-import { RAD, clamp, frac, wrap } from './CatMath.ts';
+import { DOWN, dipping, runway } from './CatJump.ts';
+import { RAD, clamp, frac, lerp, smooth, wrap } from './CatMath.ts';
 
 type Spot = World['spots'][number];
 /** 決まった場所まで歩いて向きをそろえ、着いたら then を行う */
@@ -27,16 +28,25 @@ interface Leap {
   short: boolean;
   /** 走っていても、いったん止まってから跳ぶ */ halt?: boolean;
   /** 決まった台ではなく、踏み切った所から前へ */ free?: boolean;
+  /** 自分で跳ぶとき。止まって狙いを定め、台へなら尻を振る */ calm?: boolean;
 }
 export interface Launch {
   /** 立ち位置からの距離と高低差 */
   dist: number;
   rise: number;
-  /** 助走の速さ。0 なら止まってから */
+  /** 助走の速さ。0 なら、沈んで後足をそろえてから */
   run: number;
+  /** 跳ぶ向き（度） */
+  yaw: number;
   reach: boolean;
+  calm: boolean;
 }
 
+/** 縁の手前で立ち止まる、根元から縁までの距離 */
+export const EDGE = 0.36;
+/** 止まらずに踏み切れる速さと、しゃがみながら向き直れる角度 */
+const PACE = 3.2,
+  TURN = 25;
 /** 調べた先の地面の高さ（いちばん新しい 16 点） */
 const PAST = new Float64Array(16);
 
@@ -52,7 +62,9 @@ export class Pilot {
   private back = false;
   private avoid = 0;
   private side = 1;
-  private ledge = 0;
+  /** 縁へ向かって押し続けている秒数と、縁までの距離、降りる先 */ private ledge = 0;
+  private rim = 9;
+  private below: Leap | null = null;
   private tmp = new Vector3();
   private ball = { x: 0, y: 0, z: 0 };
   constructor(
@@ -124,8 +136,8 @@ export class Pilot {
     if (!t) return null;
     const d = Math.hypot(t.x - s[0], t.y - s[1]);
     if (t.halt && d < 0.5) return 'wall';
-    if (!t.short && d <= 1.5 && Math.abs(wrap(Math.atan2(t.x - s[0], s[1] - t.y) / RAD - s[2])) <= 6) return this.takeoff(t, d, 0);
-    this.leap = Object.assign(t, { wait: 0.2 });
+    if (this.ready(t)) return this.takeoff(t, d, 0);
+    this.leap = t;
     return null;
   }
   /** いちばん近い、爪とぎや登れる場所 */
@@ -166,7 +178,7 @@ export class Pilot {
     if (down) return null;
     const fx = Math.sin(yaw * RAD),
       fy = -Math.cos(yaw * RAD),
-      far = run ? 0.3 + s[3] * 0.34 : 1.05,
+      far = run ? 0.3 + s[3] * 0.34 : 1.05 + runway(s[3], 0.2),
       u = this.unit;
     // 途中に壁があれば、その手前まで。走っていたら、止まって近くの台へ跳ぶ
     const b = this.ball;
@@ -176,7 +188,7 @@ export class Pilot {
       b.y = (z0 + 0.42) * u;
       if (!this.world.collide(b, 0.1 * u)) continue;
       const side = run ? this.perch(yaw, 50, 5.5) : null,
-        e = Math.min(Math.max(0.36, d - 0.66), 1.05),
+        e = clamp(d - 0.66, 0.05, 1.05),
         to = side ?? this.landing(s[0] + fx * e, s[1] + fy * e, z0 + 0.2);
       if (to) to.halt = true;
       return to;
@@ -198,6 +210,8 @@ export class Pilot {
       if (this.terrain.probe(s[0] + fx * d, s[1] + fy * d, z0 + 0.1, f) && f.z < z0 - 0.15) {
         // 高い所ほど、腰が縁に触れないよう先へ降りる
         const e = Math.max(run ? 0.3 + s[3] * 0.34 : 0.7, d + 0.38 + 0.34 * Math.min(2.4, z0 - f.z));
+        // 縁を越えるまでに、隣の高い物の横腹へ当たらないか
+        for (let q = 0.3; q < d + 0.4; q += 0.1) if (this.terrain.push(this.tmp.set(s[0] + fx * q, s[1] + fy * q, z0 + 0.34), 0.12)) return null;
         for (let q = d + 0.2; q < e + 0.6; q += 0.1) {
           Object.assign(b, { x: (s[0] + fx * q) * u, y: (f.z + 0.4) * u, z: -(s[1] + fy * q) * u });
           if (this.world.collide(b, 0.12 * u)) return null;
@@ -285,17 +299,12 @@ export class Pilot {
     if (jumping) return null;
     const go = this.leap && !seated ? this.prepare(h, this.leap) : null;
     // 進む先を見て、止まる物の手前では自分の足で減速する。切れ落ちた縁を押し続けたら跳び降りる
-    c.limit = 99;
+    c.limit = this.rim = 99;
     if (c.speed > 0 && !seated) {
       const a = (c.yaw !== null && s[3] < 0.3 ? c.yaw : s[2]) * RAD,
         stop = this.scout(a);
-      if (stop === 'ledge' && s[3] < 0.1 && user.speed > 0) {
-        this.ledge += h;
-        if (this.ledge > 0.4) {
-          this.ledge = 0;
-          this.leap = this.seek(true);
-        }
-      } else if (stop !== 'ledge') this.ledge = 0;
+      if (stop === 'ledge' && user.speed > 0 && !this.leap) this.descend(h);
+      else if (stop !== 'ledge') this.ledge = 0;
       if (stop === 'wall' && user.speed === 0 && c.limit < 0.5) this.avoid = 0.7;
     } else this.ledge = 0;
     // 自分で歩いているときは、ぶつかる前に空いた側へ曲がってよける
@@ -304,6 +313,24 @@ export class Pilot {
       c.yaw = s[2] + 80 * this.side;
     }
     return go;
+  }
+  /** 縁へ向かって押し続けている間：近づきながら下を見て、縁に着いたら、止まらずに降りる。高いほど、よく見てから */
+  private descend(h: number) {
+    if (this.ledge === 0) this.below = this.seek(true);
+    this.ledge += h;
+    const b = this.below;
+    if (!b) {
+      // 縁に斜めに近づいているなどで降りる先が無ければ、少しおいて探し直す
+      if (this.ledge > 0.25) this.ledge = 0;
+      return;
+    }
+    this.face.target.set(b.x, b.y, b.z);
+    this.face.targetOn = true;
+    const drop = this.loco.ground - b.z,
+      v = this.drive.s[3];
+    if (v > PACE || this.rim - EDGE - runway(v, dipping(-drop)) > 0.04 || this.ledge < lerp(0.12, 0.45, smooth(0.8, 3, drop))) return;
+    this.ledge = 0;
+    this.leap = this.seek(true);
   }
   /** 進む向き a（ラジアン）の先を、止まれる距離まで調べて、出してよい速さ c.limit を決める。止まる物があれば、その種類を返す */
   private scout(a: number): 'wall' | 'ledge' | null {
@@ -326,7 +353,8 @@ export class Pilot {
         py = s[1] + y * d;
       // 胸の先の球が当たる物は壁。段は足もとをたどって登る
       if (!this.terrain.probe(px, py, z + CLIMB, f) || f.z < z - DROP) {
-        slow(d - 0.36, 0);
+        slow(d - EDGE, 0);
+        this.rim = d;
         out = 'ledge';
         break;
       }
@@ -391,24 +419,44 @@ export class Pilot {
     }
     const rise = l.z - this.loco.ground,
       best = 0.95 + 0.25 * Math.max(0, rise),
-      near = l.short ? 9 : 1.5 + 0.4 * Math.max(0, -rise);
+      near = this.near(l) + (l.calm ? 0 : runway(s[3], dipping(rise)));
     l.age += h;
+    if (d > near && c.limit === 0 && this.rim < 9 && !l.calm) {
+      // 遠くの台を狙ったが、間が切れ落ちていて近づけない。その縁から降りる
+      this.leap = this.seek(true);
+      if (this.leap) return null;
+    }
     if (l.age > 6 || (d > near && c.limit === 0 && d > 2.4)) return (this.leap = null);
     if (d > near && c.limit > 0) {
       c.yaw = yaw;
-      c.speed = clamp((d - best) * 2.2, 0.3, 1.2);
-      l.wait = Math.min(l.wait, 0.5);
+      c.speed = clamp((d - best) * 2.2, 0.3, l.calm ? 1.2 : 2);
       return null;
     }
     c.yaw = off > 4 ? yaw : null;
     c.speed = 0;
-    const [f0, f1, f2, f3] = this.feet;
-    if (off <= 6 && s[3] < 0.08 && l.wait > 0.2 && f0.planted && f1.planted && (f2.planted || f3.planted)) return this.takeoff(l, d, 0);
-    return null;
+    return this.ready(l) ? this.takeoff(l, d, 0) : null;
+  }
+  /** 踏み切ってよい、着地点までの距離 */
+  private near(l: Leap) {
+    const rise = l.z - this.loco.ground;
+    return l.short ? 9 : (l.calm || rise < DOWN ? 1.5 : 1.85) + 0.4 * Math.max(0, -rise);
+  }
+  /** もう踏み切れるか。向きの残りと、いまの速さは、しゃがむ間に使いきる */
+  private ready(l: Leap) {
+    const s = this.drive.s,
+      dx = l.x - s[0],
+      dy = l.y - s[1],
+      off = Math.abs(wrap(Math.atan2(dx, -dy) / RAD - s[2])),
+      [f0, f1, f2, f3] = this.feet;
+    if (l.calm) return off <= 6 && s[3] < 0.08 && l.wait > 0.2 && f0.planted && f1.planted && (f2.planted || f3.planted);
+    const rise = l.z - this.loco.ground;
+    return off <= TURN && s[3] < PACE && Math.hypot(dx, dy) <= this.near(l) + runway(s[3], dipping(rise)) && this.feet.some((f) => f.planted);
   }
   private takeoff(l: Leap, dist: number, run: number): Launch {
-    const rise = l.z - this.loco.ground;
+    const rise = l.z - this.loco.ground,
+      s = this.drive.s;
     this.leap = null;
-    return { dist, rise, run, reach: !l.short && rise < 1.95 && (run > 0 || dist < 2.6) };
+    this.ledge = 0;
+    return { dist, rise, run, yaw: Math.atan2(l.x - s[0], s[1] - l.y) / RAD, reach: !l.short && rise < 1.95 && (run > 0 || dist < 3.2 + 0.4 * Math.max(0, -rise)), calm: !!l.calm };
   }
 }

@@ -184,8 +184,11 @@ describe('ビューワーの置き物の中で', () => {
   test('走りながら早めに跳ぶキーを押しても、台へ跳び乗る', () => {
     for (const at of [1, 1.1, 1.2]) {
       lab.place(-1.6, -0.45, 90);
+      let on = false;
       lab.run(5, (t) => {
-        if (t > 0.3) lab.cat.move(1, 0, 3.2);
+        // 乗ったら放す。押し続けると、向こう側の縁から降りる
+        on ||= t > at + 0.3 && lab.cat.debug.action !== 'Jump' && lab.where[1] > 0.3;
+        if (t > 0.3) lab.cat.move(on ? 0 : 1, 0, on ? 0 : 3.2);
         if (Math.abs(t - at) < 0.004) lab.cat.jump();
       });
       console.log(lab.line(`走って跳ぶ ${at}`));

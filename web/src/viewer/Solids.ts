@@ -27,7 +27,7 @@ export const PLATFORMS = [box(1.95, -0.45, 0.25, 0.25, 0.34, -0.2), box(2.62, -0
 export const CARTON = box(-1.35, 1.4, 0.23, 0.18, 0.27, 0.38, 'cardboard');
 export const FOOT = box(-1.95, 0.15, 0.2, 0.2, 0.03, 0.15);
 export const POST: Solid = { round: true, x: FOOT.x, z: FOOT.z, yaw: 0, hx: 0.068, hz: 0.068, y1: 0.78, surface: 'wood' };
-/** 溜めて跳ぶための高い家具。正面は -z。1.0m と 1.4m の棚は一気に乗れ、1.75m のたんすはよじ登り、2.35m の棚には届かない */
+/** 溜めて跳ぶための高い家具。正面は -z。1.0m の棚は一気に乗れ、1.4m の棚と 1.75m のたんすはよじ登り、2.35m の棚には届かない */
 export const HIGH = [box(-0.85, 3.2, 0.4, 0.24, 1), box(0, 3.2, 0.45, 0.24, 1.75), box(0.8, 3.2, 0.35, 0.24, 1.4), box(2.5, 3.2, 0.4, 0.24, 2.35)];
 export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH];
 

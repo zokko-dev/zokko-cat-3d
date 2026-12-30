@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { CatModelApi, Ground, Pose, World } from '../src/cat/types.ts';
 import { loadAssets } from '../src/cat/CatAssets.ts';
 import { Cat, TICK } from '../src/cat/Cat.ts';
+import { collide } from '../src/viewer/Solids.ts';
 
 const A = await loadAssets('../cat/'),
   bones = A.skeleton.bones.map((b) => {
@@ -99,8 +100,8 @@ const world: World & { spots: World['spots'] } = {
       }
     return out.y <= from;
   },
-  collide() {
-    return false;
+  collide(p, r) {
+    return collide(boxes.filter((b) => !b.tilt).map((b) => ({ x: b.x, z: b.z, yaw: 0, hx: b.w / 2, hz: b.d / 2, y1: b.h, surface: 'wood' })), p, r);
   },
   spots: [] as World['spots'],
   lux: () => 400,
@@ -117,6 +118,7 @@ const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 60),
     back: [-0.05, 0.35, -1],
     top: [0.01, 1, 0.02],
     low: [1, -0.01, 0.15],
+    q2: [1, 0.12, -0.35],
   };
 
 let cat = await Cat.create(model, world, '../cat/');
