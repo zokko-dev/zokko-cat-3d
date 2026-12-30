@@ -765,10 +765,10 @@ export class Cat implements CatApi {
     this.loco.level(z);
     this.enter = true;
   }
-  /** 高さ z の台の縁からはみ出して着いた足を、体の側の、踏める所まで寄せる（下の床を踏んでいることにしない） */
+  /** 高さ z の台の縁からはみ出して着いた足や、隣の段の側面に重なった足を、体の側の、踏める所まで寄せる（下の床や、宙で通り過ぎた段を踏んでいることにしない） */
   private inside(x: number, y: number, z: number) {
     for (const f of this.feet)
-      for (let i = 0; i < 12 && f.z < z - 0.05 && Math.abs(f.at.z - f.h0 - z) < 0.06; i++) {
+      for (let i = 0; i < 12 && (f.z < z - 0.05 || f.z > z + CLIMB) && Math.abs(f.at.z - f.h0 - z) < 0.06; i++) {
         const d = Math.hypot(x - f.at.x, y - f.at.y) || 1;
         f.at.x += ((x - f.at.x) / d) * 0.02;
         f.at.y += ((y - f.at.y) / d) * 0.02;

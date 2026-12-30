@@ -321,14 +321,6 @@ export class Aimer {
     });
     return out;
   }
-  /** (x, y) に yaw を向いて立てるか。体の下が平らで、体の入る空きがある */
-  private room(x: number, y: number, z: number, yaw: number) {
-    const fx = Math.sin(yaw * RAD),
-      fy = -Math.cos(yaw * RAD);
-    for (const [f, s] of SOLES) if (!(Math.abs(this.level(x + fx * f - fy * s, y + fy * f + fx * s, z + 0.12) - z) < 0.03)) return false;
-    for (const f of [-0.05, 0.3]) if (this.T.push(this.p.set(x + fx * f, y + fy * f, z + 0.36), 0.15)) return false;
-    return true;
-  }
   /** 縁の前を昇り、上へ入って止まるまで、体が横の物に触れないか */
   private path(x: number, y: number, z: number, fx: number, fy: number, d: number, to: number, top: number) {
     const ok = (k: number, h: number) => !this.T.push(this.p.set(x + fx * k, y + fy * k, h), 0.17);
@@ -359,7 +351,7 @@ export class Aimer {
         if (!this.T.push(p.set(x + fx * 0.03 - fy * s, y + fy * 0.03 + fx * s, z - down), 0.005)) return false;
         if (this.T.push(p.set(x - fx * 0.16 - fy * s, y - fy * 0.16 + fx * s, z - down), 0.1)) return false;
       }
-    return this.room(x + fx * 0.2, y + fy * 0.2, z, yaw);
+    return this.T.room(x + fx * 0.2, y + fy * 0.2, z, yaw);
   }
   /** 溜め q で、(x, y, z) から yaw の前方へ跳ぶときの、いちばん自然な行き先。前に選んだ物 keep は、少しの差では替えない。hind は後足の中心 */
   find(x: number, y: number, z: number, yaw: number, q: number, keep: Aim | null, hind: { x: number; y: number }): Aim {
@@ -385,7 +377,7 @@ export class Aimer {
           for (const e of d < 0.85 ? INSET.toReversed() : INSET) {
             const px = x + fx * (d + e),
               py = y + fy * (d + e);
-            if (d + e > far + 0.3 || !this.room(px, py, top, bearing(dir, px, py, hind.x, hind.y)) || !this.path(x, y, z, fx, fy, d, d + e, top)) continue;
+            if (d + e > far + 0.3 || !this.T.room(px, py, top, bearing(dir, px, py, hind.x, hind.y)) || !this.path(x, y, z, fx, fy, d, d + e, top)) continue;
             // 壁のすぐ前から斜めに昇ると、前足と腿が壁に触れる。そのときは、正面を向く行き先を選ぶ
             const face = this.facing(ex, ey, top, under, dir),
               slant = Number.isNaN(face) ? 0 : Math.max(0, Math.abs(wrap(face - dir)) - 8) * (1 - smooth(0.9, 1.5, d));
@@ -429,29 +421,22 @@ export class Aimer {
       const px = x + fx * (out + f) - fy * s,
         py = y + fy * (out + f) + fx * s,
         h = this.level(px, py, z + 0.12);
-      if (!Number.isNaN(h) && this.room(px, py, h, yaw)) return { kind: 'free', x: px, y: py, z: h, yaw, cost: 9 };
+      if (!Number.isNaN(h) && this.T.room(px, py, h, yaw)) return { kind: 'free', x: px, y: py, z: h, yaw, cost: 9 };
     }
     const h = this.level(x + fx * out, y + fy * out, z + 0.12);
     return { kind: 'free', x: x + fx * out, y: y + fy * out, z: Number.isNaN(h) ? z : h, yaw, cost: 9 };
   }
 }
-/** 立つときに床が要る所 [前へ, 左へ] と、よじ登るときに縁の上で要る所 */
-const SOLES = [
-    [0.34, 0.07],
-    [0.34, -0.07],
-    [0.1, 0],
-    [-0.13, 0.09],
-    [-0.13, -0.09],
-  ] as const,
-  LID = [
-    [0.05, 0.13],
-    [0.05, -0.13],
-    [0.05, 0],
-    [0.3, 0.11],
-    [0.3, -0.11],
-    [0.54, 0.08],
-    [0.54, -0.08],
-  ] as const;
+/** よじ登るときに、縁の上で床が要る所 [前へ, 左へ] */
+const LID = [
+  [0.05, 0.13],
+  [0.05, -0.13],
+  [0.05, 0],
+  [0.3, 0.11],
+  [0.3, -0.11],
+  [0.54, 0.08],
+  [0.54, -0.08],
+] as const;
 /** 立てる所を探すずらし方 [前へ, 左へ]。近い順 */
 const SHIFTS = [-0.45, -0.3, -0.15, 0, 0.15, 0.3].flatMap((f) => [-0.3, -0.15, 0, 0.15, 0.3].map((s) => [f, s] as const)).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 /** 狙いを探す向き（正面から近い順、度） */

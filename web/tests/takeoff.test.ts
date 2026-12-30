@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { SCALE } from '../src/cat/CatSkeleton.ts';
-import { HIGH, LANDING, PLATFORMS } from '../src/viewer/Solids.ts';
+import { HIGH, LANDING, PLATFORMS, type Solid } from '../src/viewer/Solids.ts';
 import { Lab, StageWorld } from './lab.ts';
 
 const lab = new Lab(new StageWorld(), { skin: 5 }),
@@ -142,4 +142,45 @@ test('低い箱へは、近くからでも前足を頭より上げず、胸の�
 test('台の上で遠くの台を狙っても、間が切れ落ちていれば、その縁から降りる', () => {
   const r = leap('台の上から', { at: [LOW.x, LOW.z, 180, LOW.y1], tap: 0.5 });
   expect(r.tall).toBeCloseTo(0, 1);
+});
+
+describe('縁の下に細い段があっても、四つ足の収まる所へ降りる', () => {
+  // 台の縁（z = 0）の先に、奥行き d の段がある
+  const board = (from: number, to: number, y1: number): Solid => ({ x: 0, z: (from + to) / 2, yaw: 0, hx: 1, hz: (to - from) / 2, y1, surface: 'wood' });
+  for (const [h, low] of [
+    [0.45, 0.27],
+    [0.6, 0.36],
+    [1, 0.6],
+  ])
+    for (const d of [0.2, 0.3, 0.4, 0.55])
+      test(`${h * 100}cm の台、高さ ${low * 100}cm・奥行き ${d * 100}cm の段`, () => {
+        const lab = new Lab(new StageWorld([board(-3, 0, h), board(0, d, low)]), { skin: 11 }),
+          { cat } = lab,
+          { P, id } = cat.solver;
+        for (const [speed, tap] of [
+          [0.48, 0],
+          [1.4, 0],
+          [0, 0.3],
+        ]) {
+          let split = 0,
+            tip = 0;
+          lab.place(0, tap ? -0.4 : -1.1, 0, h);
+          lab.run(tap ? 3 : 4.5, (t) => {
+            cat.move(0, 1, speed);
+            if (tap && Math.abs(t - tap) < 0.004) cat.charge(true);
+            if (tap && Math.abs(t - tap - 0.1) < 0.004) cat.charge(false);
+            const [a, b, l, r] = cat.debug.feet.map((f) => f.y),
+              p = P[id.pelvis],
+              c = P[id.chest];
+            tip = Math.max(tip, (Math.atan2(p.z - c.z, Math.hypot(p.x - c.x, p.y - c.y)) * 180) / Math.PI);
+            // 前足が下の床、後足が段の上に分かれたままにならない
+            if (cat.debug.action !== 'Jump') split = Math.max(split, Math.abs(Math.max(a, b) - Math.max(l, r)));
+          });
+          const name = `速さ ${speed}${tap ? ' 短く押す' : ''}`;
+          expect(lab.where[1], `${name}: 降りていない`).toBeLessThan(h - 0.1);
+          expect(split, `${name}: 前後の足の高さの差`).toBeLessThan(0.2);
+          expect(tip, `${name}: 胴の前傾`).toBeLessThan(35);
+          expect(lab.peak.pen.value, `${name}: ${lab.peak.pen.at}`).toBeLessThan(30);
+        }
+      });
 });

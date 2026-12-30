@@ -11,7 +11,7 @@ import { Dummy, makeCat } from './rig.ts';
 export class StageWorld implements World {
   spots: World['spots'];
   constructor(readonly solids: readonly Solid[] = SOLIDS) {
-    this.spots = solids.length ? SPOTS : [];
+    this.spots = solids === SOLIDS ? SPOTS : [];
   }
   ground(x: number, z: number, from: number, out: Ground) {
     return ground(this.solids, x, z, from, out);

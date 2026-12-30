@@ -51,6 +51,8 @@ const PEAK = 0.84,
 const TRUNK = 0.29;
 /** 歩きで、後足を股関節より前へ出してよい距離 */
 const REACH = 0.17;
+/** 足の行き先がこれより遠くで途切れていれば、体が離れた段の上に取り残されたとみなす */
+const LEFT = 0.2;
 const _sw = { s: 0, z: 0, pitch: 0, heel: 0 };
 function swing(u: number, h: number, fold: number, push: number, du: number, g: number, back: number) {
   const r = 1 / du,
@@ -243,7 +245,18 @@ export class Locomotion {
       to.x -= fx * over;
       to.y -= fy * over;
     }
-    this.T.walk(f.from, to.x, to.y, at, this.v[2]);
+    const near = this.T.walk(f.from, to.x, to.y, at, this.v[2]),
+      mate = this.feet[i ^ 2];
+    // 体がもう離れた段の上に取り残された足は、もう一方の端の足が踏んでいる床へ下ろす
+    if (!near && Math.hypot(to.x - at.x, to.y - at.y) > LEFT) {
+      const lost = this.v[4].copy(at),
+        top = this.T.top;
+      if (this.T.walk(mate.planted ? mate.p : mate.print, to.x, to.y, at, this.v[2])) this.T.top = Math.max(this.T.top, f.from.z);
+      else {
+        at.copy(lost);
+        this.T.top = top;
+      }
+    }
     if (!foothold(this.T, f, at.x, at.y, fx, fy, at.z)) return false;
     f.top = Math.max(this.T.top, f.goal.z);
     return true;
@@ -295,7 +308,11 @@ export class Locomotion {
     this.off.set(this.gaits[0].off);
     for (const [i, f] of this.feet.entries()) {
       f.yaw = this.neutral(i, 0, f.p);
-      this.T.probe(f.p.x, f.p.y, height + 0.15, f);
+      // 段の途中に置かれたときは、前足の下の次の段も探す
+      if (!this.T.probe(f.p.x, f.p.y, height + CLIMB + 0.02, f)) {
+        f.z = height;
+        f.n.set(0, 0, 1);
+      }
       f.p.z = f.z;
       f.planted = true;
       f.wait = -1;
@@ -554,11 +571,15 @@ export class Locomotion {
   private under(e: number, s: Float64Array): number {
     const x = Math.sin(s[2] * RAD),
       y = -Math.cos(s[2] * RAD),
-      mid = (e ? 0.3 : -0.1) + s[3] * 0.02;
+      mid = (e ? 0.3 : -0.1) + s[3] * 0.02,
+      now = this.gz[e].y,
+      // 足が 2 本とも下の床へ移っていれば、そこから測り直す（離れた段の高さに残らない）
+      feet = (this.feet[e * 2].z + this.feet[e * 2 + 1].z) / 2,
+      g = feet < now - DROP / 2 ? feet : now;
     let sum = 0;
     for (let k = -2; k <= 2; k++) {
       const d = mid + k * 0.08;
-      sum += this.T.probe(s[0] + x * d, s[1] + y * d, this.gz[e].y + CLIMB + 0.05, _g) && _g.z > this.gz[e].y - DROP ? _g.z : this.gz[e].y;
+      sum += this.T.probe(s[0] + x * d, s[1] + y * d, g + CLIMB + 0.05, _g) && _g.z > g - DROP ? _g.z : g;
     }
     return sum / 5;
   }

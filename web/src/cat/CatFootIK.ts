@@ -2,7 +2,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Ground, World } from './types.ts';
 import { type CatSolver, K, KS, SCALE, SIGN, type Ctl, type Footing } from './CatSkeleton.ts';
-import { clamp, rotX, smooth } from './CatMath.ts';
+import { RAD, clamp, rotX, smooth } from './CatMath.ts';
 
 /** 作業空間での地面の問い合わせ */
 export class Terrain {
@@ -51,6 +51,14 @@ export class Terrain {
     b.z = -y * u;
     return this.world.collide(b, r * u);
   }
+  /** (x, y) に yaw を向いて立てるか。四つ足の下の床が高さ z でそろい（差は slack まで）、体の入る空きがある */
+  room(x: number, y: number, z: number, yaw: number, slack = 0.03): boolean {
+    const fx = Math.sin(yaw * RAD),
+      fy = -Math.cos(yaw * RAD);
+    for (const [f, s] of SOLES) if (!this.probe(x + fx * f - fy * s, y + fy * f + fx * s, z + Math.max(0.12, slack), _f) || Math.abs(_f.z - z) >= slack) return false;
+    for (const f of [-0.05, 0.3]) if (this.push(_u.set(x + fx * f, y + fy * f, z + 0.36), 0.15)) return false;
+    return true;
+  }
   /** 球を物の外へ水平に押し出す。動いた量を p に足し、当たったら true */
   push(p: Vector3, r: number): boolean {
     const u = this.unit,
@@ -65,6 +73,14 @@ export class Terrain {
   }
 }
 
+/** 立つときに床が要る所 [前へ, 左へ] */
+const SOLES = [
+  [0.34, 0.07],
+  [0.34, -0.07],
+  [0.1, 0],
+  [-0.13, 0.09],
+  [-0.13, -0.09],
+] as const;
 /** 1 歩で登れる段と、降りられる段（作業寸法。実寸 116mm と 174mm） */
 export const CLIMB = 0.2,
   DROP = 0.3;

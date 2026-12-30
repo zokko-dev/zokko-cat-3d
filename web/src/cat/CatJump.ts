@@ -70,6 +70,8 @@ export interface Dip {
 }
 /** これより下へ跳ぶときは、前足を先に伸ばして降りる形にする */
 export const DOWN = -0.12;
+/** 下へ跳ぶときに、重心が跳び上がる高さ */
+export const HOP = 0.025;
 /** しゃがみの終わりに残っている、前向きの速さの割合 */
 const CARRY = 0.55;
 /** 速さ pace で入り、time 秒でしゃがみきるまでに進む距離 */
@@ -324,7 +326,7 @@ export class Jump {
     this.far = p.run ? 0.3 : 0.325;
     const g = GRAVITY,
       up = Math.max(p.rise, 0),
-      clear = p.rise < -0.12 ? 0.025 : lerp(0.13 + 0.1 * Math.min(p.dist, 1.8), 0.045 + 0.035 * p.dist, smooth(0.05, 0.3, up)); // 台へは、縁をわずかに越える高さで乗る
+      clear = p.rise < DOWN ? HOP : lerp(0.13 + 0.1 * Math.min(p.dist, 1.8), 0.045 + 0.035 * p.dist, smooth(0.05, 0.3, up)); // 台へは、縁をわずかに越える高さで乗る
     const air = (com: number) => (Math.sqrt(2 * g * com) + Math.sqrt(Math.max(0, 2 * g * (com - p.rise)))) / g,
       // 走りながらは、助走の速さのまま届く長さだけ宙にいる
       T = p.run ? clamp(p.dist / p.run, air(up + 0.05), air(up + 0.32)) : air(Math.max(up + clear, 0.02));

@@ -5,7 +5,7 @@ import { BRAKE, type Drive } from './CatController.ts';
 import { CLIMB, DROP, type Foot, type Terrain } from './CatFootIK.ts';
 import type { Face } from './CatFacialAnimation.ts';
 import type { Locomotion } from './CatLocomotion.ts';
-import { DOWN, dipping, runway } from './CatJump.ts';
+import { dipping, DOWN, GRAVITY, HOP, runway } from './CatJump.ts';
 import { RAD, clamp, frac, lerp, smooth, wrap } from './CatMath.ts';
 
 type Spot = World['spots'][number];
@@ -44,6 +44,11 @@ export interface Launch {
   calm: boolean;
 }
 
+/** 降りる間の後足のつま先: 重心より遅れる距離と、立つときの重心の高さを引いた床からの高さ */
+const TRAIL = 0.15,
+  TUCK = 0.1;
+/** 高さの差 rise へ降りるときに、踏み切ってよい距離。これより遠ければ、縁へ歩み寄ってから踏み切る */
+const reaching = (rise: number) => 1.5 + 0.4 * Math.max(0, -rise);
 /** 縁の手前で立ち止まる、根元から縁までの距離 */
 export const EDGE = 0.36;
 /** 止まらずに踏み切れる速さと、しゃがみながら向き直れる角度 */
@@ -199,11 +204,14 @@ export class Pilot {
       ahead = down ? null : this.perch(yaw, run ? 24 : 50, run ? 4.6 : 3.4); // 走りながら跳ぶときは、ほぼ正面の台だけを、遠くから狙う
     if (ahead) return ahead;
     // まっすぐ降りられなければ、向きを少しずつ変えて探す（斜めに縁へ出たときなど）
-    for (const side of down ? [0, 35, -35, 70, -70] : [0]) {
-      const l = this.brink(yaw + side, run);
-      if (l || (l === null && !down)) return l;
-    }
-    if (down) return null;
+    let shut = down;
+    for (const graze of [false, true])
+      for (const side of down ? [0, 35, -35, 70, -70] : [0]) {
+        const l = this.brink(yaw + side, run, graze);
+        if (l) return l;
+        shut ||= l === null;
+      }
+    if (shut) return null;
     const fx = Math.sin(yaw * RAD),
       fy = -Math.cos(yaw * RAD),
       far = run ? 0.3 + s[3] * 0.34 : 1.05 + runway(s[3], 0.2),
@@ -225,28 +233,71 @@ export class Pilot {
     if (to) to.free = true;
     return to;
   }
-  /** yaw の先が切れ落ちていれば、降りる先。降りた体の入る場所が無ければ null、段差が無ければ undefined */
-  private brink(yaw: number, run: boolean): Leap | null | undefined {
+  /** yaw の先が切れ落ちていれば、降りる先。降りた体の入る場所が無ければ null、段差が無ければ undefined。graze なら、足が途中の段をかすめる所でもよい */
+  private brink(yaw: number, run: boolean, graze: boolean): Leap | null | undefined {
     const s = this.drive.s,
-      u = this.unit,
-      b = this.ball,
       z0 = this.loco.ground,
       fx = Math.sin(yaw * RAD),
       fy = -Math.cos(yaw * RAD),
       f = { z: 0, n: this.tmp };
     for (let d = 0.4; d < 1.5; d += 0.1)
       if (this.terrain.probe(s[0] + fx * d, s[1] + fy * d, z0 + 0.1, f) && f.z < z0 - 0.15) {
-        // 高い所ほど、腰が縁に触れないよう先へ降りる
-        const e = Math.max(run ? 0.3 + s[3] * 0.34 : 0.7, d + 0.38 + 0.34 * Math.min(2.4, z0 - f.z));
         // 縁を越えるまでに、隣の高い物の横腹へ当たらないか
         for (let q = 0.3; q < d + 0.4; q += 0.1) if (this.terrain.push(this.tmp.set(s[0] + fx * q, s[1] + fy * q, z0 + 0.34), 0.12)) return null;
-        for (let q = d + 0.2; q < e + 0.6; q += 0.1) {
-          Object.assign(b, { x: (s[0] + fx * q) * u, y: (f.z + 0.4) * u, z: -(s[1] + fy * q) * u });
-          if (this.world.collide(b, 0.12 * u)) return null;
+        let near = d - 0.1,
+          lip = d;
+        for (let i = 0; i < 4; i++) {
+          const m = (near + lip) / 2;
+          if (this.terrain.probe(s[0] + fx * m, s[1] + fy * m, z0 + 0.1, f) && f.z < z0 - 0.15) lip = m;
+          else near = m;
         }
-        return this.landing(s[0] + fx * e, s[1] + fy * e, z0);
+        this.terrain.probe(s[0] + fx * d, s[1] + fy * d, z0 + 0.1, f);
+        // 高い所ほど、腰が縁に触れないよう先へ降りる
+        const hips = (z: number) => 0.38 + 0.34 * Math.min(2.4, z0 - z),
+          least = run ? 0.3 + s[3] * 0.34 : 0.7,
+          first = Math.max(least, d + hips(f.z));
+        // 途中の段に四つ足が収まらなければ、少し手前か、先へずらして、その段を越えた所へ降りる。
+        // 平らな所が無ければ、1 歩で登れる差まで許す
+        for (const slack of [0.03, CLIMB])
+          for (let k = 0; k < 30; k++) {
+            const e = first + (k < 7 ? -0.018 * k : 0.06 * (k - 6)),
+              x = s[0] + fx * e,
+              y = s[1] + fy * e;
+            if (e < least || !this.terrain.probe(x, y, z0, f)) continue;
+            const z = f.z;
+            if (e < lip + hips(z) - 0.02 || e > reaching(z - z0) + d - EDGE) continue;
+            if (this.terrain.room(x, y, z, yaw, slack) && this.clears(yaw, d, e, z, !graze)) return { x, y, z, wait: 0, age: 0, short: false };
+          }
+        return null;
       }
     return undefined;
+  }
+  /** 縁（d 先）を越えて e 先の高さ z へ降りる間、胴が横の物に触れないか。toes なら、遅れて付いてくる後足のつま先が、途中の段に触れないかも調べる */
+  private clears(yaw: number, d: number, e: number, z: number, toes: boolean): boolean {
+    const s = this.drive.s,
+      u = this.unit,
+      b = this.ball,
+      z0 = this.loco.ground,
+      fx = Math.sin(yaw * RAD),
+      fy = -Math.cos(yaw * RAD),
+      f = { z: 0, n: this.tmp },
+      // 重心が離れる所と着く所、宙にいる秒数（Jump と同じ放物線）
+      from = clamp(Math.max(runway(s[3], dipping(z - z0)), e - reaching(z - z0)), 0, Math.max(0, d - EDGE)) + 0.17,
+      to = e - 0.19,
+      up = Math.sqrt(2 * GRAVITY * HOP),
+      T = (up + Math.sqrt(2 * GRAVITY * (HOP + z0 - z))) / GRAVITY,
+      fall = (q: number) => {
+        const t = T * clamp((q - from) / (to - from));
+        return z0 + up * t - (GRAVITY * t * t) / 2;
+      };
+    for (let q = d + 0.2; q < e + 0.6; q += 0.1) {
+      Object.assign(b, { x: (s[0] + fx * q) * u, y: (fall(q) + 0.4) * u, z: -(s[1] + fy * q) * u });
+      if (this.world.collide(b, 0.12 * u)) return false;
+    }
+    if (toes)
+      for (let q = d; q < to; q += 0.04)
+        if (this.terrain.probe(s[0] + fx * q, s[1] + fy * q, z0 - 0.1, f) && f.z > z + 0.02 && f.z > fall(q + TRAIL) + TUCK) return false;
+    return true;
   }
   /** いまの場所から (x, y) までの、高さ z の道に物がないか。着く手前 short は調べない */
   open(x: number, y: number, z: number, short = 0): boolean {
@@ -470,7 +521,7 @@ export class Pilot {
   /** 踏み切ってよい、着地点までの距離 */
   private near(l: Leap) {
     const rise = l.z - this.loco.ground;
-    return l.short ? 9 : (l.calm || rise < DOWN ? 1.5 : 1.85) + 0.4 * Math.max(0, -rise);
+    return l.short ? 9 : l.calm || rise < DOWN ? reaching(rise) : 1.85 + 0.4 * Math.max(0, -rise);
   }
   /** もう踏み切れるか。向きの残りと、いまの速さは、しゃがむ間に使いきる */
   private ready(l: Leap) {
