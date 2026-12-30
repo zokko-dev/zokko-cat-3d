@@ -1,6 +1,6 @@
 # Zokko Cat 3D
 
-A Japanese house cat for the browser and Unreal Engine: a brown tabby and white shorthair with one white front paw, 79 animations, hair drawn strand by strand, plus a painted look and a lightweight one you can switch to at any time.
+A Japanese house cat for the browser and Unreal Engine: a brown tabby and white shorthair with one white front paw, 92 animations, hair drawn strand by strand, plus a painted look and a lightweight one you can switch to at any time.
 
 **Play with it now: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/)** (about 5 MB; 1.5 MB on phones, which start in the [light style](https://zokko-dev.github.io/zokko-cat-3d/?style=lite))
 
@@ -74,10 +74,10 @@ The repository only holds code and what the browser version needs. Everything el
 
 | File | Contents |
 |---|---|
-| `zokko-cat-3d-blender.zip` | Blender 5.3 files with rig, controls, 79 actions, materials and fur |
-| `zokko-cat-3d-fbx.zip` | FBX meshes with LODs and hair cards, 79 animation FBX files, Alembic groom, 4K textures |
+| `zokko-cat-3d-blender.zip` | Blender 5.3 files with rig, controls, 92 actions, materials and fur |
+| `zokko-cat-3d-fbx.zip` | FBX meshes with LODs and hair cards, 92 animation FBX files, Alembic groom, 4K textures |
 | `zokko-cat-3d-unreal.zip` | Unreal Engine 5.9 assets |
-| `kijishiro.glb` | One file with the body, 97 bones, 79 animations and corrective shapes. Fur is baked into the texture |
+| `kijishiro.glb` | One file with the body, 97 bones, 92 animations and corrective shapes. Fur is baked into the texture |
 | `zokko-cat-3d-build.zip` | Build data for the scripts |
 
 ## Repository layout

@@ -160,7 +160,7 @@ renderer.render(scene, camera);
 - 圧縮した動きを配るときは、読み込むコードと `motion.json`、`motion.bin` を同じビルドから一緒に更新してください。
 - 1 枚の描画の間に `updateVisual` を 2 回以上呼ぶときは、その前に `renderer.updateFrame(dt)` が要ります。
 
-Unreal や Unity、Blender へは [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `kijishiro.glb`（体・97 骨・79 の動き・補正シェイプ）を使ってください。毛は 1 本ずつではなく、色を焼いた絵になります。
+Unreal や Unity、Blender へは `public/cat/kijishiro.glb`（体・97 骨・92 の動き・補正シェイプ）を使ってください。毛は 1 本ずつではなく、色を焼いた絵になります。
 
 ## 素材を作り直す
 

@@ -1,6 +1,6 @@
 # Zokko Cat 3D
 
-ブラウザと Unreal Engine で動く、日本の家猫。左前足だけが白いキジ白の短毛で、動きは 79 本。毛を 1 本ずつ描く写実、手で塗ったような絵画調、毛を絵に焼き込んだ軽量を、いつでも切り替えられる。
+ブラウザと Unreal Engine で動く、日本の家猫。左前足だけが白いキジ白の短毛で、動きは 92 本。毛を 1 本ずつ描く写実、手で塗ったような絵画調、毛を絵に焼き込んだ軽量を、いつでも切り替えられる。
 
 **すぐに遊べる: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja)**（約 5 MB。[軽量](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=lite)で始まるスマートフォンでは 1.5 MB）
 
@@ -74,10 +74,10 @@ Mac の Unreal Engine 5.9 が要る。Windows では試していない。
 
 | ファイル | 中身 |
 |---|---|
-| `zokko-cat-3d-blender.zip` | Blender 5.3 のファイル。骨組み、操作リグ、79 本の動き、材質、毛 |
-| `zokko-cat-3d-fbx.zip` | FBX の体（LOD と毛のカードつき）、79 本の動きの FBX、Alembic の毛、4K テクスチャ |
+| `zokko-cat-3d-blender.zip` | Blender 5.3 のファイル。骨組み、操作リグ、92 本の動き、材質、毛 |
+| `zokko-cat-3d-fbx.zip` | FBX の体（LOD と毛のカードつき）、92 本の動きの FBX、Alembic の毛、4K テクスチャ |
 | `zokko-cat-3d-unreal.zip` | Unreal Engine 5.9 のアセット |
-| `kijishiro.glb` | 体、97 本の骨、79 本の動き、関節の補正シェイプを 1 つにしたもの。毛は絵に焼いてある |
+| `kijishiro.glb` | 体、97 本の骨、92 本の動き、関節の補正シェイプを 1 つにしたもの。毛は絵に焼いてある |
 | `zokko-cat-3d-build.zip` | スクリプトが使う制作データ |
 
 ## フォルダーの構成
