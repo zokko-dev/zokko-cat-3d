@@ -8,6 +8,7 @@ import { Input, type Command } from './Input';
 import { Light, RIGS, film, TIMES, type RigId, type TimeId } from './Light';
 import { Orbit, VIEWS, type FocusId, type ViewId } from './Orbit';
 import { AimMark } from './AimMark';
+import { PausedFrame } from './PausedFrame';
 import { Stage } from './Stage';
 import type { StagePaint } from './StagePaint';
 
@@ -69,6 +70,7 @@ export class CatViewer {
   private pressed = -1;
   /** 撮影中は、時計を止めて呼ばれた分だけ進める */
   private manual = false;
+  private readonly pausedFrame = new PausedFrame();
   private scale = 1;
   private slow = 0;
   private audio: AudioContext | null = null;
@@ -131,7 +133,7 @@ export class CatViewer {
     this.cat.update(1 / 120);
     this.proxy = new CatProxy(this.cat.model.group, this.cat.model.skeleton);
     this.debug = new Debug(this.scene, this.cat, this.proxy, this.stage);
-    this.setQuality(this.settings.quality);
+    await this.setQuality(this.settings.quality);
     this.orbit.set('whole');
     this.orbit.snap();
     this.resize();
@@ -145,6 +147,7 @@ export class CatViewer {
   }
 
   start(): void {
+    this.pausedFrame.invalidate();
     this.manual = false;
     this.last = 0;
     void this.renderer.setAnimationLoop(this.loop);
@@ -169,7 +172,7 @@ export class CatViewer {
     this.frame(Math.min(real / 1000, 0.1));
     this.cpuMs += (performance.now() - from - this.cpuMs) * 0.05;
     this.frameMs += (Math.min(real, 200) - this.frameMs) * 0.05;
-    this.govern(real);
+    if (!this.cat.debug.paused) this.govern(real);
     this.onFrame?.();
   };
 
@@ -178,6 +181,9 @@ export class CatViewer {
     this.steer(dt);
     this.advance(dt);
     this.orbit.update(dt);
+    const revision = this.cat.model.visualVersion;
+    if (!this.cat.debug.paused || revision === undefined || this.marker.visible || this.aim.group.visible) this.pausedFrame.invalidate();
+    else if (!this.pausedFrame.needsDraw(this.orbit.camera, revision + this.debug.version)) return;
     this.draw(dt);
   }
 
@@ -239,6 +245,7 @@ export class CatViewer {
     this.proxy.update(stage);
     stage.unveil(orbit.camera.position, held ? 0 : dt);
     cat.model.updateLod(orbit.camera, this.canvas.height);
+    if (held) cat.model.settle?.();
     cat.model.updateVisual(held ? 0 : dt * cat.debug.timeScale, this.time);
     this.debug.update();
     if (this.markerAge < 0.9) {
@@ -267,6 +274,7 @@ export class CatViewer {
 
   private readonly visibility = (): void => {
     if (this.manual) return;
+    this.pausedFrame.invalidate();
     this.last = 0;
     void this.renderer.setAnimationLoop(document.hidden ? null : this.loop);
     if (document.hidden) void this.audio?.suspend();
@@ -274,6 +282,7 @@ export class CatViewer {
   };
 
   private resize(): void {
+    this.pausedFrame.invalidate();
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight), [low, high] = RATIO[this.settings.quality];
     const fit = this.settings.quality === 'ultra' ? high : Math.max(1, Math.sqrt(PIXELS / (w * h)));
     this.renderer.setPixelRatio(Math.min(high, fit, Math.max(low, devicePixelRatio)) * this.scale);
@@ -381,13 +390,14 @@ export class CatViewer {
 
   // --- 設定 -----------------------------------------------------------------
 
-  setQuality(q: Quality): void {
+  setQuality(q: Quality): void | Promise<void> {
     this.settings.quality = q;
     this.scale = 1;
     this.slow = 0;
     this.light.setQuality(q);
-    this.cat.model.setQuality(q);
+    const ready = this.cat.model.setQuality(q);
     this.resize();
+    return ready;
   }
   /** 選んでいる画風。素材を読んでいる間は、まだ前の画風で描いている */
   get style(): Style { return this.style_; }
@@ -409,6 +419,9 @@ export class CatViewer {
         live = false;
         this.onStyle?.(null, style);
       }
+    } else if (style === 'real' && this.drawn !== 'real') {
+      // 中・低から画質を上げて写実に戻した直後の撮影も、毛が届いてから始める。
+      await this.cat.model.prepare?.('real');
     }
     // 待つ間にまた切り替えられていたら、最後に選んだほうに合わせる
     if (!this.ready.has(this.style_)) return;
@@ -426,10 +439,12 @@ export class CatViewer {
   }
 
   setLight(change: Partial<Pick<Settings, 'time' | 'light' | 'turn' | 'brightness'>>): void {
+    this.pausedFrame.invalidate();
     Object.assign(this.settings, change);
     this.applyLight();
   }
   setProps(on: boolean): void {
+    this.pausedFrame.invalidate();
     this.settings.props = on;
     this.stage.showProps(on);
   }
@@ -461,7 +476,7 @@ export class CatViewer {
     };
     const s = this.settings, { cat } = this;
     const quality = pick('quality', RATIO);
-    if (quality && quality !== s.quality) this.setQuality(quality);
+    if (quality && quality !== s.quality) await this.setQuality(quality);
     const time = pick('time', TIMES) ?? s.time, light = pick('light', RIGS) ?? s.light, turn = num('turn') ?? s.turn, brightness = num('bright') ?? s.brightness;
     if (time !== s.time || light !== s.light || turn !== s.turn || brightness !== s.brightness) this.setLight({ time, light, turn, brightness });
     if (q.has('props')) this.setProps(get('props') !== '0');
@@ -504,7 +519,7 @@ export class CatViewer {
         this.advance(1 / 120);
         if (!(i % 2) || i < n - 120) continue;
         this.renderer.updateFrame(1 / 60);
-        cat.model.updateVisual(1 / 60, (this.time += 1 / 60));
+        cat.model.updateVisual(1 / 60, (this.time += 1 / 60), true);
       }
       cat.debug.paused = true;
     }

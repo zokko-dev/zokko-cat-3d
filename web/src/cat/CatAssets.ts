@@ -112,9 +112,19 @@ function grow(fur: Pack<FurMeta>, mesh: Pack<MeshMeta>): Promise<Pack<FurMeta>> 
   });
 }
 
-/** 後回しにした毛の素材を読んで、assets に足す。戻せなければ null（毛の層で描ける） */
-export async function loadFur(base: string, assets: CatAssets): Promise<Pack<FurMeta> | null> {
-  return (assets.fur ??= await reader(base).pack<FurMeta>('fur').then((fur) => grow(fur, assets.mesh)).catch((e: unknown) => { console.error(e); return null; }));
+/** 複数の猫が同時に「高」に切り替わっても、復元する Worker は 1 つ。失敗したら次回は再試行する。 */
+const growing = new WeakMap<CatAssets, Promise<Pack<FurMeta> | null>>();
+export function loadFur(base: string, assets: CatAssets): Promise<Pack<FurMeta> | null> {
+  if (assets.fur) return Promise.resolve(assets.fur);
+  let p = growing.get(assets);
+  if (!p) {
+    p = reader(base).pack<FurMeta>('fur').then((fur) => grow(fur, assets.mesh))
+      .then((fur) => assets.fur = fur)
+      .catch((e: unknown) => { console.error(e); return null; })
+      .finally(() => growing.delete(assets));
+    growing.set(assets, p);
+  }
+  return p;
 }
 
 async function read(base: string, kit: Kit, onProgress?: (ratio: number) => void): Promise<CatAssets> {

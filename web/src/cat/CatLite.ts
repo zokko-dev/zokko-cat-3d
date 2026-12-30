@@ -53,11 +53,11 @@ export class CatLite {
   private get all(): Mesh[] { return [this.near, this.far, this.parts, this.eye]; }
 
   /** fat はふくらみ (m) */
-  setLook(look: CatLook, furLength: number, fat: number): void {
+  setLook(look: CatLook, furLength: number, fat: number, repaint = true): void {
     this.perCat.skin.setRGB(...COATS[look.coat].skin);
     this.perCat.furLength = furLength;
     this.perCat.fat = fat;
-    this.fresh = false;
+    if (repaint) this.fresh = false;
   }
 
   /** 距離の段階。もともと軽いので、描画品質を下げても、近くでは粗くしない（CatModel.updateLod） */

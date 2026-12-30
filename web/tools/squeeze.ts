@@ -1,5 +1,5 @@
 /** npm run build の仕上げ: dist/cat の mesh・lite・paint・motion を、中身を変えずに小さくまとめる。戻すのは src/cat/unpack.ts */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import type { Plugin } from 'vite';
@@ -11,16 +11,26 @@ type Part = [at: number, bytes: Size, count: number, tries: number[]];
 const SIZE: Record<string, Size> = { f4: 4, u4: 4, u2: 2, i2: 2, u1: 1 }, TYPES = { 1: Uint8Array, 2: Uint16Array, 4: Uint32Array } as const;
 const deflate = (b: Uint8Array) => deflateSync(b, { level: 9, memLevel: 9 });
 
-/** 目次から、配列の並びを読む。motion は動きごとに 1 コマの値の数が違うので、動きを 1 つの配列とみなす */
+/** 目次から、配列の並びを読む */
 function parts(meta: Record<string, unknown>): Part[] {
-  const { arrays, clips } = meta as { arrays?: Record<string, [string, number, number, number]>; clips?: Record<string, { offset: number; frames: number; move: number[] }> };
-  const all: Part[] = arrays
-    ? Object.values(arrays).map(([type, size, count, at]) => [at, SIZE[type], size * count, [1, size, 2, 3, 4, 6]])
-    : Object.values(clips!).map(({ offset, frames, move }) => [offset * 2, 2, move.length * frames, [1, move.length, frames]]);
+  const arrays = meta.arrays as Record<string, [string, number, number, number]>;
+  const all: Part[] = Object.values(arrays).map(([type, size, count, at]) => [at, SIZE[type], size * count, [1, size, 2, 3, 4, 6]]);
   return all.filter((p) => p[2]).sort((a, b) => a[0] - b[0]);
 }
 
 export function squeeze(src: ArrayBuffer, meta: Record<string, unknown>): { data: Uint8Array; lags: NonNullable<Squeezed['lags']> } {
+  // 動きは同じ部位の値が時間順に並ぶ。4 階差分にすると、滑らかな区間の上位バイトがほぼ 0 になる。
+  // 符号を畳む前に 16 ビットで折り返す。部位や動作の境目も同じ計算で元通りになる。
+  if (meta.clips) {
+    const v = new Int16Array(src).slice(), p = new Uint8Array(src.byteLength);
+    for (let pass = 0; pass < 4; pass++) for (let i = v.length - 1; i > 0; i--) v[i] -= v[i - 1];
+    for (let i = 0; i < v.length; i++) {
+      const z = (v[i] << 1) ^ (v[i] >> 15);
+      p[i] = z;
+      p[v.length + i] = z >>> 8;
+    }
+    return { data: deflate(p), lags: [[2, v.length, 1, 4]] };
+  }
   const lags: NonNullable<Squeezed['lags']> = [], out: Uint8Array[] = [];
   let at = 0;
   const put = (bytes: Size, count: number, tries: number[]) => {
@@ -47,8 +57,13 @@ export function squeezeAssets(): Plugin {
   let dir = '';
   return {
     name: 'squeeze-assets', apply: 'build',
-    configResolved(c) { dir = resolve(c.root, c.build.outDir, 'cat'); },
+    configResolved(c) {
+      dir = resolve(c.root, c.build.outDir, 'cat');
+      if (dir === resolve(c.publicDir, 'cat')) throw new Error('公開用の出力先と元の素材が同じです');
+    },
     async closeBundle() {
+      // 他のエンジン向けの GLB はブラウザーで使わない。public の原本は残す。
+      rmSync(`${dir}/kijishiro.glb`, { force: true });
       for (const name of ['mesh', 'lite', 'paint', 'motion']) {
         const bin = `${dir}/${name}.bin`, json = `${dir}/${name}.json`;
         if (!existsSync(bin)) continue;

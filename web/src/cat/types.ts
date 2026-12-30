@@ -44,16 +44,18 @@ export interface CatModelApi {
   readonly group: Object3D;
   readonly skeleton: Skeleton;
   readonly look: Readonly<CatLook>;
+  /** 姿勢か見た目が変わるたびに増える。一時停止中の再描画の判定に使う。 */
+  readonly visualVersion?: number;
   /** a→b を t(0-1) で補間した姿勢を骨へ書く。毎フレームのメモリ確保はしない */
   applyPose(a: Pose, b: Pose, t: number): void;
   setLook(look: Partial<CatLook>): void;
   /** その画風の素材と材質を用意し、描き始められたら返す。画面は止めない */
   prepare?(style: Style, onProgress?: (ratio: number) => void): Promise<void>;
-  setQuality(q: Quality): void;
+  setQuality(q: Quality): void | Promise<void>;
   /** 距離と画面の大きさで段階を選ぶ。見えないときは毛を止める */
   updateLod(camera: Camera, viewportHeight: number): void;
-  /** 毛の揺れ・風・濡れ具合など、毎フレームの見た目の更新 */
-  updateVisual(dt: number, time: number): void;
+  /** 描かずに時間だけ進めるときは simulateOnly で毛の揺れだけを更新する */
+  updateVisual(dt: number, time: number, simulateOnly?: boolean): void;
   /** 段階の切り替えを、待たずに終わらせる（撮影のため） */
   settle?(): void;
   compile(): Promise<void>;

@@ -12,7 +12,7 @@ npm install
 npm run dev        # http://127.0.0.1:5293/
 ```
 
-公開用に書き出すときは `npm run build`。`dist/` を、そのまま静的なファイルとして置けます。網目・動き・毛束の素材は、このとき中身を変えずに小さくまとまります。始めの 1 回に読む量は、写実で約 5 MB、絵画調で約 9 MB、軽量で約 1.5 MB です。
+公開用に書き出すときは `npm run build`。`dist/`（約 12 MB）を、そのまま静的なファイルとして置けます。ブラウザーで使わない GLB は出力から外し、網目と動きの素材は元の値に戻せる形で圧縮します。最初に読む猫の素材は写実の高・撮影用で約 4.9 MB、中・低で約 4.1 MB、絵画調で約 9.2 MB、軽量で約 1.2 MB です。スクリプトや通信時の圧縮は含みません。
 
 WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛は 1 本ずつではなく、層を重ねた表し方になります（毛の素材 `fur.bin` は読みません）。`?gl` を付けると、WebGL 2 を試せます。
 
@@ -75,6 +75,8 @@ await model.prepare('paint');                  // 素材と材質の用意。待
 model.setLook({ style: 'paint' });             // 戻すときは { style: 'real' }
 
 const light = await CatModel.load('/cat/', renderer, undefined, 'lite');      // 軽量だけを読んで始める
+const medium = await CatModel.load('/cat/', renderer, undefined, 'real', 'medium'); // 毛の層で始める
+await medium.setQuality('high');              // WebGPU では、ここで初めて毛 1 本ずつの素材を読む
 ```
 
 `prepare` を省いて `setLook` だけを呼んでも、用意ができたところで切り替わります。階調は、フィルム調の物を通すと色が薄くなるので、`StagePaint.ts` の `flat`（明るすぎる所を丸め、暗い時間だけ暗い所を締める）を勧めます。露出は `renderer.toneMappingExposure` に入れてください。白い毛が飛ばないように主光を抑える計算（`STYLE.cap`）が、この値を見ます。陰影の値は `CatPaint.ts` の `STYLE` にまとめてあります。
@@ -124,7 +126,7 @@ renderer.render(scene, camera);
 | `cat.setEmotion('curious')` | calm happy curious alert irritated hunting startled sleepy |
 | `cat.setCoat('mike')` | kijishiro kijitora black white chatora mike hachiware mainecoon |
 | `cat.model.setLook({ furLength: 3.8, eye: 'green', … })` | 見た目。項目は `types.ts` の `CatLook` |
-| `cat.model.setQuality('high')` | ultra high medium low。距離による切り替えの上限になる |
+| `await cat.model.setQuality('high')` | ultra high medium low。距離による切り替えの上限になる。追加の素材を待たずに描画を続けるなら `await` は省略できる |
 | `cat.place(x, y, z, 向き)` | 置き直す |
 
 速さの目安（m/s）は、忍び 0.22、歩き 0.48、小走り 0.95、走り 3.2、疾走 4.8 です。その間の値を渡すと、近い歩き方を選びます（1.6 を超えると走りになります）。
@@ -144,7 +146,7 @@ renderer.render(scene, camera);
 ## ほかのプロジェクトへ移す
 
 1. `src/cat/` をそのまま写す。`src/viewer/` は要りません。
-2. `public/cat/` を写す。残りは約 15 MB です。絵画調を使わないなら `paint*` の約 6 MB、軽量を使わないなら `lite*` の約 1 MB も除けます。軽量だけを使うなら、要るのは `lite*` `skeleton.json` `coat.json` `motion.*` だけです（`dist/cat/` の物で約 1.3 MB）。`npm run build` で出来る `dist/cat/` は、同じ中身の小さい版（約 10 MB）で、どちらも同じように読めます。毛の素材は Web Worker で元に戻すので、`src/cat/furWorker.ts` を扱えるまとめ役（Vite など）を使ってください。
+2. `public/cat/` を写す。残りは約 16 MB です。絵画調を使わないなら `paint*` の約 6 MB、軽量を使わないなら `lite*` の約 1 MB も除けます。軽量だけを使うなら、要るのは `lite*` `skeleton.json` `coat.json` `motion.*` だけです（`dist/cat/` の物で約 1.2 MB）。`npm run build` で出来る `dist/cat/` は、同じ中身の小さい版（約 10.6 MB）で、どちらも同じように読めます。毛の素材は Web Worker で元に戻すので、`src/cat/furWorker.ts` を扱えるまとめ役（Vite など）を使ってください。
 3. `three` 0.188.0 を入れる。ほかの依存はありません。版を変えたら、毛が出るかを必ず見てください（材質の内部の仕組みを使っているため）。
 4. `tsconfig.json` を `"moduleResolution": "bundler"` と `"allowImportingTsExtensions": true` にする。
 5. `World` を書いてつなぐ。
@@ -154,7 +156,8 @@ renderer.render(scene, camera);
 - 描画は `WebGPURenderer` です。`WebGLRenderer` では動きません。
 - 画素比が 1 の画面では `setPixelRatio(2)` にすると、毛先がなめらかになります。
 - 近くの毛は、画面に入っていてこちらを向いた毛だけを選び、1 本を最大 8 本に分けて描きます。描く本数は画質ごとに決まっているので、寄るほど細く密になります（`CatConfig.ts` の `TIERS`）。
-- 何匹出しても、素材と材質は共有します。毛を 1 本ずつ描く近くの猫だけ、1 匹あたり約 60 MB を GPU に持ちます。使い終わったら `model.dispose()` を呼んでください。
+- 素材や動作データは猫どうしで共有します。毛を 1 本ずつ描くときの作業用バッファは 1 匹あたり高で約 22 MB、撮影用で最大約 41 MB です。共有素材、テクスチャや影の地図は別です。いったん広げた配列は再利用するので、使い終わったら `model.dispose()` を呼んでください。
+- 圧縮した動きを配るときは、読み込むコードと `motion.json`、`motion.bin` を同じビルドから一緒に更新してください。
 - 1 枚の描画の間に `updateVisual` を 2 回以上呼ぶときは、その前に `renderer.updateFrame(dt)` が要ります。
 
 Unreal や Unity、Blender へは [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `kijishiro.glb`（体・97 骨・79 の動き・補正シェイプ）を使ってください。毛は 1 本ずつではなく、色を焼いた絵になります。
@@ -190,6 +193,7 @@ npm test                      # 足の滑り、階段と坂でのめり込み、
 npm run build
 npm run sheets                # 場面ごとの一覧画像を preview/ に作る（約 30 秒）
 node tools/measure.mjs        # 画質ごとの時間。--soak 60 でメモリの増え方
+node tools/check_work.mjs     # WebGPU で画質別の毛のバッファ容量、静止画撮影と一時停止の計算回数
 node tools/shoot.mjs 出力.jpg "clip=Walk&view=left&t=2:3:0.125"     # 止まった場面
 node tools/drive.mjs 出力.jpg "0:+D 1.5:Space" --t 0:3:0.25          # キー操作の流れ
 ```

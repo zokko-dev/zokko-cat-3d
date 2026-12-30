@@ -10,6 +10,7 @@ export const LAYERS: readonly Layer[] = ['bones', 'joints', 'wire', 'contacts', 
 const LINES = 4096;
 
 export class Debug {
+  version = 0;
   readonly on: Record<Layer, boolean> = { bones: false, joints: false, wire: false, contacts: false, ik: false, colliders: false };
   private readonly pos = new THREE.BufferAttribute(new Float32Array(LINES * 6), 3).setUsage(THREE.DynamicDrawUsage);
   private readonly col = new THREE.BufferAttribute(new Float32Array(LINES * 6), 3).setUsage(THREE.DynamicDrawUsage);
@@ -34,6 +35,7 @@ export class Debug {
   }
 
   set(layer: Layer, on: boolean): void {
+    this.version++;
     this.on[layer] = on;
     if (layer !== 'wire') return;
     // 猫の側は visible を段階の切り替えに使うので、こちらは layers で隠す

@@ -12,7 +12,7 @@ console.log('画質        合計     p95     CPU     GPU   Draw Call   ポリ�
 for (const q of (named.quality ?? 'ultra,high,medium,low').split(',')) {
   const r = await page.evaluate(async (q) => {
     const k = window.kiji;
-    k.setQuality(q);
+    await k.setQuality(q);
     await k.measure(20);
     return { ...(await k.measure(120)), hair: k.cat.model.stats().strands };
   }, q);
@@ -28,7 +28,7 @@ if (named.soak) {
   const cycle = (i) => page.evaluate(async (i) => {
     const k = window.kiji, at = (a, n = 1) => a[Math.floor(i / n) % a.length];
     k.look({ coat: at(['kijishiro', 'black', 'mike', 'white']), furLength: at([1, 3.8], 2) });
-    k.setQuality(at(['high', 'medium', 'low', 'ultra']));
+    await k.setQuality(at(['high', 'medium', 'low', 'ultra']));
     k.setLight({ time: at(['studio', 'evening', 'noon', 'night']) });
     k.cat.play(at(['Walk', 'Sit', 'Run', 'Idle', 'Groom']));
     k.setProps(i % 2 === 0);
@@ -42,5 +42,6 @@ if (named.soak) {
   console.log('終わり', JSON.stringify(await read()));
 }
 if (log.length) console.log([...new Set(log)].slice(0, 12).join('\n'));
+await page.evaluate(() => window.kiji.dispose());
 await browser.close();
 await close();

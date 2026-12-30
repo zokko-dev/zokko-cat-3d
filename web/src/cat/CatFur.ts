@@ -6,7 +6,7 @@
 import { BufferAttribute, BufferGeometry, DepthTexture, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter, OrthographicCamera, Scene, Sphere, Vector3, type DirectionalLight } from 'three';
 import { IndirectStorageBufferAttribute, NodeMaterial, RenderTarget, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import type { CatAssets } from './CatAssets';
-import { LONG, RISE, RUST } from './CatConfig';
+import { LONG, RISE, RUST, TIERS, strandCount } from './CatConfig';
 import { HairMaterial, belowBody, bodyMaterial, coatColor, type LookUniforms, type PerCat, type SkinMaterial } from './CatMaterials';
 import { T, byte, cover, hash, ss, type N } from './tsl';
 
@@ -20,13 +20,23 @@ const KIDS = 8;
 const BED = 0.3;
 /** 描く 1 かたまりの本数。小さな実体を何十万も並べるより速い */
 const BUNDLE = 64;
-const MAX_POINTS = 8;
+const SAMPLE_POINTS = 8; // 素材の色を照合する際の 1 本の点数
+const ROW_BITS = 4; // 帯 1 本の頂点番号に下位 4 ビットを使う（最大 8 点 × 左右）
+const HIGH_POINTS = TIERS.high.segments + 1;
+
 const read = (a: Float32Array | Uint32Array, size: number, type: string): N => storage(new StorageBufferAttribute(a, size), type).toReadOnly();
 /** 書き込める配列と、同じ物の読み取り専用の口 */
 const buffer = (n: number, size: number, type: string, whole = false) => {
   const a = new StorageBufferAttribute(whole ? new Uint32Array(n * size) : new Float32Array(n * size), size);
   return { w: storage(a, type) as N, r: storage(a, type).toReadOnly() as N, a };
 };
+/** 毎回書き直す配列。画質を上げたときだけ拡張し、読み書きの両方を新しい配列へ向ける */
+function reserve(b: ReturnType<typeof buffer>, count: number): void {
+  if (count <= b.a.count) return;
+  const old = b.a;
+  b.a = b.w.value = b.r.value = new StorageBufferAttribute(new Uint32Array(count * old.itemSize), old.itemSize);
+  old.dispose();
+}
 
 /** 何匹でも共有する、変わらない配列 */
 interface Shared {
@@ -70,7 +80,8 @@ function share(assets: CatAssets): Shared {
 function ribbon(s: Shared, segments: number): BufferGeometry {
   let g = s.ribbons.get(segments);
   if (!g) {
-    const row = (segments + 1) * 2, index = new Uint16Array(BUNDLE * segments * 6);
+    const row = 1 << ROW_BITS, index = new Uint16Array(BUNDLE * segments * 6);
+    if ((segments + 1) * 2 > row) throw new RangeError('毛の帯の頂点数が上限を超えています');
     for (let i = 0, o = 0; i < BUNDLE; i++) for (let k = 0; k < segments; k++) { const a = i * row + k * 2; index.set([a, a + 1, a + 2, a + 2, a + 1, a + 3], o); o += 6; }
     g = new BufferGeometry();
     g.setIndex(new BufferAttribute(index, 1));
@@ -100,14 +111,17 @@ export class CatFur {
   private readonly s: Shared;
   private readonly bones: StorageBufferAttribute;
   private readonly u = {
-    K: uniform(8, 'uint'), width: uniform(1), minPixels: uniform(1), length: uniform(1), soft: uniform(0), fade: uniform(1), rust: uniform(RUST), drawn: uniform(1), clip: uniform(new Matrix4()), eye: uniform(new Vector3()), puff: uniform(0), fat: uniform(0), grow: uniform(0), wind: uniform(0), dt: uniform(0), time: uniform(0), start: uniform(1),
+    K: uniform(HIGH_POINTS, 'uint'), width: uniform(1), minPixels: uniform(1), length: uniform(1), soft: uniform(0), fade: uniform(1), rust: uniform(RUST), drawn: uniform(1), clip: uniform(new Matrix4()), eye: uniform(new Vector3()), puff: uniform(0), fat: uniform(0), grow: uniform(0), wind: uniform(0), dt: uniform(0), time: uniform(0), start: uniform(1),
     world: uniform(new Matrix4()), toLight: uniform(new Matrix4()), range: uniform(1), span: uniform(1), texel: uniform(0.001), stage: uniform(new Matrix4()), stageSize: uniform(1), stageBias: uniform(0.0003),
   };
-  private readonly kernels: Record<'skin' | 'normal' | 'spring' | 'points' | 'none' | 'pick' | 'split' | 'shade' | 'color', N>;
+  private readonly kernels: Record<'skin' | 'normal' | 'spring' | 'points' | 'none' | 'split' | 'shade' | 'color', N>;
   private readonly shadow: { target: RenderTarget; scene: Scene; camera: OrthographicCamera; hair: Mesh<InstancedBufferGeometry, NodeMaterial>; body: Mesh };
   private readonly buffers: StorageBufferAttribute[];
-  private readonly color: StorageBufferAttribute;
+  private readonly points: ReturnType<typeof buffer>;
+  private readonly color: ReturnType<typeof buffer>;
+  private readonly lit: ReturnType<typeof buffer>;
   private readonly frame: N[];
+  private readonly simulation: N[];
   private readonly dir = new Vector3();
   private readonly bias = new Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
   private readonly makeShade: (outer: DepthTexture | null) => N;
@@ -121,11 +135,12 @@ export class CatFur {
     const s = (this.s = share(assets)), { meta } = assets.fur!, u = this.u, M = meta.count, one = uint(1);
     this.bones = new StorageBufferAttribute(boneMatrices, 4);
     const bones = storage(this.bones, 'vec4').toReadOnly(), weight = uniformArray(weights, 'float');
-    const pos = buffer(s.vertices, 4, 'vec4'), nrm = buffer(s.vertices, 4, 'vec4'), spring = buffer(meta.clumps * 3, 4, 'vec4'), points = buffer(M * MAX_POINTS, 4, 'uvec4', true), color = buffer(M * MAX_POINTS, 1, 'uint', true), lit = buffer(M * MAX_POINTS, 1, 'uint', true);
-    // 見える毛の番号と数、描く数（間接描画の引数）、[見える本数, 分ける数, 分ける割合]
-    const seen = buffer(M, 1, 'uint', true), counter = new StorageBufferAttribute(new Uint32Array(1), 1), found = storage(counter, 'uint').toAtomic() as N, call = new IndirectStorageBufferAttribute(new Uint32Array(5), 1), args = storage(call, 'uint') as N, split = buffer(3, 1, 'uint', true);
-    this.color = color.a;
-    this.buffers = [this.bones, pos.a, nrm.a, spring.a, points.a, color.a, lit.a, seen.a, counter, call, split.a];
+    const pos = buffer(s.vertices, 4, 'vec4'), nrm = buffer(s.vertices, 4, 'vec4'), spring = buffer(meta.clumps * 3, 4, 'vec4');
+    const high = strandCount(TIERS.high.strands, M), capacity = high * HIGH_POINTS;
+    const points = this.points = buffer(capacity, 4, 'uvec4', true), color = this.color = buffer(capacity, 1, 'uint', true), lit = this.lit = buffer(capacity, 1, 'uint', true);
+    // 見える毛の番号と数、描く数（間接描画の引数）、[見える本数, 分ける数, 分ける割合, 幅の補正]
+    const seen = buffer(M, 1, 'uint', true), counter = new StorageBufferAttribute(new Uint32Array(1), 1), found = storage(counter, 'uint').toAtomic() as N, call = new IndirectStorageBufferAttribute(new Uint32Array(5), 1), args = storage(call, 'uint') as N, split = buffer(4, 1, 'uint', true);
+    this.buffers = [this.bones, pos.a, nrm.a, spring.a, seen.a, counter, call, split.a];
     const eye = assets.skeleton.eye, along = (k: N) => float(k).div(float(u.K.sub(one)));
 
     // ---- 皮膚: 補正シェイプ → 目の大きさ → 骨
@@ -199,6 +214,10 @@ export class CatFur {
         const open = ao.mul(ss(-0.05, 1.05, h.div(high)).mul(0.86).add(0.14));
         points.w.element(i.mul(u.K).add(k)).assign(uvec4(floatBitsToUint(f.root.add(p)), n.bitOr(uint(open.clamp(0, 1).mul(255)).shiftLeft(uint(24)))));
       });
+      // 画面に入り、こちらを向いている毛だけを選ぶ。長い毛は、向こう側に生えていても輪郭の外へ出る
+      const here = points.w.element(i.mul(u.K)).toVar(), p = uintBitsToFloat(here.xyz).toVar(), tip = uintBitsToFloat(points.w.element(i.mul(u.K).add(u.K.sub(one))).xyz).toVar(), face = unpackUnorm4x8(here.w).xyz.mul(2).sub(1).normalize();
+      const out = (q: N) => { const c = u.clip.mul(vec4(q, 1)).toVar(); return max(c.x.abs(), c.y.abs()).sub(c.w); };
+      If(dot(face, u.eye.sub(p).normalize()).greaterThan(ss(0.012, 0.04, tip.sub(p).length()).mul(-0.35).sub(0.3)).and(min(out(p), out(tip)).lessThan(0.004)), () => { seen.w.element(T.atomicAdd(found.element(uint(0)), one)).assign(i); });
     });
     // ---- 毛の色（毛色を変えたときだけ計算する）。√ をかけて 8 ビットに。4 つめは太さ
     const paint = Fn(() => {
@@ -213,23 +232,19 @@ export class CatFur {
       });
     });
 
-    // ---- 画面に入り、こちらを向いている毛だけを選ぶ。長い毛は、向こう側に生えていても輪郭の外へ出る
-    const pick = Fn(() => {
-      const i = instanceIndex, here = points.r.element(i.mul(u.K)).toVar(), p = uintBitsToFloat(here.xyz).toVar(), tip = uintBitsToFloat(points.r.element(i.mul(u.K).add(u.K.sub(one))).xyz).toVar(), n = unpackUnorm4x8(here.w).xyz.mul(2).sub(1).normalize();
-      const out = (q: N) => { const c = u.clip.mul(vec4(q, 1)).toVar(); return max(c.x.abs(), c.y.abs()).sub(c.w); };
-      If(dot(n, u.eye.sub(p).normalize()).greaterThan(ss(0.012, 0.04, tip.sub(p).length()).mul(-0.35).sub(0.3)).and(min(out(p), out(tip)).lessThan(0.004)), () => { seen.w.element(T.atomicAdd(found.element(uint(0)), one)).assign(i); });
-    });
     const divide = Fn(() => {
       const n = T.atomicLoad(found.element(uint(0))).toVar(), r = u.drawn.div(float(n).max(1)).clamp(1, KIDS).toVar(), kids = uint(r.ceil()).toVar();
       args.element(uint(0)).assign(u.K.sub(one).mul(uint(BUNDLE * 6)));
       args.element(one).assign(n.mul(kids).add(uint(BUNDLE - 1)).div(uint(BUNDLE)));
-      [n, kids, floatBitsToUint(r)].forEach((v, k) => split.w.element(uint(k)).assign(v));
+      // 幅の補正は全頂点で同じ。1 枚につき一度だけ求める。
+      [n, kids, floatBitsToUint(r), floatBitsToUint(r.pow(-0.92))].forEach((v, k) => split.w.element(uint(k)).assign(v));
     });
 
     // ---- 帯: カメラを向き、画面上の幅は minPixels を下回らない（細すぎるぶんは被覆率で薄くする）
     const vAlong = varyingProperty('vec3', 'vAlong'), vNormal = varyingProperty('vec3', 'vNormal'), vColor = varyingProperty('vec4', 'vColor'), vLight = varyingProperty('vec2', 'vLight'), vSeed = varyingProperty('float', 'vSeed');
     const ribbonAt = (forShadow: boolean) => Fn(() => {
-      const row = u.K.mul(uint(2)), slot = instanceIndex.mul(uint(BUNDLE)).add(vertexIndex.div(row)).toVar(), within = vertexIndex.mod(row).toVar(), k = within.shiftRight(one).toVar(), side = float(within.bitAnd(one)).mul(2).sub(1), t = along(k);
+      // インデックスの下位 4 ビットは点番号と左右。区切りの数によらず同じ配置にする。
+      const slot = instanceIndex.mul(uint(BUNDLE)).add(vertexIndex.shiftRight(uint(ROW_BITS))).toVar(), k = vertexIndex.shiftRight(one).bitAnd(uint((1 << (ROW_BITS - 1)) - 1)).toVar(), side = float(vertexIndex.bitAnd(one)).mul(2).sub(1), t = along(k);
       const kids = split.r.element(uint(1)), kid = slot.mod(kids).toVar(), nth = slot.div(kids).toVar(), many = uintBitsToFloat(split.r.element(uint(2)));
       const first = (forShadow ? slot : seen.r.element(nth)).mul(u.K).toVar(), here = points.r.element(first.add(k)).toVar(), p = uintBitsToFloat(here.xyz).toVar(), point = (n: N) => uintBitsToFloat(points.r.element(first.add(n)).xyz);
       const dir = point(min(k.add(one), u.K.sub(one))).sub(point(select(k.equal(uint(0)), k, k.sub(one)))).normalize().toVar(), c = unpackUnorm4x8(color.r.element(first.add(k))).toVar(), n = unpackUnorm4x8(here.w).toVar(), face = n.xyz.mul(2).sub(1).normalize().toVar();
@@ -240,14 +255,14 @@ export class CatFur {
         const move = cross(face, way).mul(r(0)).add(way.mul(r(1).mul(2.2))).add(face.mul(r(2).mul(t).mul(0.7))).mul(wide.mul(t.mul(0.9).add(0.8)));
         p.addAssign(move.mul(select(kid.equal(uint(0)), 0, 1)));
         // 本数の変わり目で、増える毛は幅 0 から太っていく
-        real.mulAssign(many.pow(-0.92).mul(many.sub(float(kid)).clamp(0, 1)).mul(select(nth.lessThan(split.r.element(uint(0))), 1, 0)));
+        real.mulAssign(uintBitsToFloat(split.r.element(uint(3))).mul(many.sub(float(kid)).clamp(0, 1)).mul(select(nth.lessThan(split.r.element(uint(0))), 1, 0)));
         c.xyz.mulAssign(r(3).mul(0.07).add(1));
       }
       const eyeward = (forShadow ? modelWorldMatrixInverse.mul(vec4(cameraWorldMatrix.element(2).xyz, 0)).xyz : modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(p)).toVar();
       const pixel = forShadow ? u.texel : eyeward.length().mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y)), wide = max(real, pixel.mul(forShadow ? 1.2 : u.minPixels)).toVar(), edge = p.add(cross(dir, eyeward).normalize().mul(wide.mul(0.5).mul(side)));
       if (forShadow) return edge;
       const view = (d: N) => cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(d, 0))).xyz.normalize();
-      vAlong.assign(view(dir)); vNormal.assign(view(face)); vColor.assign(vec4(c.xyz.mul(c.xyz), real.div(wide))); vLight.assign(T.vec2(float(lit.r.element(first.add(k))).div(65535), n.w)); vSeed.assign(hash(first.add(kid)));
+      vAlong.assign(view(dir)); vNormal.assign(view(face)); vColor.assign(vec4(c.xyz.mul(c.xyz), real.div(wide))); vLight.assign(T.vec2(float(lit.r.element(nth.mul(u.K).add(k))).div(65535), n.w)); vSeed.assign(hash(first.add(kid)));
       return edge;
     })();
     const hair = new HairMaterial({ tangent: vAlong.normalize(), key: vLight.x, ambient: vLight.y, depth: vLight.y.oneMinus().mul(0.0035), gloss: 1, isKey: (l) => l === this.light });
@@ -259,7 +274,7 @@ export class CatFur {
       return mix(vec3(dot(vColor.xyz, vec3(0.2126, 0.7152, 0.0722))), vColor.xyz, 0.86);                                               // 毛の中と毛どうしの散乱で色が濃く出るぶんを、先に引いておく
     })();
     hair.side = DoubleSide;
-    this.hair = new Mesh(instanced(ribbon(s, MAX_POINTS - 1), M), hair);
+    this.hair = new Mesh(instanced(ribbon(s, HIGH_POINTS - 1), M), hair);
     this.hair.geometry.setIndirect(call);
 
     // ---- 毛の下の皮膚。舞台の影の地図には、毛の厚みだけふくらませて写す
@@ -279,7 +294,7 @@ export class CatFur {
     const depth = new DepthTexture(1, 1), target = new RenderTarget(1, 1, { count: 0, depthTexture: depth });
     depth.minFilter = depth.magFilter = NearestFilter;
     const depthOnly = (position: N) => { const m = new NodeMaterial(); m.positionNode = position; m.fragmentNode = vec4(0); m.side = DoubleSide; return m; };
-    const scene = new Scene(), camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2), hairDepth = new Mesh(instanced(ribbon(s, MAX_POINTS - 1), M), depthOnly(ribbonAt(true))), bodyDepth = new Mesh(s.body, depthOnly(Fn(() => surface(thick().mul(BED * 0.5)))()));
+    const scene = new Scene(), camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2), hairDepth = new Mesh(instanced(ribbon(s, HIGH_POINTS - 1), M), depthOnly(ribbonAt(true))), bodyDepth = new Mesh(s.body, depthOnly(Fn(() => surface(thick().mul(BED * 0.5)))()));
     for (const m of [hairDepth, bodyDepth]) { m.frustumCulled = m.matrixWorldAutoUpdate = m.matrixAutoUpdate = false; scene.add(m); }
     this.shadow = { target, scene, camera, hair: hairDepth, body: bodyDepth };
     // 手前の毛からの距離で光が弱まる。毛束の間には光が残り、奥ほど暗い
@@ -294,7 +309,10 @@ export class CatFur {
     this.mapSize = size;
     /** outer: 舞台の影の地図（箱や柱の影）。1 つ前のフレームの物を、毛並みの少し外の点で読む。毛の画素ごとに読むより、はるかに軽い */
     this.makeShade = (outer) => Fn(() => {
-      const i = instanceIndex, here = points.r.element(i).toVar(), p = uintBitsToFloat(here.xyz).toVar(), turn = hash(i.div(u.K)).mul(Math.PI * 2).toVar(), light = fall(u.toLight.mul(vec4(p, 1)).xyz.toVar(), turn).toVar();
+      const nth = instanceIndex.div(u.K).toVar();
+      If(nth.greaterThanEqual(split.r.element(uint(0))), () => { T.Return(); });
+      const strand = seen.r.element(nth).toVar(), i = strand.mul(u.K).add(instanceIndex.mod(u.K)).toVar();
+      const here = points.r.element(i).toVar(), p = uintBitsToFloat(here.xyz).toVar(), turn = hash(strand).mul(Math.PI * 2).toVar(), light = fall(u.toLight.mul(vec4(p, 1)).xyz.toVar(), turn).toVar();
       if (outer) {
         const n = unpackUnorm4x8(here.w).xyz.mul(2).sub(1), q = u.stage.mul(u.world.mul(vec4(p.add(n.mul(0.012)), 1))).toVar(), wide = u.stageSize, open = float(0).toVar(), stage = T.texture(outer);
         for (let k = 0; k < 4; k++) {
@@ -303,14 +321,15 @@ export class CatFur {
         }
         light.mulAssign(open.div(4));
       }
-      lit.w.element(i).assign(uint(light.mul(65535)));
+      lit.w.element(instanceIndex).assign(uint(light.mul(65535)));
     });
     const kernel = (f: N, count: number, name: string) => f().compute(count).setName(name);
     this.kernels = {
       skin: kernel(skin, s.vertices, '皮膚'), normal: kernel(normal, s.vertices, '法線'), spring: kernel(swing, meta.clumps, '毛束の揺れ'),
-      points: kernel(curve, M, '毛の点'), none: kernel(Fn(() => { T.atomicStore(found.element(uint(0)), uint(0)); }), 1, '数え直し'), pick: kernel(pick, M, '見える毛'), split: kernel(divide, 1, '分ける数'), shade: kernel(this.makeShade(null), M, '毛の影'), color: kernel(paint, M, '毛の色'),
+      points: kernel(curve, high, '毛の点'), none: kernel(Fn(() => { T.atomicStore(found.element(uint(0)), uint(0)); }), 1, '数え直し'), split: kernel(divide, 1, '分ける数'), shade: kernel(this.makeShade(null), capacity, '毛の影'), color: kernel(paint, high, '毛の色'),
     };
-    this.frame = [this.kernels.skin, this.kernels.normal, this.kernels.spring, this.kernels.points, this.kernels.none, this.kernels.pick, this.kernels.split];
+    this.simulation = [this.kernels.skin, this.kernels.normal, this.kernels.spring];
+    this.frame = [...this.simulation, this.kernels.none, this.kernels.points, this.kernels.split];
   }
 
   get available(): number { return this.s.col.value.count / 4; }
@@ -349,23 +368,36 @@ export class CatFur {
     this.hair.geometry.instanceCount = 1;                                                                                               // 数は間接描画の引数が決める。0 だと three が描画を飛ばす
     // 影の地図は半分の本数でも形が変わらない
     this.shadow.hair.geometry.instanceCount = Math.ceil(n * 0.5);
-    this.kernels.points.count = this.kernels.pick.count = n * BUNDLE;
+    this.kernels.points.count = n * BUNDLE;
     this.kernels.shade.count = n * BUNDLE * K;
+    if (n * BUNDLE * K > this.points.a.count) {
+      // 撮影用まで一度に広げ、カメラの移動で何度も確保し直さない
+      const size = this.available * K;
+      reserve(this.points, size);
+      reserve(this.color, size);
+      reserve(this.lit, size);
+      this.colored = 0;
+    }
     if (this.shadow.target.width !== shadow) { this.shadow.target.setSize(shadow, shadow); this.mapSize.value = shadow; }
   }
 
   /** center, radius: 世界の座標での体の包む球 */
-  update(renderer: WebGPURenderer, world: Matrix4, center: Vector3, radius: number, f: FurState, dt: number, time: number): void {
+  update(renderer: WebGPURenderer, world: Matrix4, center: Vector3, radius: number, f: FurState, dt: number, time: number, simulateOnly = false): void {
     const u = this.u, sh = this.shadow;
     this.bones.needsUpdate = true;
     u.world.value.copy(world);
     u.length.value = f.length; u.fat.value = f.fat; u.puff.value = f.puff; u.grow.value = f.eyeGrow; u.wind.value = f.wind;
     u.dt.value = Math.min(dt, 1 / 30);
     u.time.value = time;
+    if (simulateOnly) {
+      renderer.compute(this.simulation);
+      u.start.value = 0;
+      return;
+    }
     // 色は、描く本数が増えたときと毛色を変えたときだけ
     const n = this.kernels.points.count as number;
     if (this.colored < n) {
-      this.kernels.color.count = this.colored = Math.min(this.available, Math.max(n, 65536));
+      this.kernels.color.count = this.colored = Math.min(this.available, Math.floor(this.color.a.count / u.K.value), Math.max(n, 65536));
       renderer.compute(this.kernels.color);
     }
     renderer.compute(this.frame);
@@ -411,15 +443,22 @@ export class CatFur {
 
   /** 確認用: はじめの n 点の色（√ をかけた rgb）。素材と同じ 1 本 8 点で、束の中でならす前の色 */
   async readColors(renderer: WebGPURenderer, n: number): Promise<number[]> {
-    const K = this.u.K.value;
-    this.u.K.value = MAX_POINTS;
-    this.u.soft.value = 0;
-    this.u.rust.value = 1;
-    renderer.compute(this.kernels.color);
-    this.u.rust.value = RUST;
-    this.u.K.value = K;
-    this.colored = 0;
-    const bytes = new Uint8Array((await renderer.getArrayBufferAsync(this.color)) as ArrayBuffer);
+    if (n === 0) return [];
+    const { K, soft, rust } = this.u, before = [K.value, soft.value, rust.value];
+    const count = Math.ceil(n / SAMPLE_POINTS);
+    if (!Number.isInteger(n) || n < 0 || count > this.available) throw new RangeError('毛の点数が素材の範囲を超えています');
+    reserve(this.color, count * SAMPLE_POINTS);
+    this.kernels.color.count = count;
+    try {
+      K.value = SAMPLE_POINTS;
+      soft.value = 0;
+      rust.value = 1;
+      renderer.compute(this.kernels.color);
+    } finally {
+      [K.value, soft.value, rust.value] = before;
+      this.colored = 0;
+    }
+    const bytes = new Uint8Array(await renderer.getArrayBufferAsync(this.color.a, null, 0, n * 4));
     return Array.from({ length: n * 3 }, (_, i) => bytes[Math.floor(i / 3) * 4 + (i % 3)] / 255);
   }
 
@@ -429,5 +468,6 @@ export class CatFur {
     for (const m of [this.hair, this.body, this.shadow.hair, this.shadow.body]) (m.material as NodeMaterial).dispose();
     for (const k of Object.values(this.kernels)) k.dispose();
     for (const b of this.buffers) b.dispose();
+    for (const b of [this.points, this.color, this.lit]) b.a.dispose();
   }
 }

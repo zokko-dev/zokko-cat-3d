@@ -11,8 +11,17 @@ const json = (name: string) => JSON.parse(new TextDecoder().decode(file(name)));
 test.each(['mesh', 'lite', 'paint', 'motion'])('%s: まとめて戻すと元と同じ', async (name) => {
   const raw = file(`${name}.bin`), { data, lags } = squeeze(raw.buffer, json(`${name}.json`)), back = await unpack(new Uint8Array(data).buffer, { lags });
   expect(data.length).toBeLessThan(raw.length * 0.6);
+  if (name === 'motion') expect(data.length).toBeLessThan(raw.length * 0.25);
   expect(Buffer.compare(new Uint8Array(back), raw)).toBe(0);
   expect(await unpack(raw.buffer, {})).toBe(raw.buffer);
+});
+
+test('動きの 4 階差分は符号の境界や 16 ビットの折り返しでも元通りになる', async () => {
+  const values = new Int16Array([-32768, 32767, -1, 0, 1, 32767, 32767, -32768, -32768]);
+  const { data, lags } = squeeze(values.buffer, { clips: {} });
+  const back = await unpack(new Uint8Array(data).buffer, { lags });
+  expect(new Int16Array(back)).toEqual(values);
+  expect(values[1]).toBe(32767);
 });
 
 test('毛: 照合に通り、目次どおりの大きさになる', () => {

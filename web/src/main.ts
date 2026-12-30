@@ -50,7 +50,7 @@ async function start(): Promise<void> {
   const asked = query.get('style') ?? '', style = Object.hasOwn(STYLES, asked) ? (asked as Style) : 'real';
   if (style === 'paint') import('./cat/CatPaint').then((m) => m.loadPaint('./cat/')).catch(() => { /* 使うときにもう一度読む */ });      // 体と並べて先に読み始める
   await viewer.load(async (stage, renderer) => {
-    const model = await CatModel.load('./cat/', renderer, (r) => tell(r * 0.8, t.loadingBody), style);
+    const model = await CatModel.load('./cat/', renderer, (r) => tell(r * 0.8, t.loadingBody), style, viewer.settings.quality);
     model.keyLight = viewer.light.key;
     tell(0.82, t.loadingMotion);
     return Cat.create(model, stage, './cat/');

@@ -134,7 +134,17 @@ export function parseMotion(f: MotionFile, bin: ArrayBuffer): Motion {
     clips: new Map(Object.entries(f.clips).map(([k, c]) => [k, new Clip(k, c, at, data, f.fps)])),
   };
 }
-export async function loadMotion(base: string): Promise<Motion> {
+// 再生位置やブレンドは猫ごと。読み取り専用のクリップと歩容の表は読み込み中から共有する。
+const motions = new Map<string, Promise<Motion>>();
+export function loadMotion(base: string): Promise<Motion> {
+  let p = motions.get(base);
+  if (!p) {
+    motions.set(base, (p = readMotion(base)));
+    p.catch(() => motions.delete(base));
+  }
+  return p;
+}
+async function readMotion(base: string): Promise<Motion> {
   const get = async (n: string) => {
     const r = await fetch(base + n);
     if (!r.ok) throw new Error(`${n}: ${r.status}`);

@@ -282,12 +282,12 @@ export class CatPaint {
   }
 
   /** fat はふくらみ (m)、eyeGrow は子猫の目の足し分 */
-  setLook(look: CatLook, furLength: number, fat: number, eyeGrow: number): void {
+  setLook(look: CatLook, furLength: number, fat: number, eyeGrow: number, repaint = true): void {
     const u = this.u, ramp = EYES[look.eye].ramp;
     u.length.value = furLength; u.fat.value = fat; u.eyeGrow.value = eyeGrow;
     u.own.value = ramp ? 0 : 1;
     if (ramp) [[2, 0.16], [2, 0.75], [1, 1], [0, 1.12]].forEach(([i, k], j) => u.ramp[j].fromArray(ramp[i] as unknown as number[]).multiplyScalar(k));
-    this.bake.set(look);
+    if (repaint) this.bake.set(look);
     this.split = furLength > 1.5 ? 3 : 1;
     this.density = Math.min(1.25, 0.4 + 0.8 * look.furDensity);
     this.show(this.tier);

@@ -140,14 +140,16 @@ export class Stage implements World {
   private floorOcclusion(p: N): N {
     return Fn(() => {
       const out = float(1).toVar();
-      for (const s of SOLIDS) {
-        const q = local(p, s), h = s.y2 === undefined ? float(s.y1) : heightAt(s, q.x.clamp(-s.hx, s.hx));
-        const e = s.round ? null : vec2(q.x.abs().sub(s.hx), q.z.abs().sub(s.hz));
-        const d = (e ? max(e, 0).length() : q.xz.length().sub(s.hx)).max(1e-4);
-        // 無限に長い壁の立体角に、壁の幅で頭打ちをかける
-        const wide = Math.min(s.hx, s.hz) * 2;
-        out.mulAssign(float(1).sub(float(0.5).mul(float(1).sub(d.div(d.mul(d).add(h.mul(h)).sqrt()))).mul(float(wide).div(d.add(wide))).mul(this.shown)));
-      }
+      If(this.shown.greaterThan(0), () => {
+        for (const s of SOLIDS) {
+          const q = local(p, s), h = s.y2 === undefined ? float(s.y1) : heightAt(s, q.x.clamp(-s.hx, s.hx));
+          const e = s.round ? null : vec2(q.x.abs().sub(s.hx), q.z.abs().sub(s.hz));
+          const d = (e ? max(e, 0).length() : q.xz.length().sub(s.hx)).max(1e-4);
+          // 無限に長い壁の立体角に、壁の幅で頭打ちをかける
+          const wide = Math.min(s.hx, s.hz) * 2;
+          out.mulAssign(float(1).sub(float(0.5).mul(float(1).sub(d.div(d.mul(d).add(h.mul(h)).sqrt()))).mul(float(wide).div(d.add(wide)))));
+        }
+      });
       return out;
     })();
   }

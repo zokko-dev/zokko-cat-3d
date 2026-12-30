@@ -110,5 +110,9 @@ export const TIERS: Record<Quality, Tier> = {
   low: { fur: 'baked', strands: 0, drawn: 0, segments: 0, minPixels: 1, shadow: 0, shells: 0 },
 };
 export const ORDER: readonly Quality[] = ['ultra', 'high', 'medium', 'low'];
+/** 距離による毛の本数の変化をまとめる。作業用の配列の大きさもこの単位にそろえる。 */
+export function strandCount(wanted: number, available: number): number {
+  return Math.min(Math.round(wanted / 2048) * 2048, available);
+}
 /** 画面上の猫の高さ (px) がこれを下回ったら、次の段階へ落とす。戻すときは 1.15 倍 */
 export const LOD_PIXELS: readonly [high: number, medium: number, low: number] = [420, 190, 56];
