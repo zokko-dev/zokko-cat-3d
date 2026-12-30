@@ -1,5 +1,5 @@
 /** 行動：動作の一覧と、何もしていないときに次の仕草を選ぶ仕組み。性格・気分・疲れ・直前にしたことで確率を変え、間隔をそろえない。 */
-import type { Emotion } from './types.ts';
+import type { Emotion, World } from './types.ts';
 import { type Act, HOLD, type Motion, type Stance } from './CatAnimation.ts';
 import { type Dice, TAU, clamp, lerp } from './CatMath.ts';
 
@@ -30,8 +30,19 @@ export const ACTS: Act[] = [
   act('Crouch', 'stand', 'Crouch', { secs: [2, 5], blend: 0.5 }),
   act('Knead', 'stand', 'Knead', { secs: [5, 12], blend: 0.6, tail: 0.5 }),
   act('ScratchFloor', 'stand', 'Scratch_Floor', { secs: [2.5, 5], blend: 0.5 }),
-  act('Eat', 'stand', 'Eat', { secs: [5, 10], blend: 0.6, tail: 0.4 }),
-  act('Drink', 'stand', 'Drink', { secs: [5, 9], blend: 0.6, tail: 0.4 }),
+  act('Eat', 'stand', ['Eat_Start', 'Eat', 'Eat_End'], { secs: [7, 24], whole: true, tail: 0.15 }),
+  act('Drink', 'stand', ['Drink_Start', 'Drink', 'Drink_End'], { secs: [6, 16], whole: true, tail: 0.15 }),
+  act('Dig', 'stand', 'Dig', { secs: [3, 8], whole: true, blend: 0.4 }),
+  act('Toilet', 'stand', ['Toilet_Down', 'Toilet', 'Toilet_Up'], { secs: [9, 20], whole: true, blend: 0.4, taut: 5 }),
+  act('Cover', 'stand', 'Cover', { secs: [4, 10], whole: true, blend: 0.4 }),
+  act('Rub', 'stand', 'Rub_Cheek_L', { life: 0.1 }),
+  act('Rub', 'stand', 'Rub_Cheek_R', { life: 0.1 }),
+  act('TailQuiver', 'stand', 'Tail_Quiver', { life: 0.35, turn: 0.3, taut: 5 }),
+  act('HeadShake', 'stand', 'Head_Shake', { life: 0, blend: 0.16 }),
+  act('PawShake', 'stand', 'Paw_Shake', { life: 0.15 }),
+  act('Sneeze', 'stand', 'Sneeze', { life: 0, blend: 0.16 }),
+  act('Hairball', 'stand', 'Hairball', { life: 0, lock: true }),
+  act('Flehmen', 'stand', 'Flehmen', { life: 0.1 }),
   act('ScratchWall', 'stand', ['Scratch_Post_Start', 'Scratch_Post', 'Scratch_Post_End'], { secs: [3, 5.5], tail: 0.3 }),
   act('Climb', 'stand', ['Climb_Start', 'Climb_Up', 'Climb_Idle', 'Climb_Down', 'Climb_JumpOff'], {
     lock: true,
@@ -46,6 +57,7 @@ export const ACTS: Act[] = [
   act('Yawn', 'sit', 'Yawn', { life: 0 }),
   act('BlinkSlow', 'sit', 'Blink_Slow', { life: 0.2 }),
   act('Purr', 'sit', 'Purr', { secs: [6, 14] }),
+  act('Chatter', 'sit', 'Chatter', { life: 0.1, tail: 0, taut: 1.6 }),
   // 片手を大きく振りかぶってはたく。狙いを見すえている間は、まばたきをしない（life を 0.2 以下に）
   act('PawSlap', 'stand', 'Paw_Slap_L', { life: 0.15, blend: 0.1, ...SLAP }),
   act('PawSlap', 'stand', 'Paw_Slap_R', { life: 0.15, blend: 0.1, ...SLAP }),
@@ -68,6 +80,10 @@ interface Mind {
   tired: number;
   dirty: number;
   bored: number;
+  /** 空腹、のどの渇き、トイレに行きたい度合い */
+  hungry: number;
+  thirsty: number;
+  urge: number;
   mood: Emotion;
 }
 type Weigh = (m: Mind) => number;
@@ -84,6 +100,16 @@ const GESTURES: Record<Stance, [string, Weigh, number][]> = {
     ['Knead', (m) => 0.05 + 0.5 * +(m.mood === 'happy'), 150],
     ['wander', (m) => (0.6 + 1.4 * m.bored + 0.8 * +(m.mood === 'curious')) * (1 - 0.7 * m.tired), 25],
     ['visit', (m) => (0.35 + 1.6 * m.bored + 0.6 * +(m.mood === 'curious')) * (1 - 0.8 * m.tired), 210],
+    ['Eat', (m) => 5 * m.hungry ** 3, 90],
+    ['Drink', (m) => 4 * m.thirsty ** 3, 90],
+    ['Toilet', (m) => 9 * m.urge ** 4, 200],
+    ['Rub', (m) => 0.7 + 1.4 * +(m.mood === 'happy'), 90],
+    ['TailQuiver', (m) => 0.03 + 0.9 * +(m.mood === 'happy'), 90],
+    ['HeadShake', () => 0.2, 80],
+    ['PawShake', () => 0.05, 200],
+    ['Sneeze', () => 0.05, 240],
+    ['Flehmen', (m) => 0.04 * up('curious', m, 4), 240],
+    ['Hairball', () => 0.012, 900],
     ['sit', (m) => 2.2 + m.tired, 0],
     ['lie', (m) => 0.12 + 1.8 * m.tired ** 2, 0],
     ['Crouch', (m) => +(m.mood === 'hunting') * 4, 12],
@@ -99,7 +125,8 @@ const GESTURES: Record<Stance, [string, Weigh, number][]> = {
     ['LookAround', (m) => 0.7 * up('alert', m, 2) * up('curious', m, 2), 30],
     ['LookUp', () => 0.25, 45],
     ['Purr', (m) => +(m.mood === 'happy') * 0.8, 60],
-    ['stand', (m) => 0.6 + 2 * m.bored * (1 - m.tired), 0],
+    ['Chatter', (m) => 0.04 + 1.6 * +(m.mood === 'hunting') + 0.15 * +(m.mood === 'curious'), 60],
+    ['stand', (m) => 0.6 + 2 * m.bored * (1 - m.tired) + 4 * Math.max(m.hungry, m.thirsty, m.urge) ** 3, 0],
     ['lie', (m) => 0.25 + 1.6 * m.tired ** 2, 0],
   ],
   lie: [
@@ -127,11 +154,16 @@ const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl
 /** 毛づくろいは、手・顔・脇腹・脚と、短い間をはさんでひとしきり続ける */
 const WASH = ['Groom', 'Groom', 'WashFace'];
 
+/** 間を置かずに続ける用事：穴の上へ進んでしゃがむ、向き直って砂をかける */
+const SOON: Record<string, true> = { squat: true, bury: true };
+
 /** クリップではなく、舵や視線で行う仕草 */
 const OWN = new Set(['wander', 'visit', 'LookAround']);
+/** 決まった場所へ行って行う用事と、その場所の種類。近くに無ければ選ばない */
+export const PLACE: Record<string, World['spots'][number]['kind']> = { Eat: 'food', Drink: 'water', Toilet: 'toilet', Rub: 'scratch' };
 
 export class Mindset {
-  readonly mind: Mind = { tired: 0.25, dirty: 0.4, bored: 0, mood: 'calm' };
+  readonly mind: Mind = { tired: 0.25, dirty: 0.4, bored: 0, hungry: 0.45, thirsty: 0.4, urge: 0.2, mood: 'calm' };
   /** 性格。0-1 */ readonly nature = { lazy: 0.5, clean: 0.6, curious: 0.6 };
   private clock = 0;
   private next = 4;
@@ -149,9 +181,10 @@ export class Mindset {
   constructor(
     private dice: Dice,
     private M: Motion,
+    /** その種類の場所が、歩いて行ける所にあるか */ private near: (kind: World['spots'][number]['kind']) => boolean = () => false,
   ) {}
   reset() {
-    Object.assign(this.mind, { tired: 0.25, dirty: 0.4, bored: 0 });
+    Object.assign(this.mind, { tired: 0.25, dirty: 0.4, bored: 0, hungry: 0.45, thirsty: 0.4, urge: 0.2 });
     this.clock = 0;
     this.next = 4;
     this.seen.clear();
@@ -188,6 +221,10 @@ export class Mindset {
   did(a: Act) {
     this.seen.set(a.name, this.clock);
     this.seen.set(a.clips[0], this.clock);
+    const m = this.mind;
+    if (a.name === 'Eat') [m.hungry, m.thirsty, m.urge] = [0, clamp(m.thirsty + 0.3), clamp(m.urge + 0.3)];
+    if (a.name === 'Drink') [m.thirsty, m.urge] = [0, clamp(m.urge + 0.25)];
+    if (a.name === 'Toilet') m.urge = 0;
     if (a.stance === 'sit' && /Groom|Wash/.test(a.name)) {
       if (this.clock > this.bout) this.bout = this.clock + this.dice.range(18, 80);
       this.mind.dirty = clamp(this.mind.dirty - 0.09);
@@ -209,6 +246,9 @@ export class Mindset {
     m.tired = clamp(m.tired + h * (asleep ? -1 / 170 : speed > 2 ? 1 / 90 : lerp(1 / 2400, 1 / 900, nature.lazy)));
     m.dirty = clamp(m.dirty + (h * nature.clean) / 260);
     m.bored = clamp(m.bored + (speed > 0.1 ? -h / 6 : h / 80));
+    m.hungry = clamp(m.hungry + h / 420);
+    m.thirsty = clamp(m.thirsty + h / 480);
+    m.urge = clamp(m.urge + h / 900);
     if (stance !== this.stance) {
       this.was = this.stance;
       this.stance = stance;
@@ -221,7 +261,7 @@ export class Mindset {
     // 間は、前の仕草が終わったときに決める
     if (!this.idle) {
       this.idle = true;
-      this.next = Math.max(this.next, this.clock + (this.plan.length || this.clock < this.bout ? dice.range(0.35, 2.2) : this.pause(stance)));
+      this.next = Math.max(this.next, this.clock + (this.plan[0] in SOON ? dice.range(0.1, 0.4) : this.plan.length || this.clock < this.bout ? dice.range(0.35, 2.2) : this.pause(stance)));
     }
     if (this.clock < this.next) return null;
     this.next = this.clock + this.pause(stance);
@@ -237,6 +277,7 @@ export class Mindset {
           const ago = this.clock - (this.seen.get(n) ?? -999);
           k *= 1 - 0.95 * Math.exp(-ago / fade);
           if (!OWN.has(n) && !this.find(n)) k = 0;
+          if (n in PLACE && k > 0 && (this.clock < this.pinned || !this.near(PLACE[n]))) k = 0;
           if (OWN.has(n) && n !== 'LookAround' && this.clock < this.pinned) k = 0;
         }
         return n === this.last ? k * 0.2 : k;

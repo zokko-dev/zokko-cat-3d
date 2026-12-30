@@ -30,6 +30,8 @@ if __name__=='__main__':
     for pb in rig.pose.bones: pb.rotation_mode='QUATERNION'
     for b,p,v in(('ribcage','breathe',0.),('head','pupil',.34)):
         if p not in rig.pose.bones[b]: rig.pose.bones[b][p]=v
+    for m in bpy.data.meshes:                                                                 # 息を吐ききって腹を締めるときは、負の値で脇腹がへこむ
+        if m.shape_keys and 'breathe' in m.shape_keys.key_blocks: m.shape_keys.key_blocks['breathe'].slider_min=-1.
     if '--nocompute' not in av: compute()
     ls=only or [f[:-4] for f in sorted(os.listdir(os.path.join(BD,PX+'clips'))) if f.endswith('.npz') and f[0]!='_']; order=[]
     try: order=json.load(open(os.path.join(HERE,'clip_order.json')))

@@ -38,6 +38,7 @@ const top = (s: Solid, lx: number) => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1
 const height = (solids: readonly Solid[], x: number, z: number) => {
   let y = 0;
   for (const s of solids) {
+    if (s.surface === 'dish') continue; // 器の中は空いている。食べるときは、口が縁より下へ入る
     const c = Math.cos(s.yaw),
       n = Math.sin(s.yaw),
       dx = x - s.x,

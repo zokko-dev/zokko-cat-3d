@@ -68,10 +68,13 @@ MOUTH=np.array(META['mouth'])-H['head']
 def mouth_to(C,target,p,y=0,r=0):
     """口先が target に来るよう頭を置く"""
     C['hd_q']=E(p,y,r); C['hd_p']=np.asarray(target,float)-q2m(C['hd_q'])@MOUTH; return C
-def reach_head(C):
-    """首の届かないぶん胸を、背骨の届かないぶん腰を、頭の方へ寄せる（顔を床・皿・体へ近づける姿勢で使う）"""
-    d=C['hd_p']-C['che_p']-q2m(C['che_q'])@(H['neck_01']-H['chest']); C['che_p']=C['che_p']+d*max(0,1-.95*NECK.L/np.linalg.norm(d))
+def reach_head(C,soft=0.):
+    """首の届かないぶん胸を、背骨の届かないぶん腰を、頭の方へ寄せる（顔を床・皿・体へ近づける姿勢で使う）。soft:胴が引かれ始める所を、この割合の幅でなめらかにする"""
+    d=C['hd_p']-C['che_p']-q2m(C['che_q'])@(H['neck_01']-H['chest']); k=1-.95*NECK.L/np.linalg.norm(d); C['che_p']=C['che_p']+d*(max(0,k) if soft<=0 else soft*np.logaddexp(0,k/soft))
     d=C['che_p']-C['pel_p']-q2m(C['pel_q'])@(H['spine_01']-H['pelvis']); C['pel_p']=C['pel_p']+d*max(0,1-.985*SPINE.L/np.linalg.norm(d)); return C
+def bear(C,u,plan,lead=.24,after=.20):
+    """足を上げる前に、反対側の足へ体重を移しきり、下ろしてから戻す。plan=[(上げ始め, 下ろし終わり, 横へ移す量（+ が左。右足を上げるとき +）)]。胸は腰より少なく、頭はほとんど動かさず、同時に少し前へ出る"""
+    d=[x*ss(a-lead,a+.01,u)*(1-ss(b-.03,b+after,u)) for a,b,x in plan]; x=sum(d); y=-.35*sum(abs(v) for v in d); add(C,pel_p=(x,y,-.10*abs(x)),che_p=(.75*x,y,-.06*abs(x)),hd_p=(.2*x,y,0)); return C
 def steps(u,p,q,plan):
     """足の踏み替えの列。plan=[(始まり, 終わり, 行き先, 向き, 途中のふくらみ)]。戻り値=(位置, 向き, いま宙にある割合)"""
     air=0.

@@ -42,7 +42,7 @@ cd web && npm run assets       # ブラウザ用の素材
 | `catpose.py` | 制御値から骨を解く。脚の折りたたみ、背骨の弧、肩甲骨の滑り |
 | `loco.py` | 歩き・小走り・走り・疾走。足の順番、接地、かかとの曲がり |
 | `poses.py` | 座る・伏せる・香箱・丸まる・横倒し・仰向け |
-| `clips*.py` | 動き。前足の動作（片手の大きな猫パンチ、立ち上がっての連打）は `clips_paw.py` |
+| `clips*.py` | 動き。前足の動作（片手の大きな猫パンチ、立ち上がっての連打）は `clips_paw.py`、食事は `clips_meal.py`、トイレは `clips_toilet.py`、くしゃみ・こすりつけなどは `clips_react.py` |
 | `dynamics.py` | 体の遅れ、尾・耳・腹の揺れ |
 | `cordef.py` | 補正シェイプが効く条件 |
 
@@ -61,6 +61,7 @@ uv run --python 3.12 --with numpy python qa/check_clips.py Walk Sit
 |---|---|
 | `qa/check_clips.py` | 足滑り、床へのめり込み、関節の可動域、急な動き、つなぎ目 |
 | `qa/check_anatomy.py` | 膝とかかとの曲がり方、背骨と首の折れ、前腕が頭に入らないか、舌が届いているか、瞬きの回数（`check_clips.py` から呼ばれる） |
+| `qa/check_balance.py` | その場で足を上げる動きで、重心が支えの足の内側にあるか |
 | `qa/check_ctrl.py` `check_mesh.py` `uvcheck.py` | 操作リグ、網目、UV |
 | `qa/clip_strip.py` | 動きのコマ送り画像（毛なし、数秒） |
 | `qa/fur_pose.py` | 毛の付いた体で、決まったコマを描く |

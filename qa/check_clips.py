@@ -6,13 +6,14 @@ else: BD=B; D=os.path.join(B,PX+'clips')
 SK=json.load(open(os.path.join(BD,PX+'skeleton.json'))); 
 # 関節の角度の限界（度・伸びきり180）。ネコの整形外科の計測値の目安（肩32-163, 肘22-163, 股33-164, 膝24-168, 飛節22-167）に、骨の軸と皮膚上の計測点の違いとして 4〜9 度の余裕を足したもの
 LIM=dict(elbow=(18,170),knee=(18,174),hock=(16,175),shoulder=(24,170),hip=(24,172))
+FLOOR=('','bowl','water','sand','rub','rubR')                                 # 床に立ったままの動き（壁や縁に掴まる物は、滑りと床を見ない）
 def ang(a,b,c): u=a-b; v=c-b; return np.degrees(np.arccos(np.clip((u*v).sum(-1)/np.linalg.norm(u,axis=-1)/np.linalg.norm(v,axis=-1),-1,1)))
 def run(nm):
     d=np.load(os.path.join(D,nm+'.npz')); names=[str(x) for x in d['names']]; P=d['P'].astype(float); R=d['R'].astype(float); n=len(P); ix={k:i for i,k in enumerate(names)}; loop=bool(d['loop']); H={k:np.array(v[1]) for k,v in SK.items()}; T={k:np.array(v[2]) for k,v in SK.items()}; out=dict(name=nm,frames=n-1,sec=round((n-1)/60,2),loop=loop,extra=bool(d['extra']),ja=str(d['ja'])); er=json.loads(str(d['err']))
     ix_r=ix['root']; pl=d['plant'].copy(); vg=float(d['speed'])/60; prop=str(d['prop'])
     # ---- 足滑り：接地の基準点が床の高さにある間の水平移動（ループは地面の流れを差し引く）
     keys=('fl','fr','hl','hr'); z0=np.array([T['hand_l'][2]]*2+[T['foot_l'][2]]*2); slide=[]; tot=[]
-    if not prop:
+    if prop in FLOOR:
         for j in range(4):
             p=pl[:,j]; on=(p[:,2]<z0[j]+.0012)&d['ground']; q=p[:,:2].copy()
             if vg:                                                       # その場ループ：体は止まり、足が後ろ(+Y)へ流れる。曲がりはルートの回りの円
@@ -32,7 +33,7 @@ def run(nm):
     # ---- 床：実メッシュを線形スキニングして最低点を見る（8コマおき＋静止のめり込みを差し引く）
     m=np.load(os.path.join(BD,PX+'skin.npz')); W=m['W']; wn=[str(x) for x in m['names']]; v=m['v']; cols=[k for k in range(len(wn)) if wn[k] in ix and W[:,k].any()]; low=[]
     rest=float(v[:,2].min()); fr=range(0,n,4 if n<400 else 8)
-    if not prop:
+    if prop in FLOOR:
         for i in fr:
             if not d['ground'][i]: continue
             z=np.zeros(len(v))
@@ -60,8 +61,8 @@ def run(nm):
     return out
 def judge(o):
     f=[]; fast=o['name'].startswith(('Run','Sprint','Jump','Pounce','Startle','Shake','Trot','Attack','Scratch','Climb','Paw_','Rear_'))
-    if (o['slide_mm_per_frame'] or 0)>.6 and not o['name'].startswith(('Curl','Groom','Scratch','Loaf','Sleep','Roll')): f.append('足滑り')
-    if o.get('floor_mm',0)<-6: f.append('床')
+    if (o['slide_mm_per_frame'] or 0)>.6 and not o['name'].startswith(('Curl','Groom','Scratch','Loaf','Sleep','Roll','Dig','Cover')): f.append('足滑り')
+    if o.get('floor_mm',0)<(-12 if o['name'] in('Dig','Cover') else -6): f.append('床')
     if o['loop'] and (o['loop_gap_mm']>.05 or o['loop_vel_mm']>(4.5 if fast else .3)): f.append('ループ')
     if o['joint_excess_deg']>0: f.append('可動域')
     if o['rot_acc_deg']>4 and o['spike']>2.2: f.append('急回転')

@@ -219,8 +219,18 @@ export class CatViewer {
   private advance(dt: number): void {
     this.stage.viewer.copy(this.orbit.camera.position);
     this.cat.update(dt);
+    this.meddle(dt);
     this.lean(dt);
     if (this.lookLeft > 0 && (this.lookLeft -= dt) <= 0) this.cat.lookAt(null);
+  }
+
+  /** 猫がいじった置き物：掘った穴と、舐めた水面 */
+  private meddle(dt: number): void {
+    const { stage } = this, { clip } = this.cat.debug, h = stage.hole.value, step = dt * this.cat.debug.timeScale;
+    stage.fit((this.cat.model as { scale?: number }).scale ?? 1);
+    if (clip === 'Dig') h.z = Math.min(0.016, h.z + step * 0.005);
+    else if (clip === 'Cover') h.z = Math.max(-0.003, h.z - step * 0.0042);
+    stage.ripple.value += ((clip === 'Drink' ? 1 : 0) - stage.ripple.value) * (1 - Math.exp(-step / 0.25));
   }
 
   /** 溜めている間は、少し引いて狙う所のほうへ寄せる。溜めの姿勢が小さくなりすぎない所まで */

@@ -109,6 +109,10 @@ export class StagePaint {
     const paper = mix(vec3(0.49, 0.345, 0.225), vec3(0.54, 0.39, 0.265), strokes(vec3(l.x.mul(3), l.y.mul(8), l.z.mul(3))).mul(0.5).add(0.5)), tape = smoothstep(0.0265, 0.0255, l.z.abs()).mul(max(smoothstep(0.7, 0.9, n.y), smoothstep(0.7, 0.9, n.x).mul(smoothstep(CARTON.y1 / 2 - 0.07, CARTON.y1 / 2 - 0.068, l.y))));
     const a = (TSL.atan as N)(l.z, l.x), worn = smoothstep(0.22, 0.34, l.y).mul(smoothstep(0.66, 0.5, l.y)).mul(smoothstep(-0.35, 0.5, l.z.div(POST.hx)));
     const bark = mix(vec3(0.42, 0.295, 0.2), vec3(0.54, 0.4, 0.28), strokes(vec3(a.mul(5), l.y.mul(2), 0)).mul(0.5).add(0.5)).mul(mix(1, 1.2, worn)), rings = smoothstep(0.35, 0.65, l.xz.length().mul(260).sin().mul(0.5).add(0.5));
-    return new Map([['wood', this.prop(wood)], ['plywood', this.prop(ply)], ['cardboard', this.prop(mix(paper, vec3(0.62, 0.48, 0.34), tape.mul(0.8)))], ['log', this.prop(mix(bark, mix(vec3(0.64, 0.45, 0.27), vec3(0.48, 0.31, 0.18), rings), up))]]);
+    const { stage } = this, sand = this.prop(stage.grains(vec3(0.64, 0.56, 0.45), vec3(0.54, 0.46, 0.36))), water = this.prop(mix(vec3(0.62, 0.7, 0.72), vec3(0.42, 0.55, 0.62), smoothstep(0.045, 0.01, l.xz.length())));
+    stage.dig(sand);
+    const china = mix(vec3(0.82, 0.81, 0.77), vec3(0.32, 0.42, 0.5), smoothstep(0.0006, 0, l.y.sub(0.0285).abs().sub(0.0011)).mul(smoothstep(0.047, 0.049, l.xz.length())));
+    const kibble = mix(vec3(0.36, 0.2, 0.11), vec3(0.52, 0.33, 0.19), mx_noise_float(l.mul(170)).mul(0.5).add(0.5));
+    return new Map([['china', this.prop(china)], ['kibble', this.prop(kibble)], ['water', water], ['tray', this.prop(vec3(0.44, 0.52, 0.55))], ['sand', sand], ['wood', this.prop(wood)], ['plywood', this.prop(ply)], ['cardboard', this.prop(mix(paper, vec3(0.62, 0.48, 0.34), tape.mul(0.8)))], ['log', this.prop(mix(bark, mix(vec3(0.64, 0.45, 0.27), vec3(0.48, 0.31, 0.18), rings), up))]]);
   }
 }

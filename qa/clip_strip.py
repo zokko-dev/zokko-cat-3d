@@ -11,6 +11,8 @@ while i<len(av):
 W,Hh,flow=int(o['w']),int(o['h']),int(o['flow']); sc=bpy.context.scene; rig=bpy.data.objects['CatRig']; B=rig.pose.bones
 if rig.animation_data: rig.animation_data.action=None
 for pb in B: pb.rotation_mode='QUATERNION'
+for m in bpy.data.meshes:
+    if m.shape_keys and 'breathe' in m.shape_keys.key_blocks: m.shape_keys.key_blocks['breathe'].slider_min=-1.
 sc.render.engine='BLENDER_WORKBENCH'; sh=sc.display.shading; sh.light='STUDIO'; sh.show_cavity=True; sh.cavity_type='BOTH'; sc.display.render_aa='8'; sh.show_shadows=True; sh.shadow_intensity=.35
 COL=dict(body=(.60,.53,.45,1),claws=(.9,.85,.75,1),whiskers=(.95,.95,.95,1),teeth=(.95,.93,.85,1),tongue=(.8,.4,.42,1),gums=(.7,.35,.36,1))
 for x in bpy.data.objects:
@@ -27,8 +29,16 @@ ca.data.foreach_set('color',C.astype('f').ravel()); sh.color_type='VERTEX'
 def box(lo,hi,c):
     v=[(lo[0] if a else hi[0],lo[1] if b else hi[1],lo[2] if d else hi[2]) for a in(0,1) for b in(0,1) for d in(0,1)]; g=bpy.data.meshes.new('b'); g.from_pydata(v,[],[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]); q=bpy.data.objects.new('b',g); sc.collection.objects.link(q)
     g.color_attributes.new('c_','FLOAT_COLOR','CORNER').data.foreach_set('color',np.tile(np.array(c+(1,),'f'),len(g.loops))); return q
+def bowl(full,c,y=-.460,R=.098,H=.062):
+    """低い器と中身（scripts/clips_meal.py の BOWL と同じ寸法）"""
+    P=[(0,.002),(.066,0),(.073,.004),(R,H-.003),(R-.004,H),(R-.010,H-.004),(R-.010-(H-.004-full)*.45,full)]+([(.045,full+.002),(0,full+.004)] if full<.045 else [(0,full)]); n=40; v=[(r*np.cos(a),y+r*np.sin(a),z) for r,z in P for a in np.linspace(0,2*np.pi,n,endpoint=False)]; q=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(len(P)-1) for j in range(n)]; g=bpy.data.meshes.new('bowl'); g.from_pydata(v,[],q); o=bpy.data.objects.new('bowl',g); sc.collection.objects.link(o)
+    C=np.array([(.86,.86,.84,1.) if k//n<6 else c for k in range(len(q))],'f'); g.color_attributes.new('c_','FLOAT_COLOR','CORNER').data.foreach_set('color',np.repeat(C,4,0).ravel()); return o
+def pole(x,y=-.430,r=.117,h=.80):
+    """頬をこすりつける柱（scripts/clips_react.py の RUB と同じ寸法）"""
+    n=40; v=[(x+r*np.cos(a),y+r*np.sin(a),z) for z in(0,h) for a in np.linspace(0,2*np.pi,n,endpoint=False)]; g=bpy.data.meshes.new('pole'); g.from_pydata(v,[],[(j,(j+1)%n,n+(j+1)%n,n+j) for j in range(n)]+[tuple(range(n,2*n))]); o=bpy.data.objects.new('pole',g); sc.collection.objects.link(o)
+    g.color_attributes.new('c_','FLOAT_COLOR','CORNER').data.foreach_set('color',np.tile(np.array(WOOD+(1,),'f'),len(g.loops))); return o
 WOOD=(.52,.46,.38); floor=box((-9,-9,-.02),(9,9,0),(.40,.45,.50)); lines=[box((-3,i*.25-.003,0),(3,i*.25+.003,.0006),(.60,.64,.68)) for i in range(-10,11)]
-PROP=dict(platform=box((-.6,-1.6,0),(.6,-.64,.50),WOOD),drop=box((-.6,-.37,-.5),(.6,1.2,-.003),WOOD),wall=box((-.5,-.80,0),(.5,-.56,3.),WOOD),post=box((-.12,-.80,0),(.12,-.56,1.1),WOOD),ledge=box((-.5,-1.6,0),(.5,-.56,1.06),WOOD),bowl=box((-.075,-.54,0),(.075,-.39,.035),(.7,.7,.72)))
+PROP=dict(platform=box((-.6,-1.6,0),(.6,-.64,.50),WOOD),drop=box((-.6,-.37,-.5),(.6,1.2,-.003),WOOD),wall=box((-.5,-.80,0),(.5,-.56,3.),WOOD),post=box((-.12,-.80,0),(.12,-.56,1.1),WOOD),ledge=box((-.5,-1.6,0),(.5,-.56,1.06),WOOD),bowl=bowl(.042,(.50,.30,.16,1.)),water=bowl(.046,(.42,.58,.68,1.)),sand=box((-.42,-.72,-.01),(.42,.42,.0012),(.74,.69,.58)),rub=pole(.262),rubR=pole(-.262))
 sc.world=sc.world or bpy.data.worlds.new('w'); sh.background_type='VIEWPORT'; sh.background_color=(.75,.78,.8); cd=bpy.data.cameras.new('c'); cam=bpy.data.objects.new('c',cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'; cd.sensor_fit='HORIZONTAL'; cd.clip_start=.01; cd.clip_end=50
 sc.render.resolution_x,sc.render.resolution_y=W,Hh; sc.render.image_settings.file_format='PNG'; sc.view_settings.view_transform='Standard'; fp=os.path.join(tempfile.mkdtemp(),'a.png'); sc.render.filepath=fp
 VIEW=dict(side=(1,0,.05),sideR=(-1,0,.05),front=(0,-1,.12),back=(0,1,.45),q=(.75,-1,.35),qb=(.8,1,.45),qR=(-.75,-1,.35),qbR=(-.8,1,.45),top=(.001,0,1),withers=(.25,1,.75),face=(.25,-1,.05),faceF=(0,-1,0),faceS=(1,-.05,.05),faceQ=(.8,-1,.12))

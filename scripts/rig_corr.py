@@ -108,8 +108,8 @@ def build(rig,body,J,W,names):
     if m.shape_keys: body.shape_key_clear()
     body.shape_key_add(name='Basis',from_mix=False); order=['breathe','blink_fix_l','blink_fix_r']+[k for k in KEYS if k.startswith('cor_')]
     for k in order:
-        kb=body.shape_key_add(name=k,from_mix=False); kb.slider_min=0; kb.slider_max=1.5 if k=='breathe' else 1.; kb.data.foreach_set('co',(v+KEYS[k]).ravel())
-    hd_=rig.pose.bones['head']; rb=rig.pose.bones['ribcage']; rb['breathe']=0.; hd_['pupil']=.34; rb.id_properties_ui('breathe').update(min=0.,max=1.5,description='呼吸：0=吐いた, 1=吸った'); hd_.id_properties_ui('pupil').update(min=0.,max=1.,description='瞳孔：0=細い縦長, 1=大きく丸い')
+        kb=body.shape_key_add(name=k,from_mix=False); kb.slider_min=-1. if k=='breathe' else 0; kb.slider_max=1.5 if k=='breathe' else 1.; kb.data.foreach_set('co',(v+KEYS[k]).ravel())
+    hd_=rig.pose.bones['head']; rb=rig.pose.bones['ribcage']; rb['breathe']=0.; hd_['pupil']=.34; rb.id_properties_ui('breathe').update(min=-1.,max=1.5,description='呼吸：0=吐いた, 1=吸った'); hd_.id_properties_ui('pupil').update(min=0.,max=1.,description='瞳孔：0=細い縦長, 1=大きく丸い')
     sg=lid_sign(rig)
     def drv(key,ex,vars_):
         kb=m.shape_keys.key_blocks[key]; f=kb.driver_add('value'); D=f.driver; D.type='SCRIPTED'

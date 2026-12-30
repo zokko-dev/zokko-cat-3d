@@ -17,6 +17,8 @@ interface Errand {
   then: () => void;
   time: number;
   near: number;
+  /** 通り道。向きをそろえずに、次へ進む */ pass?: boolean;
+  /** 物のすぐ脇へ寄る。壁とみなして止まったり、よけたりしない */ brush?: boolean;
 }
 /** 跳び先。short = 届かないので、途中まで跳んで見せる */
 interface Leap {
@@ -98,6 +100,32 @@ export class Pilot {
     const u = this.unit;
     return { x: k.x / u + k.nx * away, y: -k.z / u - k.nz * away, yaw: Math.atan2(-k.nx, -k.nz) / RAD };
   }
+  /** 用事の場所 to まで歩く。途中に器があれば、dx, dy の側（正面）へ回り込んでから近づく */
+  approach(to: { x: number; y: number; yaw: number }, dx: number, dy: number, then: () => void, brush = false): void {
+    const s = this.drive.s,
+      u = this.unit,
+      late = (x: number, y: number) => -Math.hypot(x - s[0], y - s[1]) * 2,
+      clear = (x: number, y: number) =>
+        !this.world.spots.some((k) => {
+          if (k.kind !== 'food' && k.kind !== 'water') return false;
+          const ax = k.x / u - s[0],
+            ay = -k.z / u - s[1],
+            lx = x - s[0],
+            ly = y - s[1],
+            t = clamp((ax * lx + ay * ly) / Math.max(lx * lx + ly * ly, 1e-6));
+          return Math.hypot(ax - lx * t, ay - ly * t) < 0.3 && t < 0.98 && Math.hypot(ax, ay) > 0.2;
+        });
+    this.errand = { ...to, near: brush ? 0.14 : 0.05, time: late(to.x, to.y), then, brush }; // 物の脇では、残りの数 cm を足の踏み替えで合わせる
+    if (clear(to.x, to.y)) return;
+    // 正面の少し手前、それも塞がっていれば、左右へ外れた所を通る
+    for (const [f, side] of [[0.35, 0], [0.3, 0.7], [0.3, -0.7], [-0.4, 0.95], [-0.4, -0.95]] as const) {
+      const x = to.x + dx * f - dy * side,
+        y = to.y + dy * f + dx * side;
+      if (!clear(x, y)) continue;
+      this.errand = { x, y, yaw: Math.atan2(to.x - x, y - to.y) / RAD, near: 0.16, time: late(x, y), pass: true, then: () => this.approach(to, dx, dy, then, brush) };
+      return;
+    }
+  }
   /** 近くの、平らで何もない所まで気ままに歩く。場所が無ければ false */
   wander(range: (a: number, b: number) => number, then: () => void) {
     const s = this.drive.s,
@@ -140,8 +168,8 @@ export class Pilot {
     this.leap = t;
     return null;
   }
-  /** いちばん近い、爪とぎや登れる場所 */
-  nearest(kind: 'scratch' | 'climb', max: number) {
+  /** いちばん近い、その種類の場所（爪とぎ・登れる所・器・トイレ） */
+  nearest(kind: Spot['kind'], max: number) {
     const u = this.unit,
       s = this.drive.s;
     let best = max,
@@ -282,13 +310,16 @@ export class Pilot {
         dy = e.y - s[1],
         d = Math.hypot(dx, dy);
       e.time += h;
-      if (d > e.near) {
+      if (e.pass && d < e.near + 0.1) {
+        this.errand = null;
+        e.then();
+      } else if (d > e.near) {
         c.yaw = Math.atan2(dx, -dy) / RAD;
         const off = Math.abs(wrap(c.yaw - s[2]));
         c.speed = clamp(d * 2.4, 0.22, 0.8) * (off > 50 && d < 0.5 ? 0.2 : 1);
       } else {
         c.yaw = e.yaw;
-        e.near = 0.11;
+        e.near = Math.max(e.near, 0.11);
         if (Math.abs(wrap(e.yaw - s[2])) < 3 && this.loco.moving < 0.08) {
           this.errand = null;
           e.then();
@@ -300,7 +331,7 @@ export class Pilot {
     const go = this.leap && !seated ? this.prepare(h, this.leap) : null;
     // 進む先を見て、止まる物の手前では自分の足で減速する。切れ落ちた縁を押し続けたら跳び降りる
     c.limit = this.rim = 99;
-    if (c.speed > 0 && !seated) {
+    if (c.speed > 0 && !seated && !(this.errand?.brush && user.speed === 0)) {
       const a = (c.yaw !== null && s[3] < 0.3 ? c.yaw : s[2]) * RAD,
         stop = this.scout(a);
       if (stop === 'ledge' && user.speed > 0 && !this.leap) this.descend(h);

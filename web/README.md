@@ -29,6 +29,7 @@ WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛�
 | Q / X | 鳴く / 威嚇 |
 | F / G / R / T | 猫パンチ / 毛づくろい / 伸び / 爪とぎ |
 | F 長押し | 片手を大きく振りかぶり、離すとはたく。はたいている間に押し足すと、同じ手で続く |
+| 1 / 2 / 3 / 4 | 器へ行って食べる / 水を飲む / トイレ / 柱に頬をこすりつける |
 | V | 視点の切り替え |
 | B | 画風の切り替え（写実 / 絵画調 / 軽量） |
 | ドラッグ / ホイール / 右ドラッグ | 回す / 寄る・離れる / ずらす |
@@ -41,7 +42,7 @@ WebGPU の使えない環境では WebGL 2 で動きます。そのときの毛�
 - 縁へ向かって押し続けると、跳び降ります。高さ 11 cm までの段は、歩いて登ります。
 - 走ったまま壁や台へ向かうと、手前で自分の足で止まります。階段では毎秒 1.2 m、坂では 2.1 m まで落とします。走りながら早めに Space を押すと、前の台まで進んでから跳び乗ります。
 - ゲームパッドは、左スティックで移動、右スティックで視点、A でジャンプ、X で猫パンチ（どちらも長押しで溜める）、RT で走ります。スマートフォンなどの指で操作する画面では、左下に移動のパッド（半分倒すと歩き、いっぱいで走る）、右下にジャンプや座るなどのボタンが出ます。なぞると視点が回り、2 本の指で拡大です。
-- 何もしなければ、猫は自分で過ごします。座る、ひとしきり毛づくろいをする、少し歩いて嗅ぐ、箱や低い段、ときには 1 m の棚に跳び乗って見回す、爪をとぐ、眠るなどを、疲れや退屈に応じて選びます。
+- 何もしなければ、猫は自分で過ごします。座る、ひとしきり毛づくろいをする、少し歩いて嗅ぐ、箱や低い段、ときには 1 m の棚に跳び乗って見回す、爪をとぐ、食べる、水を飲む、トイレへ行く、眠るなどを、疲れや退屈、空腹に応じて選びます。
 - Windows のブラウザーでは Ctrl + W がタブを閉じます。ページからは止められないので、忍び歩きには A・S・D かゲームパッド（LT）を使ってください。
 
 スマートフォンでは軽量で始まります。細い毛が見づらく、通信量も抑えられるためです。写実と絵画調の素材は、替えたときに読みます。画風を選ぶと、次からはそちらで始まります。
@@ -119,6 +120,7 @@ renderer.render(scene, camera);
 | `cat.meow()` `purr()` `hiss()` `groom()` `scratch()` `stretch()` | 動作 |
 | `cat.swat()` | 前足で軽く叩く。後ろ足で立ち上がっている間は、続けて呼ぶほど手数が増える（1 発 → 3 発 → 7 発） |
 | `cat.slap(true)` → `cat.slap(false)` | 片手の大きな猫パンチ。`true` で振りかぶったまま溜め、`false` で振り下ろす（2 発）。溜めないときは続けて呼ぶ。叩いている間にもう一度 `slap(true)` を呼ぶと、同じ手で続ける |
+| `cat.eat()` `drink()` `toilet()` `rub()` | 近くの器・トイレ・柱（`World.spots`）まで歩いて行って、食べる・水を飲む・用を足す・頬をこすりつける。場所が無ければ、その場で行う（`rub()` は、尾を立てて震わせる） |
 | `cat.rear()` | 後ろ足で立ち上がり、両方の前足を胸の前に上げる。`stand()` か `move()` で下り、放っておいても自分で下りる |
 | `cat.play('Pounce')` | 名前で動作。下の一覧か、クリップの名前 |
 | `cat.lookAt({x, y, z})` / `lookAt(null)` | 見させる / やめる |
@@ -131,7 +133,7 @@ renderer.render(scene, camera);
 
 速さの目安（m/s）は、忍び 0.22、歩き 0.48、小走り 0.95、走り 3.2、疾走 4.8 です。その間の値を渡すと、近い歩き方を選びます（1.6 を超えると走りになります）。
 
-動作の名前: Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap PawSlap Rear RearSlap RearJab RearCombo RearFlurry ShakeBody Climb
+動作の名前: Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap PawSlap Rear RearSlap RearJab RearCombo RearFlurry ShakeBody Climb Eat Drink Toilet Dig Cover Rub TailQuiver HeadShake PawShake Sneeze Hairball Flehmen Chatter
 
 `PawSlap`（四つ足から）と、`Rear`（後ろ足で立ち上がる）・`RearSlap`・`RearJab`・`RearCombo`・`RearFlurry` は、その場で行い、始めと同じ姿勢で終わります。怒った顔で叩かせたいときは `setEmotion('irritated')` を重ねてください。当たりの判定は持たないので、`cat.model.skeleton` の `finger_02_l` / `finger_02_r` の位置から決めます。
 
@@ -140,6 +142,8 @@ renderer.render(scene, camera);
 ### 地面と物（World）
 
 猫は、地面の高さと壁を `World` に問い合わせます（`src/cat/types.ts`）。平らな床だけなら数行です（`dev/minimal.ts`）。階段・坂・台のある例は `src/viewer/Solids.ts` にあります。`collide` は、球が物の中や側面に入っていれば `true` を返してください。猫はこれで、壁と、登れない段の下の床を見分けます。`spots` に台や爪とぎの場所を入れると、跳び乗る・爪をとぐ・登る動作に使います。溜めて跳ぶときは `spots` を使わず、前にある上面と縁を `ground` と `collide` から自分で探します。`charge: true` を付けた台は、普通のジャンプでは狙いません。
+
+器とトイレも `spots` に入れます（`kind` は `food` `water` `toilet`。`x` `z` は中心、`nx` `nz` は猫の立つ側）。器の寸法は、縁の半径 57 mm、高さ 36 mm、中身の高さ 25〜27 mm に合わせてあり、子猫では猫と同じ割合で小さくします。`ground` が器の上で `surface: 'dish'` を返すと、猫はそこへ足を置かず、またいで歩きます。トイレは、幅 54 cm、奥行き 76 cm の平らな砂場を想定しています。
 
 長さは実寸の m、Y が上、猫は +Z を向き、+X が猫の左です。
 

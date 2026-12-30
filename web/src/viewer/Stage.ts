@@ -4,7 +4,7 @@ import * as TSL from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Ground, World } from '../cat/types';
-import { CARTON, FOOT, HIGH, LANDING, LOW, PLATFORMS, POST, RAMP, SOLIDS, SPOTS, STAIRS, blocked, collide, ground, type Solid } from './Solids';
+import { CARTON, DISHES, FILL, FOOT, HIGH, LANDING, LOW, PLATFORMS, POST, RAMP, SOLIDS, SPOTS, STAIRS, TRAY, blocked, collide, fitDishes, ground, type Solid } from './Solids';
 import { floorRadiance, type Light } from './Light';
 
 // biome-ignore lint: TSL の型は組み合わせが深く、ここでは any で受ける
@@ -13,6 +13,8 @@ const { Fn, If, Loop, float, int, vec2, vec3, max, min, mix, smoothstep, uniform
 
 /** 影を付ける猫の太い所（骨ごとのカプセル）の最大数 */
 export const CAPSULES = 48;
+/** 器を除いた置き物。器の中は空いているので、中の詰まった柱としては陰らせない */
+const BLOCKS = SOLIDS.filter((s) => s.surface !== 'dish');
 /** 足もとの陰りの絵の一辺（画素）と、写す範囲 (m) */
 const SHADE = 640, SHADE_SPAN = 1.5;
 
@@ -31,6 +33,13 @@ export class Stage implements World {
   /** 置き物の網目。絵画調では StagePaint.ts が材質を取り替える */
   readonly props = new THREE.Group();
   private readonly shown = uniform(1);
+  /** 砂に掘った穴。世界の x, z と深さ (m)。負なら盛り上がり */
+  readonly hole = uniform(new THREE.Vector3(TRAY.x, TRAY.z, 0));
+  /** 水を舐めている間の、水面の波の強さ (0-1) */
+  readonly ripple = uniform(0);
+  /** 器の大きさ。子猫では、体に合わせて小さくする */
+  private readonly dishes: THREE.Object3D[] = [];
+  private readonly dishSize = uniform(1);
   private readonly a = uniformArray(this.capA, 'vec4');
   private readonly b = uniformArray(this.capB, 'vec4');
   readonly floor: THREE.Mesh;
@@ -142,9 +151,10 @@ export class Stage implements World {
       const out = float(1).toVar();
       If(this.shown.greaterThan(0), () => {
         for (const s of SOLIDS) {
-          const q = local(p, s), h = s.y2 === undefined ? float(s.y1) : heightAt(s, q.x.clamp(-s.hx, s.hx));
+          const size = s.surface === 'dish' ? this.dishSize : float(1);
+          const q = local(p, s), h = s.y2 === undefined ? float(s.y1).mul(size) : heightAt(s, q.x.clamp(-s.hx, s.hx));
           const e = s.round ? null : vec2(q.x.abs().sub(s.hx), q.z.abs().sub(s.hz));
-          const d = (e ? max(e, 0).length() : q.xz.length().sub(s.hx)).max(1e-4);
+          const d = (e ? max(e, 0).length() : q.xz.length().sub(size.mul(s.hx))).max(1e-4);
           // 無限に長い壁の立体角に、壁の幅で頭打ちをかける
           const wide = Math.min(s.hx, s.hz) * 2;
           out.mulAssign(float(1).sub(float(0.5).mul(float(1).sub(d.div(d.mul(d).add(h.mul(h)).sqrt()))).mul(float(wide).div(d.add(wide)))));
@@ -159,7 +169,7 @@ export class Stage implements World {
     return Fn(() => {
       const out = float(1).toVar(), field = Fn(([q]: N[]) => {
         const d = q.y.toVar();
-        for (const s of SOLIDS) d.assign(min(d, distance(q, s)));
+        for (const s of BLOCKS) d.assign(min(d, distance(q, s)));
         return d;
       });
       for (const [h, k] of [[0.02, 5], [0.06, 2.6], [0.14, 1.1], [0.28, 0.5]])
@@ -206,10 +216,64 @@ export class Stage implements World {
     for (const s of [...STAIRS, LANDING, ...PLATFORMS]) add(s, block(s), wood, s.y1 / 2);
     for (const s of [LOW, FOOT]) add(s, block(s), ply, s.y1 / 2);
     add(CARTON, block(CARTON), carton, CARTON.y1 / 2);
+    // ご飯と水。器・中身とも、中心の床を原点に作る
+    const china = this.prop('china', mix(vec3(0.74, 0.73, 0.7), vec3(0.2, 0.27, 0.34), smoothstep(0.0006, 0, (positionGeometry as N).y.sub(0.0285).abs().sub(0.0011)).mul(smoothstep(0.047, 0.049, (positionGeometry as N).xz.length()))), float(0.22));
+    for (const [i, [body, stuff]] of ([[bowl(), [kibble(), this.kibble()]], [bowl(), [pond(), this.water()]]] as const).entries()) {
+      const s = DISHES[i], inside = stuff as [THREE.BufferGeometry, THREE.Material];
+      add(s, body, china);
+      add(s, ...inside);
+      this.dishes.push(...this.props.children.slice(-2));
+    }
+    add(TRAY, trayGeometry(TRAY), this.prop('tray', vec3(0.36, 0.42, 0.44), float(0.5)));
+    add(TRAY, sandGeometry(TRAY), this.sand());
     add(RAMP, rampGeometry(RAMP), wood);
     add(POST, postGeometry(POST), this.log());
     // 高い家具。前板で、引き出しと扉に見せる
     for (const [i, [rows, cols]] of ([[2, 2], [5, 1], [3, 1], [4, 2]] as const).entries()) add(HIGH[i], cabinet(HIGH[i], rows, cols), wood, HIGH[i].y1 / 2);
+  }
+
+  /** 器を、猫の大きさに合わせる */
+  fit(scale: number): void {
+    if (this.dishSize.value === scale) return;
+    this.dishSize.value = scale;
+    fitDishes(scale);
+    for (const o of this.dishes) o.scale.setScalar(scale);
+  }
+
+  private kibble(): THREE.Material {
+    const l = positionGeometry as N, tone = mx_noise_float(l.mul(170)).mul(0.5).add(0.5);
+    return this.prop('kibble', mix(vec3(0.2, 0.085, 0.035), vec3(0.36, 0.19, 0.085), tone).mul(mx_noise_float(l.mul(900)).mul(0.18).add(1)), float(0.82));
+  }
+  /** 水面。底の色が透け、舐めている間は輪が広がる */
+  private water(): THREE.Material {
+    const l = positionGeometry as N, m = this.prop('water', mix(vec3(0.5, 0.54, 0.54), vec3(0.34, 0.4, 0.42), smoothstep(0.045, 0.01, l.xz.length())), float(0.04)) as N;
+    m.normalNode = this.waves(l);
+    return m;
+  }
+  /** 舌の触れる所から広がる輪の傾き */
+  waves(l: N): N {
+    const c = l.xz.sub(vec2(0, 0.012)), d = c.length().max(0.002), slope = d.mul(620).sub((TSL.time as N).mul(22)).sin().mul(0.16).mul(this.ripple).mul(smoothstep(0.05, 0.004, d));
+    return (TSL.transformNormalToView as N)(vec3(c.x.div(d).mul(slope), 1, c.y.div(d).mul(slope)).normalize());
+  }
+  /** 砂。粒の色むらに、掘った穴と、縁に盛り上がった砂 */
+  private sand(): THREE.Material {
+    const m = this.prop('sand', this.grains(vec3(0.56, 0.49, 0.39), vec3(0.42, 0.355, 0.27)), float(0.93)) as N;
+    this.dig(m);
+    return m;
+  }
+  grains(light: N, dark: N): N {
+    const l = positionGeometry as N, fine = mx_noise_float(vec3(l.x.mul(900), l.z.mul(900), 1)).mul(0.5).add(0.5), drift = mx_noise_float(vec3(l.x.mul(26), l.z.mul(26), 4)).mul(0.5).add(0.5);
+    return mix(dark, light, fine.mul(0.55).add(drift.mul(0.45))).mul(float(1).sub(this.pit(positionWorld).max(0).mul(34)));
+  }
+  /** 穴の深さ (m)。縁では負（盛り上がり） */
+  private pit(p: N): N {
+    const d = p.xz.sub(this.hole.xy).length();
+    return this.hole.z.mul(d.div(0.045).pow(2).negate().exp().sub(d.sub(0.075).div(0.02).pow(2).negate().exp().mul(0.35)));
+  }
+  dig(m: N): void {
+    const l = positionGeometry as N, c = Math.cos(TRAY.yaw), n = Math.sin(TRAY.yaw), at = (q: N) => vec3(q.x.mul(c).add(q.z.mul(n)).add(TRAY.x), 0, q.z.mul(c).sub(q.x.mul(n)).add(TRAY.z)), h = (q: N) => this.pit(at(q)), e = 0.004;
+    m.positionNode = l.sub(vec3(0, h(l), 0));
+    m.normalNode = (TSL.transformNormalToView as N)((normalLocal as N).add(vec3(h(l.add(vec3(e, 0, 0))).sub(h(l)).div(e), 0, h(l.add(vec3(0, 0, e))).sub(h(l)).div(e))).normalize());
   }
 
   private prop(name: string, color: N, roughness: N): THREE.Material {
@@ -313,6 +377,40 @@ function rampGeometry(s: Solid): THREE.BufferGeometry {
   shape.lineTo(-s.hx + b, s.y2! - b);
   shape.closePath();
   return new THREE.ExtrudeGeometry(shape, { depth: s.hz * 2 - b * 2, bevelSize: b, bevelThickness: b, bevelSegments: 2, steps: 1 }).translate(0, 0, -s.hz + b);
+}
+
+/** 口の広い低い器。縁は丸く、中は底まで空いている */
+function bowl(): THREE.BufferGeometry {
+  const { hx: r, y1: h } = DISHES[0], p: [number, number][] = [[0, 0.002], [0.034, 0.002], [0.0355, 0], [0.0385, 0], [0.0425, 0.0025], [r - 0.0016, h - 0.004], [r, h - 0.0016], [r - 0.0008, h - 0.0002], [r - 0.0026, h], [r - 0.0044, h - 0.0008], [r - 0.0056, h - 0.004], [0.0405, 0.0085], [0.036, 0.0055], [0, 0.0045]];
+  return new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 72);
+}
+/** 山に盛ったドライフード。同じ形の粒を、向きを変えて置く */
+function kibble(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [], hash = (i: number) => ((Math.sin(i * 91.7) * 43758.5453) % 1 + 1) % 1, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < 190; i++) {
+    // ひまわりの種の並びで、中心から外へすき間なく
+    const d = 0.0395 * Math.sqrt((i + 0.5) / 190), a = i * 2.39996 + hash(i) * 0.5, y = FILL.food - 0.0048 - 0.006 * (d / 0.0395) ** 2 + (hash(i + 500) - 0.5) * 0.0036;
+    q.setFromEuler(e.set((hash(i + 100) - 0.5) * 1.3, hash(i + 200) * 6.3, (hash(i + 300) - 0.5) * 1.3));
+    const s = 0.92 + 0.2 * hash(i + 400);
+    parts.push(new THREE.SphereGeometry(0.0046, 9, 6).applyMatrix4(m.compose(new THREE.Vector3(d * Math.cos(a), y, d * Math.sin(a)), q, new THREE.Vector3(s, s * 0.62, s))));
+  }
+  return mergeGeometries([...parts, new THREE.CircleGeometry(0.0432, 40).rotateX(-Math.PI / 2).translate(0, 0.0165, 0)]);
+}
+const pond = (): THREE.BufferGeometry => new THREE.CircleGeometry(0.0492, 64).rotateX(-Math.PI / 2).translate(0, FILL.water, 0);
+/** 縁の低い、浅い箱 */
+function trayGeometry(s: Solid): THREE.BufferGeometry {
+  const w = 0.014, h = s.y1 + 0.011, side = (hx: number, hz: number, x: number, z: number) => new RoundedBoxGeometry(hx * 2, h, hz * 2, 3, 0.005).translate(x, h / 2, z);
+  return mergeGeometries([side(s.hx + w, w / 2, 0, s.hz + w / 2), side(s.hx + w, w / 2, 0, -s.hz - w / 2), side(w / 2, s.hz + w, s.hx + w / 2, 0), side(w / 2, s.hz + w, -s.hx - w / 2, 0)]);
+}
+/** 砂の面。ゆるい起伏をつける */
+function sandGeometry(s: Solid): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(s.hx * 2, s.hz * 2, 100, 128).rotateX(-Math.PI / 2), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    p.setY(i, s.y1 - 0.0012 + 0.0011 * (Math.sin(x * 47 + z * 23) + Math.sin(z * 61 - x * 31 + 1.7)) * 0.5);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 /** 爪の跡を縦に彫った丸太 */

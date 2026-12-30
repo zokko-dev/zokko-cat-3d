@@ -27,9 +27,23 @@ export const PLATFORMS = [box(1.95, -0.45, 0.25, 0.25, 0.34, -0.2), box(2.62, -0
 export const CARTON = box(-1.35, 1.4, 0.23, 0.18, 0.27, 0.38, 'cardboard');
 export const FOOT = box(-1.95, 0.15, 0.2, 0.2, 0.03, 0.15);
 export const POST: Solid = { round: true, x: FOOT.x, z: FOOT.z, yaw: 0, hx: 0.068, hz: 0.068, y1: 0.78, surface: 'wood' };
+/** ご飯と水の器。中心と、縁の半径・高さ。寸法は scripts/clips_meal.py の BOWL と同じ（実寸 m）。子猫では、体に合わせて小さくする（fitDishes） */
+const DISH = { r: 0.0568, h: 0.036 };
+const dish = (x: number, z: number): Solid => ({ round: true, x, z, yaw: 0, hx: DISH.r, hz: DISH.r, y1: DISH.h, surface: 'dish' });
+export const DISHES = [dish(0.62, -1.05), dish(0.86, -1.05)];
+/** 盛ったご飯のいちばん高い所と、水面の高さ */
+export const FILL = { food: 0.0255, water: 0.0267 };
+export function fitDishes(scale: number): void {
+  for (const d of DISHES) {
+    d.hx = d.hz = DISH.r * scale;
+    d.y1 = DISH.h * scale;
+  }
+}
+/** 猫のトイレ。縁の低い、砂の入った浅い箱。上面が砂 */
+export const TRAY = box(-0.95, -0.95, 0.27, 0.38, 0.035, 0.1, 'sand');
 /** 溜めて跳ぶための高い家具。正面は -z。1.0m の棚は一気に乗れ、1.4m の棚と 1.75m のたんすはよじ登り、2.35m の棚には届かない */
 export const HIGH = [box(-0.85, 3.2, 0.4, 0.24, 1), box(0, 3.2, 0.45, 0.24, 1.75), box(0.8, 3.2, 0.35, 0.24, 1.4), box(2.5, 3.2, 0.4, 0.24, 2.35)];
-export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH];
+export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH, TRAY, ...DISHES];
 
 const topAt = (s: Solid, lx: number): number => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1 - s.y2) * (lx + s.hx)) / (2 * s.hx));
 
@@ -119,5 +133,6 @@ function perch(s: Solid, side: number): Spot {
   const reach = Math.abs(Math.cos(side)) > 0.5 ? s.hz : s.hx, inset = Math.max(0, reach - 0.13);
   return { kind: 'perch', x: s.x + nx * inset, y: s.y1, z: s.z + nz * inset, nx, nz, height: s.y1 };
 }
-const bark = (kind: 'scratch' | 'climb', y: number): Spot => ({ kind, x: POST.x, y, z: POST.z + POST.hx, nx: 0, nz: 1, height: y });
-export const SPOTS: Spot[] = [perch(LOW, -Math.PI / 2), perch(PLATFORMS[0], -Math.PI / 2), perch(PLATFORMS[1], -Math.PI / 2), perch(CARTON, Math.PI / 2), perch(LANDING, 0), bark('scratch', 0.36), bark('climb', 0.5), ...HIGH.slice(0, 3).map((s) => ({ ...perch(s, Math.PI), charge: true }))];
+const bark = (kind: 'scratch' | 'climb', y: number): Spot => ({ kind, x: POST.x, y, z: POST.z + POST.hx, nx: 0, nz: 1, height: y, radius: POST.hx });
+const place = (kind: 'food' | 'water' | 'toilet', s: Solid): Spot => ({ kind, x: s.x, y: s.y1, z: s.z, nx: Math.sin(s.yaw), nz: Math.cos(s.yaw), height: s.y1, radius: s.round ? s.hx : undefined });
+export const SPOTS: Spot[] = [perch(LOW, -Math.PI / 2), perch(PLATFORMS[0], -Math.PI / 2), perch(PLATFORMS[1], -Math.PI / 2), perch(CARTON, Math.PI / 2), perch(LANDING, 0), bark('scratch', 0.36), bark('climb', 0.5), ...HIGH.slice(0, 3).map((s) => ({ ...perch(s, Math.PI), charge: true })), place('food', DISHES[0]), place('water', DISHES[1]), place('toilet', TRAY)];

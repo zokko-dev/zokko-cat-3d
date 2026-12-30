@@ -63,15 +63,15 @@ export interface CatModelApi {
   dispose(): void;
 }
 
-/** 地面と物。ビューワー(Stage.ts)が用意し、動きの側が問い合わせる */
+/** 地面と物。ビューワー(Stage.ts)が用意し、動きの側が問い合わせる。surface が 'dish' の所（器）は、またぐだけで足を置かない */
 export interface Ground { y: number; nx: number; ny: number; nz: number; surface: string }
 export interface World {
   /** (x,z) の真下で、fromY より下にある一番高い面 */
   ground(x: number, z: number, fromY: number, out: Ground): boolean;
   /** 体の球を押し戻す。position を書き換え、当たったら true */
   collide(position: { x: number; y: number; z: number }, radius: number): boolean;
-  /** 飛び乗れる・爪をとげる・登れる場所 */
-  spots: ReadonlyArray<{ kind: 'perch' | 'scratch' | 'climb'; x: number; y: number; z: number; nx: number; nz: number; height: number; /** 溜めないと届かない台。普通のジャンプでは狙わない */ charge?: boolean }>;
+  /** 飛び乗れる・爪をとげる・登れる場所と、ご飯・水の器、トイレ。器は x, z が中心、nx, nz が猫の立つ側。radius は柱と器の半径 */
+  spots: ReadonlyArray<{ kind: 'perch' | 'scratch' | 'climb' | 'food' | 'water' | 'toilet'; x: number; y: number; z: number; nx: number; nz: number; height: number; radius?: number; /** 溜めないと届かない台。普通のジャンプでは狙わない */ charge?: boolean }>;
   /** 目元の明るさ (lux)。瞳孔に使う */
   lux(x: number, y: number, z: number): number;
   /** 見ている人の目（カメラ）の位置。毎フレーム書き換わる。待機中にときどき目を合わせるのに使える */
@@ -109,6 +109,12 @@ export interface CatApi {
   swat(): void;
   /** 片手の大きな猫パンチ。true で振りかぶったまま溜め、false で振り下ろす（2 発）。叩いている間にもう一度呼ぶと、同じ手で続ける */
   slap(on?: boolean): void;
+  /** 近くの器まで歩いて行き、しゃがんで食べる・飲む。器が無ければ、その場で行う */
+  eat(): void; drink(): void;
+  /** 近くのトイレへ行き、掘って用を足し、向き直って砂をかける。無ければ、その場でしゃがむ */
+  toilet(): void;
+  /** 近くの柱へ行って、頬をこすりつける。柱が無ければ、尾を立てて震わせる */
+  rub(): void;
   /** 後ろ足で立ち上がり、両方の前足を胸の前に上げる。stand() か move() で下りる */
   rear(): void;
   play(action: ActionName): boolean;
@@ -126,7 +132,7 @@ export interface CatApi {
   readonly debug: CatDebug;
 }
 export interface CatDebug {
-  action: string; gait: string; speed: number; emotion: Emotion; pupil: number; phase: number;
+  action: string; /** 流しているクリップ。歩いているときなどは空 */ clip: string; gait: string; speed: number; emotion: Emotion; pupil: number; phase: number;
   feet: ReadonlyArray<{ name: string; x: number; y: number; z: number; planted: boolean; tx: number; ty: number; tz: number; slip: number; load: number }>;
   timeScale: number; paused: boolean;
   /** 止めているときに 1/120 秒だけ進める */

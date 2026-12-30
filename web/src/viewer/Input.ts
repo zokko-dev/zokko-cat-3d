@@ -1,10 +1,10 @@
 /** キーボード・ゲームパッド・マウスと指。何が押されたかだけを決め、猫には触らない。 */
 import type { CatInput } from '../cat/types';
 
-export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'view' | 'style';
+export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'eat' | 'drink' | 'toilet' | 'rub' | 'view' | 'style';
 
 const COMMAND: Record<string, Command> = {
-  KeyE: 'sit', KeyQ: 'meow', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', KeyV: 'view', KeyB: 'style',
+  KeyE: 'sit', KeyQ: 'meow', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', Digit1: 'eat', Digit2: 'drink', Digit3: 'toilet', Digit4: 'rub', KeyV: 'view', KeyB: 'style',
 };
 /** 標準配置のボタン番号 → 動作。0 A はジャンプ, 2 X は猫パンチ, 1 B, 3 Y, 4 LB, 5 RB, 11 右スティック, 12-15 十字 */
 const PAD: Record<number, Command> = { 1: 'sit', 3: 'meow', 4: 'loaf', 5: 'hiss', 11: 'view', 12: 'stretch', 13: 'sleep', 14: 'groom', 15: 'scratch' };

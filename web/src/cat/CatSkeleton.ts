@@ -39,6 +39,10 @@ const MID = {
   jaw: 1,
   tong: 1,
   tcurl: 1,
+  /** 舌先を左へ振る角度と、頭の傾きのうち、頭のすぐ後ろの関節（環軸関節）だけで行う分（度） */
+  tside: 1,
+  atl: 1,
+  /** 腹筋を締めて、腹を背のほうへ引き上げる度合い */ abd: 1,
   eye: 2,
   ground: 1,
   br: 1,
@@ -71,6 +75,7 @@ const SIDE = {
   brow: 1,
   wsk: 2,
   lip: 2,
+  /** 上唇（ひげ袋）を鼻のほうへ引き上げ、上の犬歯を見せる度合い (0-1) */ snr: 1,
 } as const;
 type Mid = keyof typeof MID;
 type Side = keyof typeof SIDE;
@@ -545,7 +550,7 @@ export class CatSolver {
     const s0 = this.hang(id.spine_01);
     this.spine.solve(s0, Rp, stay(s0, che, this.spine.L, 0.997, 0.01), Rc, P, Q, P[id.chest]);
     const n0 = this.hang(id.neck_01);
-    this.neck.solve(v[1].copy(n0), Rc, stay(n0, hd, this.neck.L, 0.992, 0.035), Rh, P, Q, P[id.head]);
+    this.neck.solve(v[1].copy(n0), Rc, stay(n0, hd, this.neck.L, 0.992, 0.035), c[K.atl] ? q[3].copy(Rh).multiply(rotY(q[0], -c[K.atl])) : Rh, P, Q, P[id.head]);
     for (let s = 0; s < 2; s++) {
       this.foreleg(c, s, footing[s], Rc);
       this.hindleg(c, s, footing[2 + s], Rp);
@@ -557,14 +562,15 @@ export class CatSolver {
         Q[b].copy(Q[this.rig.parent[b]]);
       }
     Q[id.jaw].copy(Rh).multiply(rotX(q[0], c[K.jaw]));
+    if (id.belly !== undefined && c[K.abd]) P[id.belly].add(v[0].set(0, 0, 0.015 * c[K.abd]).applyQuaternion(Q[id.belly]));
     const Rj = Q[id.jaw],
       tg = c[K.tong];
     this.hang(id.tongue_01).add(v[0].set(0, -tg, 0.0025 * Math.min(1, tg / 0.01)).applyQuaternion(Rj));
     Q[id.tongue_01].copy(Rj);
     this.hang(id.tongue_02);
-    Q[id.tongue_02].copy(Rj).multiply(rotX(q[0], c[K.tcurl] * lerp(0.4, 0.78, clamp((-c[K.tcurl] - 40) / 60))));
+    Q[id.tongue_02].copy(Rj).multiply(rotZ(q[0], 0.5 * c[K.tside])).multiply(rotX(q[0], c[K.tcurl] * lerp(0.4, 0.78, clamp((-c[K.tcurl] - 40) / 60))));
     this.hang(id.tongue_03);
-    Q[id.tongue_03].copy(Rj).multiply(rotX(q[0], c[K.tcurl]));
+    Q[id.tongue_03].copy(Rj).multiply(rotZ(q[0], c[K.tside])).multiply(rotX(q[0], c[K.tcurl]));
     for (const [f, b] of this.fur) {
       P[f].copy(P[b]);
       Q[f].copy(Q[b]);
@@ -776,7 +782,8 @@ export class CatSolver {
     Q[b.brow].copy(Rh);
     const w0 = c[KS.wsk[s]],
       w1 = c[KS.wsk[s] + 1];
-    this.hang(b.whisker).add(mv.set((0.0008 * G * w0) / 20, (-0.0014 * w0) / 20, (0.0008 * w1) / 15).applyQuaternion(Rh));
+    const up = c[KS.snr[s]];
+    this.hang(b.whisker).add(mv.set((0.0008 * G * w0) / 20 + 0.001 * G * up, (-0.0014 * w0) / 20 + 0.003 * up, (0.0008 * w1) / 15 + 0.0095 * up).applyQuaternion(Rh));
     Q[b.whisker]
       .copy(Rh)
       .multiply(rotZ(q[1], -G * w0))

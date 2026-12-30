@@ -45,7 +45,7 @@ def gaits():
 def solved():
     """numpy のソルバーの答え（tests/solver.test.ts がブラウザ側の式と比べる）。動きの素材と同時に作るので、片方だけ古くならない"""
     out = []
-    for nm in ('Sit', 'Lie', 'Loaf', 'Walk', 'Run', 'Turn_L90', 'Stretch'):
+    for nm in ('Sit', 'Lie', 'Loaf', 'Walk', 'Run', 'Turn_L90', 'Stretch', 'Eat_End', 'Head_Shake', 'Hairball', 'Flehmen'):
         c = clips.CL[nm]; m = c['n']; Cs = c['fn']() if c['frames'] else None
         for t in (.1, .4, .6, .85):
             C = Cs[int(t*(len(Cs)-1))] if Cs else c['fn'](t); o = catpose.solve(C)[0]

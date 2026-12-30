@@ -12,7 +12,7 @@ import { DOWN, type Dip, Jump, dipping, runway } from './CatJump.ts';
 import { type Aim, Aimer, Coil, Ledge, TAP, hop, launch as plan } from './CatSpring.ts';
 import { Jiggle, Tail } from './CatTailPhysics.ts';
 import { Face } from './CatFacialAnimation.ts';
-import { Mindset, stanceOf } from './CatBehavior.ts';
+import { Mindset, PLACE, stanceOf } from './CatBehavior.ts';
 import { EDGE, type Launch, Pilot } from './CatPilot.ts';
 import { Dice, RAD, chase, clamp, rotY, rotZ, smooth, wrap } from './CatMath.ts';
 
@@ -109,8 +109,8 @@ export class Cat implements CatApi {
     this.coil = new Coil(S, M.std, f, T);
     this.ledge = new Ledge(M);
     this.aimer = new Aimer(T);
-    this.mind = new Mindset(this.dice, M);
     this.pilot = new Pilot(this.drive, this.loco, f, T, world, this.face);
+    this.mind = new Mindset(this.dice, M, (kind) => this.loco.ground < 0.2 && this.pilot.nearest(kind, 9) !== null);
     this.order = Int32Array.from(model.skeleton.bones, (b) => S.id[b.name] ?? -1);
     const n = this.order.length,
       pose = (): Pose => ({ local: new Float32Array(n * 7), root: new Float32Array(7), morphs: { breathe: 0, pupil_dilate: 0, puff: 0 } });
@@ -118,6 +118,7 @@ export class Cat implements CatApi {
     this.b = pose();
     this.debug = {
       action: 'Idle',
+      clip: '',
       gait: 'stand',
       speed: 0,
       emotion: 'calm',
@@ -277,6 +278,21 @@ export class Cat implements CatApi {
   scratch() {
     this.play('ScratchWall');
   }
+  /** 近くの器まで歩いて行き、しゃがんで食べる・飲む。器が無ければ、その場で行う */
+  eat() {
+    this.play('Eat');
+  }
+  drink() {
+    this.play('Drink');
+  }
+  /** 近くのトイレへ行き、掘って用を足し、向き直って砂をかける。無ければ、その場でしゃがむ */
+  toilet() {
+    this.play('Toilet');
+  }
+  /** 近くの柱へ行って、頬をこすりつける。柱が無ければ、尾を立てて震わせる */
+  rub() {
+    this.play('Rub');
+  }
   purr() {
     this.play('Purr');
   }
@@ -355,6 +371,11 @@ export class Cat implements CatApi {
       const k = this.pilot.nearest('scratch', 5);
       if (k) return this.visit(k, 'ScratchWall');
       return this.act('ScratchFloor');
+    }
+    const place = Object.keys(PLACE).find((k) => k.toLowerCase() === n);
+    if (place) {
+      this.mind.told(30);
+      return this.errand(place) || this.act(n === 'rub' ? 'TailQuiver' : place);
     }
     if (n === 'lookaround') {
       this.mind.told(0);
@@ -465,8 +486,7 @@ export class Cat implements CatApi {
       near: 0.05,
       time: 0,
       then: () => {
-        Object.assign(this.origin, at, { yaw: this.drive.s[2] + wrap(at.yaw - this.drive.s[2]) });
-        this.anchor = true;
+        this.moor(at);
         this.act(name);
       },
     };
@@ -474,6 +494,77 @@ export class Cat implements CatApi {
     return true;
   }
   private anchor = false;
+  /** 決まった場所（器・トイレ・柱）へ歩いて行って行う用事。場所が無ければ false */
+  private errand(name: string): boolean {
+    const k = this.loco.ground < 0.2 ? this.pilot.nearest(PLACE[name], 9) : null;
+    if (!k) return false;
+    if (name === 'Rub') return this.rubOn(k);
+    const nx = k.nx,
+      ny = -k.nz,
+      at = this.pilot.front(k, name === 'Toilet' ? TOILET.dig : DISH);
+    this.pilot.approach(at, nx, ny, () => {
+      this.moor(at);
+      this.act(name === 'Toilet' ? 'Dig' : name);
+      if (name === 'Toilet') this.mind.then('squat', 'bury');
+      else if (name === 'Eat') this.mind.then('sit', 'WashFace');
+    });
+    this.rise();
+    return true;
+  }
+  /** 掘ったあと、穴の上まで進んでしゃがむ。用を足したら、もう少し進んで向き直り、砂をかける */
+  private ahead(far: number, turn: number, name: string) {
+    const s = this.drive.s,
+      a = s[2] * RAD,
+      at = { x: s[0] + Math.sin(a) * far, y: s[1] - Math.cos(a) * far, yaw: s[2] + turn };
+    this.pilot.errand = {
+      ...at,
+      near: 0.06,
+      time: 0,
+      then: () => {
+        this.moor(at);
+        this.act(name);
+      },
+    };
+  }
+  /** 柱が左前か右前に来るように立って、頬をこすりつける。いま居る側から近づく */
+  private rubOn(k: World['spots'][number]): boolean {
+    const u = this.unit,
+      s = this.drive.s,
+      r = k.radius ?? 0.068,
+      // 柱の中心（場所 k は、柱の表面にある）
+      px = (k.x - k.nx * r) / u,
+      py = -(k.z - k.nz * r) / u,
+      // 柱が太いほど離れて立ち、頬の当たる所をクリップの柱と合わせる
+      side = RUB.x - RUB.r + r / u,
+      far = Math.hypot(side, RUB.y),
+      l = Math.hypot(s[0] - px, s[1] - py) || 1,
+      hand = this.dice.chance(0.5) ? 1 : -1,
+      x = px + ((s[0] - px) / l) * far,
+      y = py + ((s[1] - py) / l) * far,
+      at = { x, y, yaw: Math.atan2(px - x, y - py) / RAD - (hand * Math.atan2(side, RUB.y)) / RAD };
+    // 柱へまっすぐ近づくと、胸が先に当たって止まる。少し手前から、柱の脇を通る向きで入る
+    const fx = Math.sin(at.yaw * RAD),
+      fy = -Math.cos(at.yaw * RAD);
+    this.pilot.approach({ ...at, x: x - fx * 0.5, y: y - fy * 0.5 }, -fx, -fy, () =>
+      this.pilot.approach(
+        at,
+        -fx,
+        -fy,
+        () => {
+          this.moor(at);
+          this.act(hand > 0 ? 'Rub_Cheek_L' : 'Rub_Cheek_R');
+        },
+        true,
+      ),
+    );
+    this.rise();
+    return true;
+  }
+  /** 動作を、この場所と向きにぴったり合わせて始める */
+  private moor(at: { x: number; y: number; yaw: number }) {
+    Object.assign(this.origin, at, { yaw: this.drive.s[2] + wrap(at.yaw - this.drive.s[2]) });
+    this.anchor = true;
+  }
   /** 気ままに少し歩く。高い所にいれば、先に降りる */
   private stroll() {
     if (this.loco.ground > 0.2) {
@@ -492,7 +583,7 @@ export class Cat implements CatApi {
   private explore() {
     const u = this.unit,
       s = this.drive.s,
-      near = this.world.spots.filter((k) => k.kind !== 'climb' && k.height < (k.charge ? 1.1 : 0.5) && Math.hypot(k.x / u - s[0], -k.z / u - s[1]) < 7);
+      near = this.world.spots.filter((k) => (k.kind === 'perch' || k.kind === 'scratch') && k.height < (k.charge ? 1.1 : 0.5) && Math.hypot(k.x / u - s[0], -k.z / u - s[1]) < 7);
     if (this.loco.ground > 0.2 || !near.length) return this.stroll();
     const k = near[Math.floor(this.dice.next() * near.length)];
     if (k.kind === 'scratch') {
@@ -783,6 +874,9 @@ export class Cat implements CatApi {
       const s = stanceOf(idea);
       if (idea === 'wander') this.stroll();
       else if (idea === 'visit') this.explore();
+      else if (idea === 'squat') this.ahead(TOILET.dig + TOILET.sit, 0, 'Toilet');
+      else if (idea === 'bury') this.ahead(TOILET.dig - TOILET.sit, 180, 'Cover');
+      else if (idea in PLACE) this.errand(idea);
       else if (idea === 'hop') {
         const t = this.hopTo;
         if (t) this.pilot.leap = this.pilot.landing(t.x / unit, -t.z / unit, t.y / unit);
@@ -825,6 +919,7 @@ export class Cat implements CatApi {
         const k = p.step!,
           a = k.act;
         this.adapt(h, c);
+        if (/^(Eat|Drink)/.test(k.clip.name)) this.sip(c);
         this.settleDown(h, c, k.hold ? p.stance : null);
         if (got !== 'same') {
           this.blend.start(c, got.blend * 2.2);
@@ -835,6 +930,7 @@ export class Cat implements CatApi {
           life = a.life ?? 0.25;
           turn = a.turn ?? 0;
           own = a.tail ?? 0;
+          stiff *= a.taut ?? 1;
         } else if (k.hold) {
           life = 1;
           turn = p.stance === 'curl' || p.stance === 'side' ? 0 : p.stance === 'loaf' ? 0.7 : 1;
@@ -1091,6 +1187,18 @@ export class Cat implements CatApi {
   private ease = 0;
   private shiftNow = new Vector3();
 
+  /** 頭の大きい子猫では、口先が器の底へ届いてしまう。低い所では、その分だけ頭を引く */
+  private sip(c: Ctl) {
+    const big = ((this.model as { headSize?: number }).headSize ?? 1) - 1;
+    if (big < 0.01) return;
+    const S = this.solver,
+      m = this.tmp.fromArray(S.rig.mouth).sub(S.H[S.id.head]).applyQuaternion(_lean.fromArray(c, K.hd_q)),
+      k = big * (1 - smooth(0.1, 0.34, c[K.hd_p + 2] + m.z - this.player.at.z));
+    c[K.hd_p] -= m.x * k;
+    c[K.hd_p + 1] -= m.y * k;
+    c[K.hd_p + 2] -= m.z * k;
+  }
+
   /** 傾いた所や段の上でクリップを流すとき、足ごとの地面の高さへ合わせ、胴も付いていく */
   private adapt(h: number, c: Ctl) {
     if (c[K.ground] < 0.5) {
@@ -1176,6 +1284,7 @@ export class Cat implements CatApi {
     d.speed = this.jumping ? Math.hypot(now[0] - was[0], now[2] - was[2]) / h : D.s[3] * u;
     d.gait = this.coil.on ? 'charge' : this.ledge.on ? 'ledge' : this.jumping ? 'jump' : p.active ? p.stance : this.loco.gaitName;
     d.action = this.coil.on ? 'Charge' : this.ledge.on ? (this.ledge.haul ? 'PullUp' : 'Hang') : this.jumping ? 'Jump' : (p.act?.name ?? this.overlay.act?.name ?? (this.face.surveying && D.s[3] < 0.05 ? 'LookAround' : p.active ? p.stance : D.s[3] > 0.05 ? this.loco.gaitName : Math.abs(D.s[4]) > 25 ? (D.s[4] > 0 ? 'TurnLeft' : 'TurnRight') : 'Idle'));
+    d.clip = p.step?.clip.name ?? '';
     d.emotion = this.mood;
     d.pupil = dilate(this.model.look, this.b.morphs.pupil_dilate);
     d.phase = this.loco.phase;
@@ -1196,6 +1305,12 @@ export class Cat implements CatApi {
     }
   }
 }
+/** 器の中心から、立つ所までの距離（scripts/clips_meal.py の BOWL.y） */
+const DISH = 0.46;
+/** 穴（トイレの中心）から、掘る・かけるときに立つ所と、しゃがむときに立つ所までの距離（scripts/clips_toilet.py の HOLE と SQUAT） */
+const TOILET = { dig: 0.36, sit: 0.13 };
+/** 頬をこすりつけるときの、柱の中心の横と前、半径（scripts/clips_react.py の RUB） */
+const RUB = { x: 0.262, y: 0.43, r: 0.117 };
 /** 溜めから、体の向きを変えずに跳べる範囲（度） */
 const AHEAD = 36;
 const JOINT = [

@@ -50,6 +50,9 @@ export class CatModel implements CatModelApi {
   readonly skeleton: Skeleton;
   /** 体全体の大きさ。子猫で小さくなる。歩幅と速さは、動きの側がこれを掛ける */
   scale = 1;
+  /** 体に対する頭の大きさ。子猫と絵画調では大きい */
+  get headSize(): number { return this.grow[this.skull] ?? 1; }
+  private readonly skull: number;
   /** 0-1。毛を揺らす風の強さ */
   wind = 0.25;
   private readonly now: CatLook = { ...DEFAULT_LOOK };
@@ -122,6 +125,7 @@ export class CatModel implements CatModelApi {
     this.rest = Float32Array.from(info.flatMap((b) => b.head));
     this.at = new Float64Array(n * 3);
     this.turn = info.map(() => new Quaternion());
+    this.skull = this.info.bones.findIndex((b) => b.name === 'head');
     [this.size, this.grow, this.reach] = [0, 1, 2].map(() => new Float64Array(n).fill(1));
     this.girth = new Float64Array(n * 3).fill(1);
     this.bones = info.map((b) => { const o = new Bone(); o.name = b.name; o.position.fromArray(b.p); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; return o; });

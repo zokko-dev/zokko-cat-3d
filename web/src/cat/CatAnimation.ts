@@ -339,8 +339,10 @@ export interface Act {
   /** 途中で止めない */ lock?: boolean;
   /** 途中でやめるとき、クリップのこの時刻から後の「戻り」の部分を使う（仰向けからの起き上がりなど） */ exit?: number;
   /** 毛を逆立てる */ puff?: number;
+  /** 尾に力を入れる度合い（1 = ふだん）。細かい震えが、尾の揺れの計算に吸収されないようにする */ taut?: number;
   /** 溜めている間、この時刻で止まる（秒） */ pause?: number;
   /** 続けるとき、[戻る時刻, 戻り始める時刻]。2 つの時刻の姿勢は同じ */ again?: readonly [number, number];
+  /** 繰り返すクリップは、必ず切れ目まで流してから次へ移る（噛む・舐める・掘る途中で切らない） */ whole?: boolean;
   /** クリップごとの上下の動き（登る） */ climb?: (clip: number) => { secs?: number; speed?: number };
 }
 interface Step {
@@ -474,7 +476,7 @@ export class Player {
         let secs = k.secs ?? 0;
         if (c!.loop && !k.secs) {
           const want = act.secs ? dice.range(...act.secs) : c!.seconds;
-          secs = this.whole(c!, act.stance) ? (Math.max(1, Math.round(want / c!.seconds)) * c!.seconds) / rate : want;
+          secs = act.whole || this.whole(c!, act.stance) ? (Math.max(1, Math.round(want / c!.seconds)) * c!.seconds) / rate : want;
         }
         this.queue.push({ clip: c!, hold: false, secs, rate, range: [0, c!.seconds], from: to, to, act, index: i, blend: i ? 0.22 : (act.blend ?? 0.26), speed: k.speed ?? 0 });
       }
@@ -620,9 +622,10 @@ const FACE_ONLY = [
   K.jaw,
   K.tong,
   K.tcurl,
+  K.tside,
   K.eye,
   K.eye + 1,
   K.br,
   K.pup,
-  ...[0, 1].flatMap((s) => [KS.blink[s], KS.lidl[s], KS.brow[s], KS.wsk[s], KS.wsk[s] + 1, KS.lip[s], KS.lip[s] + 1, KS.ear[s], KS.ear[s] + 1, KS.ear[s] + 2]),
+  ...[0, 1].flatMap((s) => [KS.blink[s], KS.lidl[s], KS.brow[s], KS.wsk[s], KS.wsk[s] + 1, KS.lip[s], KS.lip[s] + 1, KS.snr[s], KS.ear[s], KS.ear[s] + 1, KS.ear[s] + 2]),
 ];

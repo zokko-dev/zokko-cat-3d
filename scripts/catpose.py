@@ -33,8 +33,8 @@ def mx(v,s): return np.asarray(v,float)*[G[s],1,1]
 HOFF=H['head']-H['chest']; NOPOS=('fur','tongue'); TAIL=[f'tail_0{i}' for i in range(1,9)]
 TAIL_REL=[-22,-42,-52,-44,-24,0,20,34]                              # 立っているときの尾の仰角
 def stand():
-    C=dict(root_p=V(0,0,0),root_q=E(),pel_p=H['pelvis'].copy(),pel_q=E(),che_p=H['chest'].copy(),che_q=E(),hd_p=H['head'].copy(),hd_q=E(),jaw=0.,tong=0.,tcurl=0.,eye=V(0,0),tail_e=np.array(TAIL_REL,float),tail_a=np.zeros(8),tail_q=E(),ground=1.,br=0.,pup=.34,puff=0.)
-    for s in S: C.update({'brow'+s:0.,'wsk'+s:V(0,0),'lip'+s:V(0,0),'lidl'+s:0.,'splayh'+s:0.,'dew'+s:0.,'fp'+s:mx(FB0,s),'f_q'+s:E(),'hp'+s:0.,'elb'+s:0.,'fcurl'+s:0.,'splay'+s:0.,'fclaw'+s:0.,'scap'+s:0.,'clz'+s:0.,'bp'+s:mx(HB0,s),'b_q'+s:E(),'mp'+s:0.,'knee'+s:0.,'tcu'+s:0.,'hclaw'+s:0.,'ear'+s:V(0,0,0),'blink'+s:0.})
+    C=dict(root_p=V(0,0,0),root_q=E(),pel_p=H['pelvis'].copy(),pel_q=E(),che_p=H['chest'].copy(),che_q=E(),hd_p=H['head'].copy(),hd_q=E(),jaw=0.,tong=0.,tcurl=0.,tside=0.,atl=0.,abd=0.,eye=V(0,0),tail_e=np.array(TAIL_REL,float),tail_a=np.zeros(8),tail_q=E(),ground=1.,br=0.,pup=.34,puff=0.)
+    for s in S: C.update({'brow'+s:0.,'wsk'+s:V(0,0),'lip'+s:V(0,0),'snr'+s:0.,'lidl'+s:0.,'splayh'+s:0.,'dew'+s:0.,'fp'+s:mx(FB0,s),'f_q'+s:E(),'hp'+s:0.,'elb'+s:0.,'fcurl'+s:0.,'splay'+s:0.,'fclaw'+s:0.,'scap'+s:0.,'clz'+s:0.,'bp'+s:mx(HB0,s),'b_q'+s:E(),'mp'+s:0.,'knee'+s:0.,'tcu'+s:0.,'hclaw'+s:0.,'ear'+s:V(0,0,0),'blink'+s:0.})
     return C
 def isq(k): return '_q' in k
 def mix(A,B,w):
@@ -53,7 +53,7 @@ def mirror(C):
         k2=k[:-2]+('_r' if k.endswith('_l') else '_l') if k[-2:] in S else k
         if isq(k): D[k2]=Q(v)
         elif k in('pel_p','che_p','hd_p','root_p') or k[:2] in('fp','bp'): D[k2]=v*[-1,1,1]
-        elif k=='tail_a': D[k2]=-v
+        elif k in('tail_a','tside','atl'): D[k2]=-v
         elif k=='eye': D[k2]=v*[-1,1]
         else: D[k2]=copy.copy(v)
     return D
@@ -157,7 +157,7 @@ def solve(C):
     out={}; err={}; Rp=q2m(C['pel_q']); out['root']=(C['root_p'],q2m(C['root_q'])); p=C['pel_p']; out['pelvis']=(p,Rp)
     at=lambda par,ch:out[par][0]+out[par][1]@(H[ch]-H[par])
     n0=at('pelvis','spine_01'); ct,err['spine']=stay(n0,C['che_p'],SPINE.L,.997,.010); cp,_=SPINE(n0,C['pel_q'],ct,C['che_q'],out); err['_sp']=np.linalg.norm(C['che_p']-n0)/SPINE.L; Rc=q2m(C['che_q']); out['chest']=(cp,Rc)
-    n0=at('chest','neck_01'); ht,o=stay(n0,C['hd_p'],NECK.L); hp,_=NECK(n0,C['che_q'],ht,C['hd_q'],out); err['neck']=o; err['_nk']=np.linalg.norm(C['hd_p']-at('chest','neck_01'))/NECK.L; Rh=q2m(C['hd_q']); out['head']=(hp,Rh)
+    n0=at('chest','neck_01'); ht,o=stay(n0,C['hd_p'],NECK.L); hp,_=NECK(n0,C['che_q'],ht,m2q(q2m(C['hd_q'])@Ry(-C['atl'])) if C['atl'] else C['hd_q'],out); err['neck']=o; err['_nk']=np.linalg.norm(C['hd_p']-at('chest','neck_01'))/NECK.L; Rh=q2m(C['hd_q']); out['head']=(hp,Rh)
     for s in S:
         Rs=q2m(C['f_q'+s]); Rhand=Rs@Rx(C['hp'+s]); Rhand=flat(Rhand,C['fp'+s],T['hand'+s],SOLEF[s],C,Rs); wr=C['fp'+s]-Rhand@(T['hand'+s]-H['hand'+s]); pc=at('chest','clavicle'+s)+Rc@V(0,0,C['clz'+s])
         v0=H['hand'+s]-H['clavicle'+s]; v=Rc.T@(wr-pc); al=np.degrees(np.arctan2(v[2],v[1])-np.arctan2(v0[2],v0[1])); al=(al+180)%360-180; al=float(np.clip(al*.42,-42,32))+C['scap'+s]; pc=pc+Rc@V(0,.020*np.tanh(al/26),0)      # 脚を前へ出すと肩甲骨ごと前へ、引くと後ろへ滑る
@@ -194,12 +194,12 @@ def solve(C):
         ea=C['ear'+s]; R1=Rh@Rz(ea[1]*G[s])@Ry(ea[2]*G[s])@Rx(ea[0]); out['ear_01'+s]=(at('head','ear_01'+s),R1); out['ear_02'+s]=(at('ear_01'+s,'ear_02'+s),R1@Rz(ea[1]*.25*G[s])@Ry(ea[2]*.25*G[s])@Rx(ea[0]*.30))
         ey=C['eye']; out['eye'+s]=(at('head','eye'+s),Rh@Rz(ey[0])@Rx(ey[1])); ax=LID[s]; b=C['blink'+s]; gz=np.clip(ey[1],-16,18)*(1-np.clip(b,0,1)); lo=max(-.35,b+C['lidl'+s]*(1-max(b,0)))   # 上下のまぶたは視線に付いて動く
         bh=float(np.clip(b,0,1)); out['lid_up'+s]=(at('head','lid_up'+s),Rh@axang(EAX[s],-G[s]*LROLL*4*bh*(1-bh))@axang(ax,(LUP*b+.62*gz)*G[s])); out['lid_lo'+s]=(at('head','lid_lo'+s),Rh@axang(ax,(-LLO*lo+.38*gz)*G[s]))
-        out['brow'+s]=(at('head','brow'+s)+Rh@V(0,-.0006,.0030)*HS*C['brow'+s],Rh); w=C['wsk'+s]; out['whisker'+s]=(at('head','whisker'+s)+Rh@V(.0008*G[s]*w[0]/20,-.0014*w[0]/20,.0008*w[1]/15),Rh@Rz(-G[s]*w[0])@Ry(-G[s]*w[1]))   # wsk[0]+ = ひげが前へ, wsk[1]+ = 上へ
+        out['brow'+s]=(at('head','brow'+s)+Rh@V(0,-.0006,.0030)*HS*C['brow'+s],Rh); w=C['wsk'+s]; sn=C['snr'+s]; out['whisker'+s]=(at('head','whisker'+s)+Rh@V(.0008*G[s]*w[0]/20+.0010*G[s]*sn,-.0014*w[0]/20+.0030*sn,.0008*w[1]/15+.0095*sn),Rh@Rz(-G[s]*w[0])@Ry(-G[s]*w[1]))   # wsk[0]+ = ひげが前へ, wsk[1]+ = 上へ
         l=C['lip'+s]; out['lip_corner'+s]=(at('head','lip_corner'+s)+Rh@V(.0004*G[s]*l[0],.001*l[0],.001*l[1])+(Rh@Rx(C['jaw']*.36)@(H['lip_corner'+s]-H['jaw'])-Rh@(H['lip_corner'+s]-H['jaw'])),Rh@Rx(C['jaw']*.30))
-    b=C['br']; out['ribcage']=(at('spine_03','ribcage'),out['spine_03'][1]); out['belly']=(at('spine_01','belly'),out['spine_01'][1]); out['_v']=dict(br=b,pup=C['pup'],puff=C['puff'])
+    b=C['br']; out['ribcage']=(at('spine_03','ribcage'),out['spine_03'][1]); out['belly']=(at('spine_01','belly')+out['spine_01'][1]@V(0,0,.015*C['abd']),out['spine_01'][1]); out['_v']=dict(br=b,pup=C['pup'],puff=C['puff'])
     for f_,p_ in FURB: out[f_]=out[p_]
     Rj=Rh@Rx(C['jaw']); out['jaw']=(at('head','jaw'),Rj); tg=C['tong']; out['tongue_01']=(at('jaw','tongue_01')+Rj@V(0,-tg,.0025*min(1,tg/.01)),Rj)
-    out['tongue_02']=(at('tongue_01','tongue_02'),Rj@Rx(C['tcurl']*np.interp(-C['tcurl'],[40,100],[.4,.78]))); out['tongue_03']=(at('tongue_02','tongue_03'),Rj@Rx(C['tcurl']))      # 深く反らすときは舌の中ほどから立てる（鼻を舐める）
+    out['tongue_02']=(at('tongue_01','tongue_02'),Rj@Rz(.5*C['tside'])@Rx(C['tcurl']*np.interp(-C['tcurl'],[40,100],[.4,.78]))); out['tongue_03']=(at('tongue_02','tongue_03'),Rj@Rz(C['tside'])@Rx(C['tcurl']))      # tside: 舌先を左(+)右(-)へ振る角度。深く反らすときは舌の中ほどから立てる（鼻を舐める）
     F=q2m(C['tail_q']); D=Rp
     for i,b in enumerate(TAIL):
         p=at('pelvis' if i==0 else TAIL[i-1],b); e,a=np.radians(C['tail_e'][i]),np.radians(C['tail_a'][i]); d=F@V(np.sin(a)*np.cos(e),np.cos(a)*np.cos(e),np.sin(e)); L=np.linalg.norm(T[b]-H[b])

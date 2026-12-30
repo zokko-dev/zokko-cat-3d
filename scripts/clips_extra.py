@@ -5,16 +5,6 @@ from clipbase import xclip as clip
 def shift(C,o):
     """姿勢ごと平行移動"""
     return {k:(v+o if k in('pel_p','che_p','hd_p','root_p') or k[:2] in('fp','bp') else v) for k,v in C.items()}
-def bowl():
-    C=std(); C['che_p']=V(0,-.222,.272); C['che_q']=E(24); C['pel_p']=V(0,.062,.334); C['pel_q']=E(2)      # 首が短いぶん胸を下げ、腰も落として口を器に届かせる
-    for s in S: C['fp'+s]=mx(FB0,s)+V(.006*G[s],-.016,0); C['hp'+s]=-14; C['elb'+s]=-4; C['mp'+s]=-12; C['bp'+s]=mx(HB0,s)+V(0,-.038,0)
-    return tail(C,[-20,-44,-52,-36,-10,10,24,32])
-@clip('Eat',60,True,prop='bowl',ja='食べる',stiff=2.2)
-def _(t):
-    C=bowl(); c=(t*4)%1; o=max(0,sin(c))**.8; d=ss(.70,.80,t)*(1-ss(.92,1,t)); mouth_to(C,(.010*sin(t*2),-.462-.004*sin(t*4),.050+.006*o+.030*d),57-10*d+3*sin(t*4),5*sin(t*2),4*sin(t*2)); reach_head(C); C['jaw']=14*o; C['blink_l']=C['blink_r']=.25; return ears(wag(C,t,4),l=V(0,12*bump(t,.5,.05)),r=V(0,0))
-@clip('Drink',48,True,prop='bowl',ja='水を飲む',stiff=2.2)
-def _(t):
-    C=bowl(); c=(t*6)%1; o=ss(0,.25,c)*(1-ss(.45,.85,c)); mouth_to(C,(0,-.462,.058-.003*o),56,0,0); reach_head(C); C['jaw']=9*o+2; C['tong']=.018*o; C['tcurl']=48*o; C['blink_l']=C['blink_r']=.3; return wag(C,t,4)
 def halfsit(dy=0.,yaw=0.,roll=0.,pz=.250,pp=-29,bend=10):
     """尻を落として前を起こした構え。右前足で支え、左前足を顔の高さまで自由に使える"""
     C=std(); C['pel_p']=V(.004,.112+dy*.6,pz); C['pel_q']=E(pp,yaw*.4); arc(C,bend,yaw*.6,roll); C['che_p']=C['che_p']+V(0,dy*.4,0)

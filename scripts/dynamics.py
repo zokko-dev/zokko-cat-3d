@@ -66,7 +66,7 @@ def simulate(Os,Cs,dt,loop,tailk=1.,furk=1.,sub=6):
             if gr[i]>.5: lo=.030-.0012*e; z=np.clip((lo-p[2])/L[e],-.98,.98); q=dr[e]; dr[e]=q if q[2]>=z else nrm(V(q[0],q[1],0))*np.sqrt(1-z*z)+V(0,0,z)      # ならした後も床の上に保つ
             D=align(D@(T[b]-H[b]),dr[e])@D; o[b]=(p,D); p=p+D@(T[b]-H[b])
         for s in S:
-            k='ear'+s; q0=o['ear_01'+s][0]; d0=tp[k][i]-q0; l0=np.linalg.norm(d0); R=align(d0,d0+(PX[k][i]-tp[k][i])*.9); e_=R@d0; a1=o['ear_01'+s][1]; F=np.eye(3); dip=.022-q0[2]-e_[2]
+            k='ear'+s; q0=o['ear_01'+s][0]; d0=tp[k][i]-q0; l0=np.linalg.norm(d0); dv=PX[k][i]-tp[k][i]; lv=np.linalg.norm(dv); R=align(d0,d0+dv*(.012*np.tanh(lv/.012)/max(lv,1e-9))); e_=R@d0; a1=o['ear_01'+s][1]; F=np.eye(3); dip=.022-q0[2]-e_[2]
             if gr[i]>.5 and dip>0:                                              # 床に触れた耳は、長さを保ったまま外側へ寝る
                 x=o['head'][1]@V(G[s],0,0); h=V(e_[0],e_[1],0)+V(x[0],x[1],0)*l0*min(1,dip/.02); dz=np.clip(.022-q0[2],-.98*l0,.98*l0); F=align(e_,nrm(h)*np.sqrt(l0*l0-dz*dz)+V(0,0,dz))
             o['ear_01'+s]=(q0,F@R@a1); q1=q0+F@R@a1@(H['ear_02'+s]-H['ear_01'+s]); o['ear_02'+s]=(q1,F@R@R@o['ear_02'+s][1])

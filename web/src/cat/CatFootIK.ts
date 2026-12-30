@@ -17,6 +17,7 @@ export class Terrain {
       ok = this.world.ground(x * u, -y * u, from * u, g);
     if (!ok) return false;
     out.z = g.y / u;
+    this.dish = g.surface === 'dish';
     out.n.set(g.nx, -g.nz, g.ny);
     return !this.hits(x, y, out.z + 0.02, 1e-4);
   }
@@ -40,6 +41,7 @@ export class Terrain {
     return true;
   }
   top = 0;
+  /** 最後に probe で調べた所が、器か */ dish = false;
   /** 点のまわり半径 r に物があるか */
   private hits(x: number, y: number, z: number, r: number) {
     const u = this.unit,
@@ -142,7 +144,8 @@ export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, 
     n = f.goalN;
   let best = 9,
     found = false;
-  for (const [k, j] of STEPS) {
+  T.probe(x, y, from, _f);
+  for (const [k, j] of T.dish ? ROUND : STEPS) {
     const px = x + dx * k - dy * j,
       py = y + dy * k + dx * j;
     if (!T.probe(px, py, from, _f) || _f.z < base - DROP || _f.n.z < 0.55) continue;
@@ -150,7 +153,7 @@ export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, 
       nx = _f.n.x,
       ny = _f.n.y,
       nz = _f.n.z;
-    let edge = 0;
+    let edge = T.dish ? 6 : 0;
     for (const [e, g] of RIM) {
       const ex = dx * e - dy * g,
         ey = dy * e + dx * g;
@@ -171,6 +174,8 @@ export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, 
 }
 /** 試すずらし方 [前へ, 左へ] と、足の縁 */
 const STEPS = [[0, 0], [0.035, 0], [-0.035, 0], [0, 0.035], [0, -0.035], [0.07, 0], [-0.07, 0], [-0.105, 0], [0.105, 0]] as const,
+  /** 器の上に来たときは、もっと広く探して、その脇へ置く */
+  ROUND = [...STEPS, [0, 0.07], [0, -0.07], [0, 0.105], [0, -0.105], [0, 0.14], [0, -0.14], [0.15, 0], [-0.15, 0]] as const,
   RIM = [[-0.03, 0], [0.05, 0], [0, 0.026], [0, -0.026]] as const;
 
 /** クリップを流している間の足。クリップが止めている足は動かさず、クリップが動かす間にずれを消す。離れすぎている足は踏み替える */
