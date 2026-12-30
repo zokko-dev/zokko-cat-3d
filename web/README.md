@@ -133,7 +133,7 @@ renderer.render(scene, camera);
 
 動作の名前: Idle Walk Trot Run Sprint Stalk TurnLeft TurnRight Jump RunJump Land Sit Loaf LieDown Sleep Stretch Yawn Groom WashFace ScratchEar ScratchWall Knead Meow Purr Hiss Sniff LookAround RollOver Pounce PawTap PawSlap Rear RearSlap RearJab RearCombo RearFlurry ShakeBody Climb
 
-`PawSlap`（四つ足から）と、`Rear`（後ろ足で立ち上がる）・`RearSlap`・`RearJab`・`RearCombo`・`RearFlurry` は、その場で行い、始めと同じ姿勢で終わります。怒った顔で叩かせたいときは `setEmotion('irritated')` を重ねてください。当たりの判定は持たないので、`cat.model.skeleton` の `finger_02_l` / `finger_02_r` の位置から決めます。この 6 つは `public/cat/motion.bin` にあり、`kijishiro.glb` にはまだ入っていません。
+`PawSlap`（四つ足から）と、`Rear`（後ろ足で立ち上がる）・`RearSlap`・`RearJab`・`RearCombo`・`RearFlurry` は、その場で行い、始めと同じ姿勢で終わります。怒った顔で叩かせたいときは `setEmotion('irritated')` を重ねてください。当たりの判定は持たないので、`cat.model.skeleton` の `finger_02_l` / `finger_02_r` の位置から決めます。
 
 跳んでいる間などに `play` を呼ぶと、手が空いてから始めます。
 
@@ -160,7 +160,7 @@ renderer.render(scene, camera);
 - 圧縮した動きを配るときは、読み込むコードと `motion.json`、`motion.bin` を同じビルドから一緒に更新してください。
 - 1 枚の描画の間に `updateVisual` を 2 回以上呼ぶときは、その前に `renderer.updateFrame(dt)` が要ります。
 
-Unreal や Unity、Blender へは `public/cat/kijishiro.glb`（体・97 骨・92 の動き・補正シェイプ）を使ってください。毛は 1 本ずつではなく、色を焼いた絵になります。
+Unreal や Unity、Blender へは [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `kijishiro.glb`（体・97 骨・92 の動き・補正シェイプ）を使ってください。毛は 1 本ずつではなく、色を焼いた絵になります。
 
 ## 素材を作り直す
 
