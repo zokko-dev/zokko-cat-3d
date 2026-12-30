@@ -154,6 +154,8 @@ export interface Anchor {
 const _q = new Quaternion(),
   _r = new Quaternion(),
   _v = new Vector3(),
+  _f = new Vector3(),
+  _g = new Vector3(),
   TRUNK = [K.root_p, K.pel_p, K.che_p, K.hd_p],
   POINTS = [...TRUNK, ...KS.fp, ...KS.bp];
 /** 根元基準の制御値を世界の a に置く */
@@ -175,6 +177,27 @@ const FEET = new Set([...KS.fp, ...KS.bp].flatMap((o) => [o, o + 1, o + 2])),
   TAILS = new Set([...Array.from({ length: 8 }, (_, i) => [K.tail_e + i, K.tail_a + i]).flat(), K.tail_q]);
 /** 胴の向きが変わるときの、いちばん速い回り方（度/秒） */
 const TRUNK_TURN = 280;
+/** 頭の向きが変わるときの、いちばん速い回り方（度/秒） */
+const HEAD_TURN = 620;
+/** 頭の向きを、いまの姿勢 a から次の姿勢 b へ移すときの回し方（回転ベクトル）。脇腹を舐めているときなど、頭が背中を向いた所からは、近い回り方が首の真後ろを通ることがある。途中で胸の向きからいちばん外れないほうへ回す */
+function headTurn(a: ArrayLike<number>, b: ArrayLike<number>, out: Vector3): Vector3 {
+  toRotVec(_q.fromArray(a, K.hd_q).multiply(_r.fromArray(b, K.hd_q).conjugate()), out);
+  const l = out.length();
+  if (l < 1.6) return out;
+  const worst = (k: number) => {
+      let low = 1;
+      for (let p = 0.1; p < 1; p += 0.1) {
+        _f.set(0, -1, 0).applyQuaternion(_q.fromArray(a, K.che_q).slerp(_r.fromArray(b, K.che_q), p));
+        _g.set(0, -1, 0)
+          .applyQuaternion(_r.fromArray(b, K.hd_q))
+          .applyQuaternion(fromRotVec(_q, out.x * k * (1 - p), out.y * k * (1 - p), out.z * k * (1 - p)));
+        low = Math.min(low, _f.dot(_g));
+      }
+      return low;
+    },
+    other = 1 - (2 * Math.PI) / l;
+  return worst(other) > worst(1) ? out.multiplyScalar(other) : out;
+}
 /** 動きの切り替え：新しい動きをそのまま流し、直前の姿勢とのずれだけを臨界減衰で消す。位置も速さもつながる */
 export class Blend {
   private x = new Float64Array(CTL_SIZE);
@@ -191,6 +214,7 @@ export class Blend {
     const { x, v, last, rate } = this;
     // 大きく向きが変わるときは、回る速さが上限を超えないだけ時間をかける（臨界減衰のいちばん速い所は 2.43・角度/秒数）
     for (const i of [K.pel_q, K.che_q]) seconds = Math.max(seconds, (2.43 * toRotVec(_q.fromArray(last, i).multiply(_r.fromArray(c, i).conjugate()), _v).length()) / RAD / TRUNK_TURN);
+    seconds = Math.max(seconds, (2.43 * headTurn(last, c, _v).length()) / RAD / HEAD_TURN);
     this.w = 6.6 / seconds;
     this.wt = 6.6 / Math.max(seconds, 1);
     this.on = true;
@@ -205,7 +229,8 @@ export class Blend {
       x[o + 1] += vy * h;
     }
     for (const i of QUATS) {
-      toRotVec(_q.fromArray(last, i).multiply(_r.fromArray(c, i).conjugate()), _v);
+      if (i === K.hd_q) headTurn(last, c, _v);
+      else toRotVec(_q.fromArray(last, i).multiply(_r.fromArray(c, i).conjugate()), _v);
       x[i] = _v.x;
       x[i + 1] = _v.y;
       x[i + 2] = _v.z;

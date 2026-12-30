@@ -2,6 +2,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import type { Cat } from '../src/cat/Cat.ts';
+import type { Motion, Player } from '../src/cat/CatAnimation.ts';
+import { ACTS } from '../src/cat/CatBehavior.ts';
+import { Dice } from '../src/cat/CatMath.ts';
 import { type Ctl, K, KS, SCALE } from '../src/cat/CatSkeleton.ts';
 import { Ground3, makeCat } from './rig.ts';
 
@@ -10,6 +13,8 @@ const MM = SCALE * 1000,
   u = new Vector3(),
   v = new Vector3(),
   q = new Quaternion();
+/** 4 本の足の下の、平らな床 */
+const FLAT = [0, 1, 2, 3].map(() => ({ z: 0, n: new Vector3(0, 0, 1) }));
 /** 解く前の制御値 */
 const ctl = (cat: Cat) => (cat as unknown as { c: Ctl }).c;
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -307,4 +312,91 @@ test('歩きながら、ときどきよそへ目をやる。目が先に、頭�
   expect(trot.far).toBeLessThan(20);
   expect(run.far).toBeLessThan(10);
   expect(stalk.far).toBeLessThan(10);
+});
+
+test('顔を洗うとき、肉球を頬に向けず、折った手首で撫でる。舐めるのは手首の甲側', () => {
+  for (const [name, s, out] of [
+    ['Wash_Face', '_r', -1],
+    ['Groom_Paw', '_l', 1],
+  ] as const) {
+    const { cat } = makeCat(new Ground3()),
+      { P, Q, H, T, id } = cat.solver,
+      clip = (cat as unknown as { M: Motion }).M.clips.get(name)!,
+      c = new Float64Array(ctl(cat).length),
+      pads: number[] = [],
+      fold: number[] = [],
+      lick: number[] = [];
+    for (let t = 0; t < 4.6; t += 1 / 120) {
+      clip.sample(t, c);
+      cat.solver.solve(c, FLAT);
+      if (t < 0.8) continue;
+      // 頭から見た、手首の位置と、肉球・手の甲の向き
+      const back = Q[id.head].clone().conjugate(),
+        seen = (bone: string, x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(Q[id[bone + s]]).applyQuaternion(back),
+        wrist = u.subVectors(P[id['hand' + s]], P[id.head]).applyQuaternion(back).clone();
+      if (Math.abs(wrist.x) < 0.02) lick.push(seen('hand', 0, -0.86, 0.5).z);
+      else if (wrist.x * out > 0.045 && wrist.x * out < 0.1 && wrist.z > -0.02) {
+        pads.push(-seen('finger_02', 0, 0, -1).x * out);
+        const hand = id['hand' + s];
+        fold.push(u.subVectors(P[hand], P[id['forearm' + s]]).angleTo(v.subVectors(T[hand], H[hand]).applyQuaternion(Q[hand])) * DEG);
+      }
+    }
+    console.log(`${name}: 頬を撫でる間  肉球が頬へ向く度合い ${mean(pads).toFixed(2)}  手首の折れ ${mean(fold).toFixed(0)}度  舐める間に甲が口へ向く度合い ${mean(lick).toFixed(2)}`);
+    expect(mean(pads)).toBeLessThan(0.35);
+    expect(mean(fold)).toBeGreaterThan(45);
+    expect(mean(lick)).toBeGreaterThan(0.5);
+  }
+});
+
+test('脇腹を舐めている途中でほかの動作へ移っても、続けて押しても、首が一回転しない', () => {
+  const { cat } = makeCat(new Ground3()),
+    { Q, id } = cat.solver,
+    pet = cat as unknown as { player: Player; dice: Dice },
+    rel = new Quaternion(),
+    face = new Vector3(),
+    acts = ACTS.filter((a) => a.name === 'Groom' || a.name === 'WashFace');
+  let last = 0,
+    wind = 0,
+    widest = 0,
+    at = '';
+  /** 胸から見た顔の左右の向きを、つなげて数える */
+  const watch = (ticks: number, what: string) => {
+    for (let n = 0; n < ticks; n++) {
+      cat.debug.step(1);
+      face.set(0, -1, 0).applyQuaternion(rel.copy(Q[id.chest]).conjugate().multiply(Q[id.head]));
+      const yaw = Math.atan2(face.x, -face.y) * DEG;
+      wind += ((yaw - last + 540) % 360) - 180;
+      last = yaw;
+      if (Math.abs(wind) > widest) [widest, at] = [Math.abs(wind), what];
+    }
+  };
+  const next: [string, () => void][] = [
+    ...acts.map((a): [string, () => void] => [a.clips[0], () => pet.player.go('sit', a, pet.dice)]),
+    ['歩き出す', () => cat.move(0, 1, 0.48)],
+    ['鳴く', () => void cat.play('Meow')],
+    ['伏せる', () => void cat.play('LieDown')],
+    ['跳ぶ', () => void cat.jump()],
+  ];
+  for (const [name, go] of next)
+    for (const after of [1.1, 2.3, 3.4]) {
+      cat.place(0, 0, 0, 0);
+      cat.play('Sit');
+      last = wind = 0;
+      watch(300, '座る');
+      pet.player.go('sit', acts.find((a) => a.clips[0] === 'Groom_Body')!, pet.dice);
+      watch(after * 120, 'Groom_Body');
+      go();
+      watch(260, `Groom_Body の ${after} 秒目から ${name}`);
+    }
+  // G を続けて押す
+  const dice = new Dice();
+  dice.seed(7);
+  cat.place(0, 0, 0, 0);
+  last = wind = 0;
+  for (let k = 0; k < 60; k++) {
+    cat.play('Groom');
+    watch(Math.round(dice.range(0.2, 3.5) * 120), `連打 ${k} 回目`);
+  }
+  console.log(`顔の左右の向きは、胸から最大 ${widest.toFixed(0)} 度（${at}）`);
+  expect(widest, at).toBeLessThan(178);
 });

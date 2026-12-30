@@ -119,6 +119,7 @@ const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 60),
     top: [0.01, 1, 0.02],
     low: [1, -0.01, 0.15],
     q2: [1, 0.12, -0.35],
+    rq: [-0.8, 0.12, 0.75],
   };
 
 let cat = await Cat.create(model, world, '../cat/');
