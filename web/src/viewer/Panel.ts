@@ -191,8 +191,8 @@ export class Panel {
       this.slider(t.furDensity, [0.2, 1.4, 0.05], () => look().furDensity, (furDensity) => set({ furDensity }), undefined, () => v.style !== 'lite'),                                    // 軽量版は、毛を絵に焼いてあるので変えられない
       this.slider(t.build, [0, 1, 0.01], () => look().build, (build) => set({ build })),
       this.select(t.eye, t.eyes, () => look().eye, (eye) => set({ eye })),
-      this.check(t.autoPupil, () => look().pupil === null, (on) => set({ pupil: on ? null : v.cat.debug.pupil })),
-      this.slider(t.pupil, [0, 1, 0.01], () => look().pupil ?? v.cat.debug.pupil, (pupil) => { set({ pupil }); this.refresh(); }),
+      this.slider(t.pupil, [0, 1, 0.01], () => look().pupil ?? look().pupilBase, (p) => set({ pupilBase: p, pupil: look().pupil === null ? null : p })),
+      this.check(t.autoPupil, () => look().pupil === null, (on) => set({ pupil: on ? null : look().pupilBase })),
     );
   }
 

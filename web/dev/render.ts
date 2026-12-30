@@ -80,7 +80,7 @@ function draw(dt: number): void {
 function apply(s: Shot): void {
   Object.assign(state, s);
   const { coat, pattern, furLength, furDensity, build, kitten, eye, pupil } = s, l = Object.fromEntries(Object.entries({ coat, pattern, furLength, furDensity, build, kitten, eye, pupil }).filter(([, v]) => v !== undefined));
-  model.setLook(l);
+  model.setLook({ pupilBase: 0, ...l }); // Blender の見本と同じ、本物の開き
   model.setQuality(state.q!);
   model.wind = state.wind ?? 0.25;
   light.set(state.time!, state.rig!, state.turn!, 1);

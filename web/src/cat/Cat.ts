@@ -5,6 +5,7 @@ import type { ActionName, CatAim, CatApi, CatDebug, CatInput, CatModelApi, CoatI
 import { CTL_SIZE, CatSolver, K, KS, Limb, SCALE, type Ctl, writePose } from './CatSkeleton.ts';
 import { Blend, type Motion, Overlay, Player, type Stance, loadMotion, place as placeAt } from './CatAnimation.ts';
 import { Drive } from './CatController.ts';
+import { dilate } from './CatConfig.ts';
 import { CLIMB, Foot, FootKeeper, Terrain } from './CatFootIK.ts';
 import { Locomotion } from './CatLocomotion.ts';
 import { Jump } from './CatJump.ts';
@@ -775,7 +776,7 @@ export class Cat implements CatApi {
     writePose(this.b, S, this.order, unit);
     const m = this.b.morphs;
     m.breathe = c[K.br];
-    m.pupil_dilate = this.model.look?.pupil ?? c[K.pup];
+    m.pupil_dilate = c[K.pup];
     m.puff = this.puff;
     this.report(h);
   }
@@ -1072,7 +1073,7 @@ export class Cat implements CatApi {
     d.gait = this.coil.on ? 'charge' : this.ledge.on ? 'ledge' : this.jumping ? 'jump' : p.active ? p.stance : this.loco.gaitName;
     d.action = this.coil.on ? 'Charge' : this.ledge.on ? (this.ledge.haul ? 'PullUp' : 'Hang') : this.jumping ? 'Jump' : (p.act?.name ?? this.overlay.act?.name ?? (this.face.surveying && D.s[3] < 0.05 ? 'LookAround' : p.active ? p.stance : D.s[3] > 0.05 ? this.loco.gaitName : Math.abs(D.s[4]) > 25 ? (D.s[4] > 0 ? 'TurnLeft' : 'TurnRight') : 'Idle'));
     d.emotion = this.mood;
-    d.pupil = this.b.morphs.pupil_dilate;
+    d.pupil = dilate(this.model.look, this.b.morphs.pupil_dilate);
     d.phase = this.loco.phase;
     for (const [i, f] of this.feet.entries()) {
       const o = d.feet[i] as { -readonly [k in keyof CatDebug['feet'][number]]: CatDebug['feet'][number][k] },

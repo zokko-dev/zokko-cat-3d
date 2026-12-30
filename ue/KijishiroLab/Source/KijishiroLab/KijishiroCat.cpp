@@ -648,6 +648,7 @@ void AKijishiroCat::Dilate(float Dt)
     // 1 lux 以下で開き切り、約 3000 lux で細い縦線になる。興奮すると少し開く
     float Want = 1 - Ease(FMath::LogX(10.f, FMath::Max(Lux, .01f)) / 3.5f);
     Want = FMath::Clamp(Want + (Mood == EKijiMood::Alert || Mood == EKijiMood::Irritated ? .16f : 0) + .018f * FMath::PerlinNoise1D(Clock * 1.7f), 0.f, 1.f);
+    Want = FMath::Lerp(PupilBase, 1.f, Want);
     // 縮むのは速く、開くのは遅い
     Pupil = PupilOverride >= 0 ? PupilOverride : Chase(Pupil, Want, Dt, Want < Pupil ? .16f : .8f);
     Morph("pupil_dilate", bPainted ? Pupil + .3f * FMath::Square(1 - Pupil) : Pupil);       // 絵画調の黄色い目で瞳孔が細い線になると、爬虫類のように見える

@@ -126,6 +126,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kijishiro") void SetStyle(EKijiStyle NewStyle);
     UPROPERTY(BlueprintAssignable, Category="Kijishiro") FKijiStyleChanged OnStyleChanged;
 
+    /** 黒目の大きさ 0〜1。自動のとき、いちばん明るい所での瞳孔の開き。暗さと興奮の分は、ここから 1 へ向けて開く。0 = 本物と同じで、日なたでは細い縦線 */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kijishiro|Eyes", meta=(ClampMin=0, ClampMax=1)) float PupilBase = .45f;
     /** 0〜1 で瞳孔を固定する。負なら目元の明るさから自動 */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kijishiro|Eyes") float PupilOverride = -1;
     /** 照明が実際の lux で組まれていない場合の換算（太陽を 10 で組むなら 10000） */

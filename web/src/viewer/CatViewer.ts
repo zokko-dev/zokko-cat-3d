@@ -425,7 +425,7 @@ export class CatViewer {
 
   /**
    * URL の問い合わせと同じ書き方で場面を作る。t があれば、その秒で止まった 1 枚になる。
-   * style=real|paint|lite clip view t quality coat pattern fur density build kitten eye pupil emotion tail time light turn bright props speed
+   * style=real|paint|lite clip view t quality coat pattern fur density build kitten eye pupil=auto|0-1 pupilbase emotion tail time light turn bright props speed
    * yaw pitch dist fov debug look=x,y,z hear=x,y,z at=x,z,向き
    */
   async apply(q: URLSearchParams): Promise<void> {
@@ -445,7 +445,7 @@ export class CatViewer {
     const look: Partial<CatLook> = {}, pupil = get('pupil');
     if (q.has('coat')) look.coat = get('coat') as CoatId;
     if (q.has('eye')) look.eye = get('eye') as CatLook['eye'];
-    for (const [k, to] of [['pattern', 'pattern'], ['fur', 'furLength'], ['density', 'furDensity'], ['build', 'build'], ['kitten', 'kitten']] as const) if (q.has(k)) look[to] = num(k)!;
+    for (const [k, to] of [['pattern', 'pattern'], ['fur', 'furLength'], ['density', 'furDensity'], ['build', 'build'], ['kitten', 'kitten'], ['pupilbase', 'pupilBase']] as const) if (q.has(k)) look[to] = num(k)!;
     if (pupil !== undefined) look.pupil = pupil === 'auto' ? null : Number(pupil);
     if (Object.keys(look).length) this.look(look);
     if (q.has('debug')) {

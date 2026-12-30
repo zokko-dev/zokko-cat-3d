@@ -47,7 +47,7 @@ const qa = new THREE.Quaternion(),
 const model = {
   group,
   skeleton,
-  look: {},
+  look: { pupilBase: 0, pupil: null },
   applyPose(a: Pose, b: Pose, t: number) {
     for (let i = 0; i < bones.length; i++) {
       const o = i * 7;

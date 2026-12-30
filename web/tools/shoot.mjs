@@ -36,7 +36,7 @@ const shots = scenes.flatMap((scene) => {
 
 const start = performance.now(), { url, close } = await server(named.url);
 // 始めの値。場面ごとに毎回すべて指定するので、前の場面の設定は残らない
-const base = { style: 'real', props: '0', quality: 'high', coat: 'kijishiro', pattern: '1', density: '1', build: '.5', kitten: '0', eye: 'amber', pupil: 'auto', emotion: 'calm', time: 'studio', light: 'soft', turn: '0', bright: '1', debug: '', view: 'whole', clip: 'Idle', ...Object.fromEntries(new URLSearchParams(named.base ?? '')) };
+const base = { style: 'real', props: '0', quality: 'high', coat: 'kijishiro', pattern: '1', density: '1', build: '.5', kitten: '0', eye: 'amber', pupil: 'auto', pupilbase: '0.45', emotion: 'calm', time: 'studio', light: 'soft', turn: '0', bright: '1', debug: '', view: 'whole', clip: 'Idle', ...Object.fromEntries(new URLSearchParams(named.base ?? '')) };
 const { browser, page, log } = await open(url, { width, height, query: `ui=0&t=0&quality=${shots[0].get('quality') ?? base.quality}${base.gl ? '&gl=1' : ''}` });
 const ready = performance.now(), images = [];
 if (named.each) mkdirSync(named.each, { recursive: true });

@@ -86,7 +86,9 @@ export const PAINT_COATS: Record<CoatId, { base: keyof typeof PAINTS; second?: k
 /** 絵画調での骨の大きさ。頭と目をわずかに大きくする（目とまぶたは中心が同じなので、まばたきはそのまま合う） */
 export const PAINT_HEAD = 1.07, PAINT_EYE = 1.08;
 
-export const DEFAULT_LOOK: CatLook = { style: 'real', coat: 'kijishiro', pattern: 1, furLength: 1, furDensity: 1, build: 0.5, kitten: 0, eye: 'amber', pupil: null };
+export const DEFAULT_LOOK: CatLook = { style: 'real', coat: 'kijishiro', pattern: 1, furLength: 1, furDensity: 1, build: 0.5, kitten: 0, eye: 'amber', pupilBase: 0.45, pupil: null };
+/** 瞳孔の開き 0-1。auto は、明るさと感情から決まる本物の開き */
+export const dilate = (look: Pick<CatLook, 'pupilBase' | 'pupil'>, auto: number): number => look.pupil ?? look.pupilBase + (1 - look.pupilBase) * auto;
 
 export interface Tier {
   /** 毛の描き方 */

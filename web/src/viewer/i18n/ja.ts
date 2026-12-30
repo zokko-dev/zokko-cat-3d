@@ -8,7 +8,7 @@ export const words: Words = {
   cat: '猫', breed: '種類', breeds: { short: '日本猫（短毛）', coon: 'メインクーン', kitten: '子猫' },
   coat: '毛色', coats: { kijishiro: 'キジ白', kijitora: 'キジトラ', chatora: '茶トラ', mike: '三毛', hachiware: 'ハチワレ', black: '黒', white: '白', mainecoon: 'メインクーン柄' },
   pattern: '模様', furLength: '毛の長さ', furDensity: '密度', build: '体格', eye: '目の色', eyes: { amber: '琥珀', yellow: '黄', copper: '銅', green: '緑', blue: '青' },
-  autoPupil: '瞳孔を明るさに合わせる', pupil: '瞳孔',
+  autoPupil: '瞳孔を明るさに合わせる', pupil: '黒目',
   motion: '動き', action: '動作',
   actions: {
     Idle: '気ままに', Walk: '歩く', Trot: '速歩', Run: '走る', Sprint: '全力で走る', Stalk: '忍び歩き', TurnLeft: '左へ向く', TurnRight: '右へ向く', Jump: 'ジャンプ', RunJump: '走ってジャンプ', Land: '着地', Sit: '座る', Loaf: '香箱', LieDown: '横になる', Sleep: '眠る', Stretch: '伸び', Yawn: 'あくび', Groom: '毛づくろい', WashFace: '顔を洗う', ScratchEar: '耳をかく', ScratchWall: '爪とぎ', Knead: 'ふみふみ', Meow: '鳴く', Purr: 'ゴロゴロ', Hiss: '威嚇', Sniff: '嗅ぐ', LookAround: '見回す', RollOver: '転がる', Pounce: '飛びかかる', PawTap: '猫パンチ', ShakeBody: '体を振る', Climb: '登る',

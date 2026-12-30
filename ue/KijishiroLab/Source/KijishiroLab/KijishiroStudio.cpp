@@ -151,6 +151,7 @@ void AKijishiroGameMode::Begin(const FJsonObject& S)
     Cat->FurMode = Num(TEXT("fur"), -1);
     Cat->Life = Num(TEXT("life"), 0);
     Cat->PupilOverride = Num(TEXT("pupil"), -1);
+    Cat->PupilBase = Num(TEXT("pupil_base"), GetDefault<AKijishiroCat>()->PupilBase);
     Cat->BlinkHold = Num(TEXT("blink"), -1);
     Cat->Mood = EKijiMood(int32(Num(TEXT("mood"), 0)));
     Cat->SetActorHiddenInGame(Num(TEXT("cat"), 1) <= 0);

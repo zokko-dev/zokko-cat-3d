@@ -1,6 +1,6 @@
 /** 検査で使う素材の読み込みと、床・段・坂のある世界、描画をしない猫 */
 import { readFileSync } from 'node:fs';
-import type { CatModelApi, Ground, Pose, World } from '../src/cat/types.ts';
+import type { CatLook, CatModelApi, Ground, Pose, World } from '../src/cat/types.ts';
 import { type Motion, parseMotion } from '../src/cat/CatAnimation.ts';
 import { Cat } from '../src/cat/Cat.ts';
 
@@ -61,7 +61,7 @@ export class Dummy {
   b!: Pose;
   t = 0;
   readonly skeleton = { bones: motion.rig.names.map((name) => ({ name })) };
-  readonly look = { pupil: null };
+  readonly look: Pick<CatLook, 'pupilBase' | 'pupil'> = { pupilBase: 0, pupil: null };
   applyPose(a: Pose, b: Pose, t: number) {
     this.a = a;
     this.b = b;

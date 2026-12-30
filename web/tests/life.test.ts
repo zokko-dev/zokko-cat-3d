@@ -164,3 +164,21 @@ test('place() のあとは、長く生きた猫も、新しい猫と同じよう
   }
   expect(far).toBeLessThan(1e-3);
 });
+
+test('黒目の大きさは、明るい所での瞳孔の下限になり、暗い所ではさらに開く', () => {
+  const settle = (light: number, look: { pupilBase: number; pupil: number | null }) => {
+    const w = new Ground3();
+    w.light = light;
+    const { cat, model } = makeCat(w);
+    Object.assign(model.look, look);
+    for (let i = 0; i < 360; i++) cat.update(1 / 60);
+    return cat.debug.pupil;
+  };
+  const sun = 50000, dark = 2;
+  expect(settle(sun, { pupilBase: 0, pupil: null })).toBeLessThan(0.1);
+  const base = settle(sun, { pupilBase: 0.45, pupil: null });
+  expect(base).toBeGreaterThanOrEqual(0.45);
+  expect(base).toBeLessThan(0.52);
+  expect(settle(dark, { pupilBase: 0.45, pupil: null })).toBeGreaterThan(0.95);
+  expect(settle(dark, { pupilBase: 0.45, pupil: 0.6 })).toBe(0.6);
+});

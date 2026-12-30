@@ -23,6 +23,8 @@ export interface CatLook {
   /** 0 = 成猫, 1 = 子猫（頭と目が大きく、脚と尾が短い） */
   kitten: number;
   eye: 'amber' | 'green' | 'copper' | 'blue' | 'yellow';
+  /** 黒目の大きさ 0-1。自動のとき、いちばん明るい所での瞳孔の開き。暗さと感情の分は、ここから 1 へ向けて開く。0 = 本物と同じで、日なたでは細い縦線 */
+  pupilBase: number;
   /** 0-1 で固定。null = 明るさと感情から自動 */
   pupil: number | null;
 }

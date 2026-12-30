@@ -2,7 +2,7 @@
 import { Bone, Color, DetachedBindMode, Frustum, Group, InstancedBufferGeometry, Matrix4, Mesh, PerspectiveCamera, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Object3D, type Scene } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
 import { loadAssets, loadFur, type CatAssets, type SkeletonFile } from './CatAssets';
-import { COATS, DEFAULT_LOOK, LOD_PIXELS, ORDER, PAINT_EYE, PAINT_HEAD, TIERS } from './CatConfig';
+import { COATS, DEFAULT_LOOK, LOD_PIXELS, ORDER, PAINT_EYE, PAINT_HEAD, TIERS, dilate } from './CatConfig';
 import { CatFur, type FurLevel, type FurState } from './CatFur';
 import { skinned, small, warm } from './CatGeometry';
 import { CatLite } from './CatLite';
@@ -212,9 +212,11 @@ export class CatModel implements CatModelApi {
     this.correct();
     for (const [k, i] of this.slot) { const x = a.morphs[k], y = b.morphs[k]; if (x !== undefined || y !== undefined) this.weights[i] = (x ?? y) + ((y ?? x) - (x ?? y)) * t; }
     this.furState.puff = (a.morphs.puff ?? 0) + ((b.morphs.puff ?? 0) - (a.morphs.puff ?? 0)) * t;
-    this.look_.pupil.value = clamp01(this.now.pupil ?? this.weights[this.slot.get('pupil_dilate')!]);
+    this.openPupils();
     this.placeEyes();
   }
+
+  private openPupils(): void { this.look_.pupil.value = clamp01(dilate(this.now, this.weights[this.slot.get('pupil_dilate')!])); }
 
   /** 骨の角度 → 補正シェイプ（scripts/cordef.py と同じ式） */
   private correct(): void {
@@ -251,6 +253,7 @@ export class CatModel implements CatModelApi {
     const ready = this.ready.has(next.style), other = !ready ? this.other : next.style === 'real' ? null : this[next.style], paint = other !== null && other === this.paint;
     if (!ready) this.prepare(next.style).catch((e: unknown) => console.error(e));
     this.look_.set(next);
+    this.openPupils();                                                                          // 一時停止中でも、変えた大きさがすぐ見える
     this.baked = false;
     this.fur?.repaint();
     this.perCat.skin.setRGB(...coat.skin);
