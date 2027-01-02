@@ -79,9 +79,9 @@ To put the cat in your own project, copy `Content/Kijishiro` and the `KijishiroC
 
 ## Downloads
 
-The browser assets are included in the repository. Download the other formats from [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases). The Blender, FBX, Unreal and GLB downloads include 118 animations each.
+The browser assets are included in the repository. Download the other formats from [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases). The Blender, FBX, Unreal and GLB downloads include 128 animations each.
 
-Eight clips capture the jumps and landings from the browser. Use `Jump_Climb_175` for a 1.75 m cabinet with the edge 66 cm ahead of the cat. The clips include root motion. See the [jump setup table](docs/pipeline.md#web-版と同じジャンプを書き出す) for the other heights and distances.
+Nine clips capture jumps and landings from the browser, including root motion. In `Jump_Righting_150`, the cat starts upside down 1.5 m above the ground. Use `Jump_Climb_175` for a 1.75 m cabinet with the edge 66 cm ahead of the cat. See the [jump setup table](docs/pipeline.md#web-版と同じジャンプを書き出す) for the other heights and distances.
 
 | File | Contents |
 |---|---|

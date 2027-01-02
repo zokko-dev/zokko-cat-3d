@@ -79,9 +79,9 @@ W A S D と Shift で移動し、T で画風を切り替えます。自分のプ
 
 ## ダウンロード
 
-ブラウザ版の素材はリポジトリに含まれます。ほかの形式は [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) から取得できます。Blender・FBX・Unreal・GLB にはそれぞれ 118 本の動きが入っています。
+ブラウザ版の素材はリポジトリに含まれます。ほかの形式は [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) から取得できます。Blender・FBX・Unreal・GLB にはそれぞれ 128 本の動きが入っています。
 
-このうち8本はブラウザ版のジャンプと着地を記録したものです。例えば `Jump_Climb_175` では、猫の前方66cmに高さ175cmの台の縁を置きます。移動は `root` に含まれます。ほかの高さと開始位置は[ジャンプの一覧](docs/pipeline.md#web-版と同じジャンプを書き出す)をご覧ください。
+このうち9本はブラウザ版のジャンプと着地を記録したものです。`Jump_Righting_150` は地上1.5 mで逆さの姿勢から始まります。`Jump_Climb_175` では、猫の前方66cmに高さ175cmの台の縁を置きます。移動は `root` に含まれます。ほかの高さと開始位置は[ジャンプの一覧](docs/pipeline.md#web-版と同じジャンプを書き出す)をご覧ください。
 
 | ファイル | 内容 |
 |---|---|
