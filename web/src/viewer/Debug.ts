@@ -1,5 +1,6 @@
 /** 骨・関節・接地点・IK の目標・当たり判定を重ねて描く。置き場はすべて始めに確保する。 */
 import * as THREE from 'three/webgpu';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { CatApi } from '../cat/types';
 import type { CatProxy } from './CatProxy';
 import type { Stage } from './Stage';
@@ -12,9 +13,9 @@ const LINES = 4096;
 export class Debug {
   version = 0;
   readonly on: Record<Layer, boolean> = { bones: false, joints: false, wire: false, contacts: false, ik: false, colliders: false };
-  private readonly pos = new THREE.BufferAttribute(new Float32Array(LINES * 6), 3).setUsage(THREE.DynamicDrawUsage);
-  private readonly col = new THREE.BufferAttribute(new Float32Array(LINES * 6), 3).setUsage(THREE.DynamicDrawUsage);
-  private readonly lines: THREE.LineSegments;
+  private readonly pos = new Float32Array(LINES * 6);
+  private readonly col = new Float32Array(LINES * 6);
+  private readonly lines: THREE.Mesh<LineSegmentsGeometry>;
   private n = 0;
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Vector3();
@@ -25,9 +26,10 @@ export class Debug {
   private readonly net: THREE.SkinnedMesh[] = [];
 
   constructor(scene: THREE.Scene, private readonly cat: CatApi, private readonly proxy: CatProxy, private readonly stage: Stage) {
-    const g = new THREE.BufferGeometry().setAttribute('position', this.pos).setAttribute('color', this.col);
-    const m = new THREE.LineBasicNodeMaterial({ vertexColors: true, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
-    this.lines = new THREE.LineSegments(g, m);
+    // 拡大率や画素比が変わっても、画面上の線幅は 2 px に保つ。
+    const g = new LineSegmentsGeometry().setPositions(this.pos).setColors(this.col);
+    const m = new THREE.Line2NodeMaterial({ linewidth: 2, vertexColors: true, depthTest: false, depthWrite: false, toneMapped: false });
+    this.lines = new THREE.Mesh(g, m);
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 10;
     this.lines.visible = false;
@@ -66,13 +68,6 @@ export class Debug {
   update(): void {
     this.n = 0;
     const { on, cat } = this;
-    if (on.bones || on.joints)
-      for (const b of cat.model.skeleton.bones) {
-        this.p.setFromMatrixPosition(b.matrixWorld);
-        const parent = b.parent as THREE.Bone | null;
-        if (on.bones && parent?.isBone && parent.parent && (parent.parent as THREE.Bone).isBone) this.spindle(this.q.setFromMatrixPosition(parent.matrixWorld), this.p);
-        if (on.joints) this.cross(this.p, 0.004, 0.8, 0.12, 0.1);
-      }
     if (on.contacts || on.ik)
       for (const f of cat.debug.feet) {
         this.p.set(f.x, f.y + 0.001, f.z);
@@ -96,16 +91,27 @@ export class Debug {
       }
       for (const s of this.stage.solids) this.solid(s);
     }
-    const used = this.n * 2;
-    this.lines.visible = used > 0;
-    if (!used) return;
-    this.lines.geometry.setDrawRange(0, used);
-    this.pos.needsUpdate = this.col.needsUpdate = true;
+    // 当たり判定の手前に骨を描き、骨が集まる所でも関節が見えるように十字を最後に重ねる。
+    if (on.bones)
+      for (const b of cat.model.skeleton.bones) {
+        const parent = b.parent as THREE.Bone | null;
+        if (parent?.isBone && (parent.parent as THREE.Bone | null)?.isBone)
+          this.spindle(this.q.setFromMatrixPosition(parent.matrixWorld), this.p.setFromMatrixPosition(b.matrixWorld));
+      }
+    if (on.joints)
+      for (const b of cat.model.skeleton.bones) this.cross(this.p.setFromMatrixPosition(b.matrixWorld), 0.004, 1, 0.12, 0.08);
+
+    this.lines.visible = this.n > 0;
+    if (!this.n) return;
+    const g = this.lines.geometry;
+    g.instanceCount = this.n;
+    // 各線分の始点と終点は同じバッファを使うので、更新の通知は始点だけでよい。
+    g.attributes.instanceStart.needsUpdate = g.attributes.instanceColorStart.needsUpdate = true;
   }
 
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number, g: number, bl: number): void {
     if (this.n >= LINES) return;
-    const i = this.n++ * 6, p = this.pos.array, c = this.col.array;
+    const i = this.n++ * 6, p = this.pos, c = this.col;
     p[i] = a.x; p[i + 1] = a.y; p[i + 2] = a.z;
     p[i + 3] = b.x; p[i + 4] = b.y; p[i + 5] = b.z;
     for (let k = 0; k < 6; k += 3) {
