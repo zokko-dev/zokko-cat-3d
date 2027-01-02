@@ -8,7 +8,8 @@ import { Drive } from './CatController.ts';
 import { dilate } from './CatConfig.ts';
 import { CLIMB, Foot, FootKeeper, Terrain } from './CatFootIK.ts';
 import { Locomotion } from './CatLocomotion.ts';
-import { DOWN, type Dip, Jump, dipping, runway } from './CatJump.ts';
+import { Body, DOWN, type Dip, Flight, dipping, runway } from './CatJump.ts';
+import { takeoff } from './CatLeaps.ts';
 import { type Aim, Aimer, Coil, Ledge, TAP, hop, launch as plan } from './CatSpring.ts';
 import { Jiggle, Tail } from './CatTailPhysics.ts';
 import { Face } from './CatFacialAnimation.ts';
@@ -39,7 +40,8 @@ export class Cat implements CatApi {
   private keep: FootKeeper;
   private player: Player;
   private overlay = new Overlay();
-  private jumper: Jump;
+  private body: Body;
+  /** いまの（または最後の）跳躍 */ private jumper!: Flight;
   private coil: Coil;
   private ledge: Ledge;
   private aimer: Aimer;
@@ -103,7 +105,7 @@ export class Cat implements CatApi {
     this.face = new Face(S, this.dice);
     this.keep = new FootKeeper(f, T, S);
     this.player = new Player(M);
-    this.jumper = new Jump(S, M.std);
+    this.body = new Body(S, M.std);
     this.coil = new Coil(S, M.std, f, T);
     this.ledge = new Ledge(M);
     this.aimer = new Aimer(T);
@@ -620,7 +622,7 @@ export class Cat implements CatApi {
     this.failed = !l.reach;
     this.jumping = true;
     if (l.run > 0) {
-      this.jumper.start({ dist: Jump.flight(l.reach ? l.dist : Math.min(l.dist, 0.7), true), rise, run: l.run, edge: rise < -0.1 ? this.brink(o.x, o.y, z, o.yaw) : 0 });
+      this.jumper = takeoff(this.body, { dist: Flight.reach(l.reach ? l.dist : Math.min(l.dist, 0.7), true), rise, run: l.run, edge: rise < -0.1 ? this.brink(o.x, o.y, z, o.yaw) : 0 });
       this.entering = 0.13;
       return;
     }
@@ -658,7 +660,7 @@ export class Cat implements CatApi {
       return moves;
     });
     this.from = [o.x, o.y];
-    this.jumper.start(down ? { dist: Jump.flight(far - lead, false), rise, run: 0, edge: edge - lead, dip, advance: lower ? advance : undefined } : hop(Math.max(0.1, far - lead), rise, dip, rim, l.yaw));
+    this.jumper = takeoff(this.body, down ? { dist: Flight.reach(far - lead, false), rise, run: 0, edge: edge - lead, dip, advance: lower ? advance : undefined } : hop(Math.max(0.1, far - lead), rise, dip, rim, l.yaw));
     this.entering = 0.13;
   }
   /** 途中に段があれば、Pilot が見積もった放物線でそこを跳び越す。 */
@@ -799,7 +801,7 @@ export class Cat implements CatApi {
     const k = this.coil,
       g = (this.goal = this.search());
     k.on = this.pilot.still = false;
-    this.jumper.start(plan(k, g, k.full, this.origin));
+    this.jumper = takeoff(this.body, plan(k, g, k.full, this.origin));
     this.from = [this.origin.x, this.origin.y];
     this.failed = g.kind === 'wall';
     this.jumping = true;
@@ -845,7 +847,7 @@ export class Cat implements CatApi {
       com = this.tmp.set(c[K.pel_p] + c[K.che_p], c[K.pel_p + 1] + c[K.che_p + 1], c[K.pel_p + 2] + c[K.che_p + 2]).multiplyScalar(0.5),
       a = l.at.yaw * RAD,
       ok = this.terrain.probe(l.rim.x - Math.sin(a) * 0.76, l.rim.y + Math.cos(a) * 0.76, l.rim.z - 0.1, FOOTING);
-    this.jumper.start(l.drop(com, ok ? FOOTING.z : l.at.z, this.origin));
+    this.jumper = takeoff(this.body, l.drop(com, ok ? FOOTING.z : l.at.z, this.origin));
     l.on = this.letGo = false;
     this.jumping = true;
     this.entering = 0.14;
@@ -1094,7 +1096,7 @@ export class Cat implements CatApi {
       D = this.drive;
     const grab = j.climbs,
       lower = j.lowers;
-    if (j.u > j.t1 && j.u < j.t2 - 0.08 && !grab && !j.plan.spring?.wall) {
+    if (j.adjustable) {
       const y = o.yaw * RAD,
         d = j.travel - (j.plan.run ? 0 : 0.02),
         f = FOOTING;
@@ -1126,7 +1128,7 @@ export class Cat implements CatApi {
       this.jumping = false;
       return this.ledge.start(g.x, g.y, g.z, g.yaw, j.plan.rise);
     }
-    const early = !j.plan.run && D.cmd.speed > 0 && j.canWalk;
+    const early = D.cmd.speed > 0 && j.canWalk;
     if (on && !early) return;
     const y = o.yaw * RAD,
       v = Math.min(-j.vy, 7);

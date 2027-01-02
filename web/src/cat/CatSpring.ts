@@ -1,4 +1,4 @@
-/** 溜めて高く跳ぶ：溜めの姿勢、狙う所の探し方、縁へのぶら下がりとよじ登り。踏み切ってから着くまでは CatJump が受け持つ。長さは作業寸法、角度は度。 */
+/** 溜めて高く跳ぶ：溜めの姿勢、狙う所の探し方、縁へのぶら下がりとよじ登り。踏み切ってから着くまでは CatJump と CatLeaps が受け持つ。長さは作業寸法、角度は度。 */
 import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
 import { type Anchor, type Clip, type Motion, place, toLocal } from './CatAnimation.ts';
