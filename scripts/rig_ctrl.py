@@ -1,8 +1,8 @@
 """アニメーター用の操作リグ CatControls。変形骨 CatRig とは別のアーマチュアに分け、FBX には変形骨だけを出せるようにする。
 切り替え: CatRig オブジェクトのプロパティ use_controls（0=焼き込んだ動き, 1=操作リグ）。
 骨の頭: ctl_=動かすもの, fk_=FK, org_=変形骨と同じ位置の出力, mch_=しくみ（隠す）。"""
-import bpy,math,numpy as np
-from mathutils import Vector,Matrix,Euler
+import bpy,math
+from mathutils import Vector,Euler
 LUP,LLO=54.,21.; S=(('_l',1),('_r',-1))
 def build(rig,J,meta):
     sc=bpy.context.scene
@@ -74,7 +74,6 @@ def build(rig,J,meta):
             elif k[0]=='rig': v.type='SINGLE_PROP'; v.targets[0].id=rig; v.targets[0].data_path=k[1]
             else: v.type='TRANSFORMS'; t=v.targets[0]; t.id=arm; t.bone_target=k[1]; t.transform_type=k[2]; t.rotation_mode=k[3] if len(k)>3 else 'AUTO'; t.transform_space='LOCAL_SPACE'
         D.expression=ex; return f
-    CS={}
     prop('ctl_chest','spine_ik',1,0,1,'背骨：0=FK, 1=IK（胸を動かすと背骨が曲がり伸びる）'); prop('ctl_chest','spine_stretch',1,0,1,'背骨の伸び：0=長さを保つ, 1=自由に伸びる'); prop('ctl_chest','breathe',0,0,1.5,'呼吸：0=吐く, 1=吸う')
     prop('ctl_head','neck_ik',1,0,1,'首：0=FK（fk_neck）, 1=頭を動かすと首が付いて曲がる'); prop('ctl_head','hold',0,0,1,'頭の向きを体から切り離す（歩いても頭が揺れない）'); prop('ctl_head','look_follow',1,0,1,'視線の的：1=頭に付いて動く, 0=体の空間に残る'); prop('ctl_head','pupil',.34,0,1,'瞳孔：0=細い縦長, 1=大きく丸い'); prop('ctl_head','blink_l',0,-.35,1,'左目を閉じる'); prop('ctl_head','blink_r',0,-.35,1,'右目を閉じる'); prop('ctl_head','squint_l',0,0,1,'左の下まぶたを上げる'); prop('ctl_head','squint_r',0,0,1,'右の下まぶたを上げる'); prop('ctl_head','lids_follow',1,0,1,'まぶたが視線の上下に付いて動く量')
     prop('ctl_tail','curl',0,-1,1,'尾全体を上(+)下(-)へ巻く'); prop('ctl_tail','side',0,-1,1,'尾全体を左(+)右(-)へ巻く'); prop('ctl_tail','tip',.5,0,1,'巻きの偏り：0=根元, 1=先')
@@ -100,7 +99,7 @@ def build(rig,J,meta):
             sg=1 if ad.bones['mch_'+k+s].matrix_local.to_3x3().col[0].dot(axs)>0 else -1; ex_=ad.bones['mch_eye'+s].matrix_local.to_3x3().col[0].x; se=1 if ex_>0 else -1
             drv(pb['mch_'+k+s],'rotation_euler',f'{sg}*({math.radians(cl):.5f}*({ex})+{fo*se*(1 if g>0 else 1)*(1 if axs.x>0 else -1):.3f}*e*f*(1-clamp(b,0,1)))',{'b':('p','ctl_head','blink'+s),**({'q':('p','ctl_head','squint'+s)} if 'q' in ex else {}),'f':('p','ctl_head','lids_follow'),'e':('t','mch_eye'+s,'ROT_X','SWING_TWIST_X')},0)
         # 口角はあごの開きに3割ほど付いて行く
-        con('mch_lip_corner'+s,'ARMATURE',None) if False else None; c=pb['mch_lip_corner'+s].constraints.new('ARMATURE')
+        c=pb['mch_lip_corner'+s].constraints.new('ARMATURE')
         for t_,w_ in(('org_head',.66),('org_jaw',.34)): tt=c.targets.new(); tt.target=arm; tt.subtarget=t_; tt.weight=w_
         # 肩甲骨：足の位置を追って自動で滑る＋手で動かせる
         prop('ctl_scapula'+s,'auto',1,0,1,'肩甲骨が前足に付いて自動で回る量'); con('mch_aimF'+s,'DAMPED_TRACK','mch_wrT'+s,track_axis='TRACK_Y'); con('mch_wrT'+s,'COPY_LOCATION','mch_end_f'+s); c=con('mch_scap'+s,'COPY_ROTATION','mch_aimF'+s,owner_space='LOCAL_WITH_PARENT',target_space='LOCAL_OWNER_ORIENT'); drv(c,'influence','a*k*.40',{'a':('p','ctl_scapula'+s,'auto'),'k':('p','ctl_paw_f'+s,'ik')})
@@ -141,7 +140,7 @@ def dress(arm,ad,pb):
         m=bpy.data.meshes.new('WGT_'+n); m.from_pydata(v,e,[]); o=bpy.data.objects.new('WGT_'+n,m); col.objects.link(o); o.hide_render=True; return o
     ring=lambda ax,r=1.,k=28,o=(0,0,0):[tuple(o[j]+r*(0. if j==ax else math.cos(2*math.pi*i/k) if j==(ax+1)%3 else math.sin(2*math.pi*i/k)) for j in range(3)) for i in range(k)]
     loop=lambda k,b=0:[(b+i,b+(i+1)%k) for i in range(k)]
-    circ=shape('circle',ring(1),loop(28)); circz=shape('ring_floor',ring(2),loop(28)); ball=shape('ball',ring(0)+ring(1)+ring(2),loop(28)+loop(28,28)+loop(28,56)); sq=shape('box',[(x,y,z) for x in(-1,1) for y in(-1,1) for z in(-1,1)],[(0,1),(0,2),(0,4),(1,3),(1,5),(2,3),(2,6),(3,7),(4,5),(4,6),(5,7),(6,7)]); dia=shape('diamond',[(0,0,1),(0,0,-1),(1,0,0),(-1,0,0),(0,1,0),(0,-1,0)],[(0,2),(0,3),(0,4),(0,5),(1,2),(1,3),(1,4),(1,5),(2,4),(4,3),(3,5),(5,2)])
+    circ=shape('circle',ring(1),loop(28)); ball=shape('ball',ring(0)+ring(1)+ring(2),loop(28)+loop(28,28)+loop(28,56)); sq=shape('box',[(x,y,z) for x in(-1,1) for y in(-1,1) for z in(-1,1)],[(0,1),(0,2),(0,4),(1,3),(1,5),(2,3),(2,6),(3,7),(4,5),(4,6),(5,7),(6,7)]); dia=shape('diamond',[(0,0,1),(0,0,-1),(1,0,0),(-1,0,0),(0,1,0),(0,-1,0)],[(0,2),(0,3),(0,4),(0,5),(1,2),(1,3),(1,4),(1,5),(2,4),(4,3),(3,5),(5,2)])
     root=shape('root',ring(2)+[(0,1.45,0),(-.25,1.05,0),(.25,1.05,0)],loop(28)+[(28,29),(28,30),(29,30)]); foot=shape('paw',[(-1,-.6,0),(-1,1,0),(-.6,1.35,0),(.6,1.35,0),(1,1,0),(1,-.6,0)],loop(6)); eye=shape('eye',ring(1,1.)+ring(1,.35),loop(28)+loop(28,28)); curl=shape('curl',[(math.cos(a)*r,0,math.sin(a)*r) for a,r in((t*4*math.pi/40,.25+.75*t/40) for t in range(41))],[(i,i+1) for i in range(40)]); vane=shape('vane',[(0,0,0),(0,.8,0),(-.3,1.1,0),(0,1.4,0),(.3,1.1,0)],[(0,1),(1,2),(2,3),(3,4),(4,1)])
     for o in col.objects: o.hide_viewport=False
     lc=bpy.context.view_layer.layer_collection.children.get('WGT'); 

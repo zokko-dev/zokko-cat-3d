@@ -1,5 +1,5 @@
-"""選んだ動作のコマを一枚に並べる（Workbench）。 blender -b 80_cat.blend --python qa/pose_sheet.py -- OUT.png "動作:コマ:視点[:幅[:見る骨]]"（動作 REST=静止姿勢） ... [--px 330] [--cols 4] [--mat 0|1]
-視点は strip.py と同じ名前。face* は頭に付いて回る。コマは 0〜1 の小数なら長さに対する割合。動作名は OUT.json に書くので、qa/label.py で画像に入れる。"""
+"""選んだ動作のコマを一枚に並べる（Workbench）。 blender -b build/80_cat.blend --python qa/pose_sheet.py -- OUT.png "動作:コマ:視点[:幅[:見る骨]]"（動作 REST=静止姿勢） ... [--px 330] [--cols 4] [--mat 0|1]
+視点は side、front、back、top など。face で始まる視点は頭に追従する。コマは 0〜1 の小数なら長さに対する割合。動作名とコマ番号は OUT.png.json に保存する。qa/label.py で画像に追加できる。"""
 import bpy,sys,os,json,tempfile,numpy as np
 from mathutils import Vector
 av=sys.argv[sys.argv.index('--')+1:]; out=av[0]; o=dict(px='330',cols='4',col=''); ts=[]; i=1
@@ -19,7 +19,9 @@ g=bpy.data.meshes.new('fl'); g.from_pydata([(-4,-4,0),(4,-4,0),(4,4,0),(-4,4,0)]
 sc.world=sc.world or bpy.data.worlds.new('w'); sh.background_type='VIEWPORT'; sh.background_color=(.75,.78,.8); cd=bpy.data.cameras.new('c'); cam=bpy.data.objects.new('c',cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'; cd.clip_start=.01; cd.clip_end=50
 sc.render.resolution_x=sc.render.resolution_y=px; sc.render.image_settings.file_format='PNG'; sc.view_settings.view_transform='Standard'
 VD=dict(side=(1,0,.06),sideR=(-1,0,.06),front=(0,-1,.10),back=(0,1,.25),q=(.75,-1,.35),qb=(.8,1,.45),qR=(-.75,-1,.35),qbR=(-.8,1,.45),top=(0.001,0,1),under=(.3,-.4,-1),face=(.25,-1,.05),faceF=(0,-1,.0),faceS=(1,-.05,.05),faceQ=(.8,-1,.12),faceL=(.35,-1,-.22))
-im=[]; td=tempfile.mkdtemp(); lb=[]; ad=rig.animation_data or rig.animation_data_create()
+im=[]
+work = tempfile.TemporaryDirectory()
+td = work.name; lb=[]; ad=rig.animation_data or rig.animation_data_create()
 for t in ts:
     p=t.split(':'); a,f,vw=p[0],float(p[1]),p[2]; sp=float(p[3]) if len(p)>3 and p[3] else (.17 if vw[:4]=='face' else .46); ac=bpy.data.actions.get(a)
     if a=='REST':

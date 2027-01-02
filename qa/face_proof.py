@@ -1,11 +1,10 @@
 """顔と部品の確認用の絵（仮の材質。毛は無し）。目つき・まぶた・口・爪・瞳孔を見る。
-blender -b --factory-startup X.blend --python qa/face_proof.py -- 出力フォルダ 見る所,.. [px] [samples] [pupil=.34] [pose=名前]
-材質は確認用の仮。毛色や質感の正は 60_coat.py / 61_maps.py。"""
+blender -b --factory-startup build/50_rig.blend --python qa/face_proof.py -- 出力フォルダ 視点,.. [px] [samples] [pupil=.34] [exec=qa/face_pose.py]"""
 import sys, os; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'scripts'))
 from lm import *; import bpy; from mathutils import Vector
 av = sys.argv[sys.argv.index('--')+1:]; out, vs = av[:2]; pos = [a for a in av[2:] if '=' not in a]; kw = dict(a.split('=') for a in av[2:] if '=' in a); px = int(pos[0]) if pos else 700; sm = int(pos[1]) if len(pos) > 1 else 48; os.makedirs(out, exist_ok=True); sc = bpy.context.scene
-E = EYE_C+EYE_AX*EYE_R; HC = h2w([0, -.43, .527]); MO = h2w([.006, -.470, .478]); FE = (0, -1, 0)
-VIEWS = dict(front=(HC, (0, -1, .02), .215, 1., 100), q=(HC, (.64, -.77, .08), .215, 1., 100), side=(HC, (1, -.02, .02), .215, 1., 100), eye=(E, EYE_AX+np.array([.0, 0, .02]), .052, 1.35, 120), eyeq=(E, (.75, -.65, .12), .052, 1.35, 120), eyein=(E-EYE_U*.013*H if False else E-EYE_U*.013, EYE_AX+EYE_U*-.45, .024, 1.35, 120), both=((0, E[1], E[2]), (0, -1, .02), .085, 1.9, 120), eyelow=(E, EYE_AX+np.array([0, 0, -.7]), .052, 1.35, 120), eyetop=(E, EYE_AX+np.array([0, 0, .8]), .052, 1.35, 120),
+E = EYE_C+EYE_AX*EYE_R; HC = h2w([0, -.43, .527]); MO = h2w([.006, -.470, .478])
+VIEWS = dict(front=(HC, (0, -1, .02), .215, 1., 100), q=(HC, (.64, -.77, .08), .215, 1., 100), side=(HC, (1, -.02, .02), .215, 1., 100), eye=(E, EYE_AX+np.array([.0, 0, .02]), .052, 1.35, 120), eyeq=(E, (.75, -.65, .12), .052, 1.35, 120), eyein=(E-EYE_U*.013, EYE_AX+EYE_U*-.45, .024, 1.35, 120), both=((0, E[1], E[2]), (0, -1, .02), .085, 1.9, 120), eyelow=(E, EYE_AX+np.array([0, 0, -.7]), .052, 1.35, 120), eyetop=(E, EYE_AX+np.array([0, 0, .8]), .052, 1.35, 120),
  mouth=(MO, (.62, -.78, -.10), .125, 1., 90), mouthf=(MO*[0, 1, 1], (0, -1, .05), .125, 1., 90), mouthup=(MO*[0, 1, 1]+[0, .01, .012], (.10, -.80, -.60), .115, 1., 90), mouthdn=(MO*[0, 1, 1]+[0, .01, -.012], (.10, -.80, .60), .115, 1., 90), nose=(NOSE, (.25, -.95, -.10), .045, 1.2, 100), nose2=(NOSE+[0,.004,-.004], (.05, -.80, .60), .040, 1.2, 100), chin=(h2w([.0, -.480, .474]), (.35, -.85, -.42), .075, 1.2, 100), corner=(MOUTH_CORNER, (.80, -.60, .05), .035, 1.2, 100), claws=((PAD_F[0], -.362, .018), (.62, -.76, .22), .075, 1.2, 90), clawsh=((PAD_H[0], .080, .018), (.62, -.76, .22), .075, 1.2, 90))
 # ============================================================ 仮の材質
 def nodes(n):

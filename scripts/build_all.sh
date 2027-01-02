@@ -1,8 +1,5 @@
 #!/bin/zsh
-# 全工程を通しで作り直す: scripts/build_all.sh [開始段階]   段階: mesh rig look export ue
-#   絵画調の塗り(63)と毛束(64)は look で作り、export と ue で写実版と一緒に渡る
-#   mesh  網目(20)→顔と部品(30,31)→UV(40)    rig  骨・補正・動き(50,80)   look  毛・テクスチャ・カード(45,61,62,70,75)と編集用ファイル(85)
-#   export  export/ へ FBX・毛・画像・kiji.json        ue  UE プロジェクトへ取り込み
+# scripts/build_all.sh [mesh|rig|look|export|ue]  指定した段階から最後まで実行する。各段階の出力は docs/pipeline.md を参照。
 set -e; TRAPZERR(){ echo "失敗: 途中で止まりました。build/log の新しいログを見てください"; tail -n 2 $(ls -t build/log/*.log | head -2) }; cd "$(dirname "$0")/.."; R=$PWD; B=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}; L=build/log; mkdir -p $L export/{mesh,anim,groom,textures}; P(){ uv run --quiet --python 3.12 --with numpy --with scipy --with scikit-image --with pillow python "$@" }; bl(){ $B -b --factory-startup "$@" }
 ok(){ grep -qE 'Error|Traceback' $1 && { echo "失敗: $1"; grep -E 'Error|Traceback' $1 | head -5; exit 1; } || echo "[$((SECONDS))s] $2" }
 ST=(mesh rig look export ue); from=${1:-mesh}; on=0

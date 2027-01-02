@@ -1,14 +1,14 @@
 # Zokko Cat 3D
 
-ブラウザと Unreal Engine で動く、日本の家猫。左前足だけが白いキジ白の短毛で、動きは 110 本。毛を 1 本ずつ描く写実、手で塗ったような絵画調、毛を絵に焼き込んだ軽量を、いつでも切り替えられる。
+左前足だけが白いキジ白の家猫です。ブラウザで遊べるほか、モデルと動きを自分のプロジェクトでも使えます。
 
-**すぐに遊べる: [zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja)**（約 5 MB。[軽量](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=lite)で始まるスマートフォンでは 1.5 MB）
+**[ブラウザで遊ぶ](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja)** ・ [軽量版](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=lite) ・ [English](README.md)
 
-チップで応援: [ko-fi.com/zokko](https://ko-fi.com/zokko) ・ [English](README.md)
+[Ko-fi で応援する](https://ko-fi.com/zokko)
 
 ![同じ猫の 3 つの画風。左から写実、絵画調、軽量](docs/images/styles.jpg)
 
-毛・テクスチャ・骨組み・動きは Python と Blender のスクリプトで作っている。ブラウザ版（Three.js、WebGPU）と Unreal Engine 5.9 版は、同じ元データから書き出したもの。
+ブラウザ版（Three.js）と Unreal Engine 5.9 版の毛・テクスチャ・骨組み・動きは、共通の Python と Blender のスクリプトで作っています。
 
 [![キジ白の正面、首をかしげるキジトラ、キジ白の横顔](docs/images/faces.jpg)](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=real&view=face&dist=0.42&props=0&orbit=1)
 
@@ -23,29 +23,27 @@
 
 ## 特徴
 
-- 画風は 3 つ、猫は 1 匹。写実の毛、手描き風の塗り、毛を絵に焼き込んだ軽量版（形と絵で 0.6 MB）が、同じ骨組みと動きを使う。
-- 地面に付いた動き。歩く、曲がる、階段を登る、着地する間、足が滑らない。歩き・小走り・走り・疾走・忍び足は速さに応じて移り変わる。
-- 跳ぶ。短く押せばひと跳び、長く押すと体を深く畳んで高く跳ぶ。少し届かない高さなら、前足で縁をつかんでよじ登る。
-- 猫らしいしぐさ。毛づくろい、ふみふみ、香箱、丸まって眠る、伸び、爪とぎ、威嚇、猫パンチ。放っておくと、自分で何かを始める。
-- 暮らしの動き（ブラウザ版）。器まで歩いて行き、しゃがんで食べる。水は、舌先を後ろへ巻いて毎秒 3.5 回ほどすくう。トイレでは、掘り、しゃがみ、向き直って砂をかける。柱に頬をこすりつけ、くしゃみをし、濡れた足先を振り、鳥を見てカカカと鳴く。
-- 前足の動作（ブラウザ版）。短く押すと軽い猫パンチ、長く押すと片手を大きく振りかぶってはたく。後ろ足で立ち上がって連打もできる。本物の猫と同じく、肩は曲げたまま、肘と手首を伸ばして届かせる。
-- 目・耳・ひげ・呼吸・尾が、光や音や気分に応じて動く。
-- 毛色は 8 種類。子猫と長毛もある（ブラウザ版）。
+- 毛を 1 本ずつ描く写実、手描き風の絵画調、毛をテクスチャに焼き込んだ軽量の 3 種類を、同じ骨格と動きで切り替えられます。
+- 速さに応じて歩き方が変わり、坂や階段でも地面に合わせて足を置きます。
+- ジャンプを長押しすると高く跳びます。少し届かないときは前足で縁をつかんでよじ登ります。
+- 軽い猫パンチのほか、片手を振りかぶったり、後ろ足で立って連打したりできます。操作を休むと、毛づくろいやふみふみをしたり、丸まって眠ったりします。
+- ブラウザ版では、器まで歩いてご飯を食べたり、水を飲んだりします。トイレで砂を掘り、柱に頬をこすりつけます。
+- ブラウザ版では長毛を含む 8 種類の毛色を選べます。子猫にも切り替えられます。
 
 ## ブラウザで試す
 
-[zokko-dev.github.io/zokko-cat-3d](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja) を、WebGPU の使えるブラウザで開く。WebGPU が無い環境では、毛の描き方が簡単なものになる。動作を確かめたのは Apple M5 Pro の Chrome だけなので、ほかの環境での報告を歓迎する。
+WebGPU 対応ブラウザでは毛を 1 本ずつ、WebGL 2 では層を重ねて描きます。スマートフォンでは軽量版で始まります。
 
-手元で動かすときは、Node.js 22 以上が要る。
+手元で動かすには Node.js 24 を推奨します。
 
 ```sh
 git clone https://github.com/zokko-dev/zokko-cat-3d.git
 cd zokko-cat-3d/web
-npm install
+npm ci
 npm run dev        # http://127.0.0.1:5293/
 ```
 
-| キー | |
+| キー | 動作 |
 |---|---|
 | W A S D | 歩く |
 | Shift / Ctrl | 走る / 忍び歩き |
@@ -58,58 +56,56 @@ npm run dev        # http://127.0.0.1:5293/
 | B | 画風の切り替え（写実 / 絵画調 / 軽量） |
 | V、ドラッグ、ホイール | 視点 |
 
-スマートフォンでは、画面のパッドとボタンで動かせる。表示は英語・日本語など 9 言語から選べる。毛色・体型・光・時間帯は設定パネルで変えられる。ゲームに組み込むときの使い方は [web/README.md](web/README.md) にある。
+スマートフォンでは画面のパッドとボタンで操作します。表示言語は日本語・英語など 9 言語から選べます。毛色・体型・光・時間帯は設定パネルで変更できます。ゲームへの組み込み方は [Web 版の README](web/README.md) を参照してください。
 
 ## Unreal Engine で使う
 
-Mac の Unreal Engine 5.9 が要る。Windows では試していない。
+macOS と Unreal Engine 5.9 が必要です。Windows では未検証です。
 
-1. [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) から `zokko-cat-3d-unreal.zip` を取得し、リポジトリの一番上で展開する。
-2. 組み立てて動かす。
+1. [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) から `kijishiro-unreal.zip` を取得し、リポジトリのルートで展開します。
+2. サンプルをビルドして起動します。
 
    ```sh
    ue/Tools/kiji.sh build
    ue/Tools/kiji.sh play
    ```
 
-自分のプロジェクトに入れるときは、`Content/Kijishiro` と `KijishiroCat` クラスを写す。W A S D と Shift で動き、T で画風が切り替わる。くわしくは [ue/README.md](ue/README.md)。
+W A S D と Shift で移動し、T で画風を切り替えます。自分のプロジェクトに `Content/Kijishiro` と `KijishiroCat` クラスを移す手順は [Unreal 版の README](ue/README.md) を参照してください。
 
 ## ダウンロード
 
-リポジトリに入れているのは、コードと、ブラウザ版が使う素材だけ。残りは [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) に置いた。
+ブラウザ版の素材はリポジトリに含まれます。ほかの形式は [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) から取得できます。Blender・FBX・Unreal・GLB にはそれぞれ 110 本の動きが入っています。
 
-| ファイル | 中身 |
+| ファイル | 内容 |
 |---|---|
-| `zokko-cat-3d-blender.zip` | Blender 5.3 のファイル。骨組み、操作リグ、92 本の動き、材質、毛 |
-| `zokko-cat-3d-fbx.zip` | FBX の体（LOD と毛のカードつき）、92 本の動きの FBX、Alembic の毛、4K テクスチャ |
-| `zokko-cat-3d-unreal.zip` | Unreal Engine 5.9 のアセット |
-| `kijishiro.glb` | 体、97 本の骨、92 本の動き、関節の補正シェイプを 1 つにしたもの。毛は絵に焼いてある |
-| `zokko-cat-3d-build.zip` | スクリプトが使う制作データ |
+| `kijishiro-blender.zip` | Blender 5.3 のシーン。骨組み、操作リグ、材質、毛を含む |
+| `kijishiro-fbx.zip` | LOD と毛のカードを含むメッシュ、動きの FBX、Alembic の毛、4K テクスチャ |
+| `kijishiro-unreal.zip` | Unreal Engine 5.9 のアセット |
+| `kijishiro.glb` | 体、97 本の骨、関節の補正シェイプをまとめたファイル。毛はテクスチャに焼き込み済み |
+| `kijishiro-build.zip` | スクリプトが使う制作データ |
 
 ## フォルダーの構成
 
-| 場所 | 中身 |
+| 場所 | 内容 |
 |---|---|
 | `web/` | ブラウザ版（TypeScript、Three.js）。素材は `web/public/cat` |
-| `ue/` | Unreal Engine 5.9 のプロジェクト（C++）と取り込みの道具 |
-| `scripts/` | 骨組み・毛色・毛・動きを作り、書き出すスクリプト |
+| `ue/` | Unreal Engine 5.9 のプロジェクト（C++）とインポート用ツール |
+| `scripts/` | 体・骨組み・毛色・毛・動きを作るスクリプト |
 | `qa/` | 動き・網目・骨組みの検査と、確認用の画像を描くスクリプト |
-| `docs/` | 作り方の説明 |
+| [`docs/pipeline.md`](docs/pipeline.md) | モデルの作り方と検査手順 |
 
-作り直すには、Blender 5.3、[uv](https://docs.astral.sh/uv/)、macOS（zsh と Metal を使う）と、Releases にある制作データが要る。手順は [docs/pipeline.md](docs/pipeline.md) を参照。
+モデルの再生成には macOS、Blender 5.3、[uv](https://docs.astral.sh/uv/)、Releases の `kijishiro-build.zip` が必要です。
 
-`qa/check_clips.py` は、すべての動きについて、足滑り、関節の曲がりすぎ、急な動き、前足が頭を突き抜けていないかなどを調べる。
+## 既知の制限
 
-## 分かっている制限
-
-- 音は出ない。口は動くが、鳴き声は入っていない。
-- Unreal 版は、跳ぶ動きをまだ再生しない。高く跳ぶ・よじ登る・毛色を変えるのは、ブラウザ版だけ。
-- Unreal の強い日差しでは、白い毛の陰がかなり暗くなる。
-- 狭い所で向きを変えると、足や頭が家具に触れることがある。
-- ブラウザ版を確かめたのは Mac の Chrome だけ。Safari、Firefox、Windows、スマートフォンでは試していない。
+- 鳴き声や威嚇の動作に音声はありません。
+- Unreal 版ではジャンプのアニメーションを再生しません。高いジャンプ、よじ登り、毛色の変更はブラウザ版でのみ使えます。
+- Unreal 版では強い日差しの下で白い毛の陰がかなり暗くなります。
+- 狭い場所で向きを変えると、足や頭が家具に触れることがあります。
+- ブラウザ版は Mac の Chrome で動作確認しています。Safari、Firefox、Windows、スマートフォンでは未検証です。
 
 ## ライセンス
 
-コードも素材も [MIT](LICENSE)。商用を含めて、自分のゲームや動画に自由に使える。
+コードと素材には [MIT ライセンス](LICENSE) が適用されます。商用を含め、自分のゲームや動画で利用できます。
 
-コードの多くは Claude と一緒に書いた。形の一部は AI を使った素材から作り始めている。ストアなどで AI の利用を申告するときは「AI を補助に使った素材」として扱ってほしい。ブラウザ版は [three.js](https://threejs.org/)（MIT）を使っている。
+コードの多くは Claude と共同で作成し、モデルの一部には AI を使って制作した素材を利用しています。ストアなどで AI の利用を申告する際は「AI を補助に使った素材」として扱ってください。ブラウザ版は [three.js](https://threejs.org/)（MIT）を使っています。

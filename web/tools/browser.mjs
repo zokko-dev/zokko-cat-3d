@@ -20,7 +20,7 @@ export async function open(url, { width = 480, height = 360, dpr = 1, query = ''
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.text().slice(0, 1500)));
   page.on('pageerror', (e) => log.push(`例外 ${e.stack ?? e.message}`.slice(0, 1500)));
   page.on('response', (r) => r.status() >= 400 && log.push(`${r.status()} ${r.url()}`));
-  // ほかの人がファイルを保存しても、撮影の途中で読み直さないようにする
+  // 撮影中の Vite の自動リロードを防ぐ
   await page.routeWebSocket(/./, () => {});
   await page.goto(`${url}?${query}`);
   await page.waitForFunction(() => document.body.dataset.state !== 'loading', null, { timeout: 90000 }).catch(() => log.push('読み込みが 90 秒で終わらない'));

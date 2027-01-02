@@ -162,7 +162,6 @@ def main():
     meta = json.load(open(src + '/kiji.json')); t0 = time.time()
     cvar = 'Interchange.FeatureFlags.Import.FBX'           # 旧 FBX 取り込みは「Armature」節点を骨に数えない
     u.SystemLibrary.execute_console_command(None, cvar + ' 0')
-    failed = []
     for s in STAGES:
         if s not in todo: continue
         t = time.time()

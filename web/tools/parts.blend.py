@@ -1,5 +1,5 @@
 """build/80_cat.blend から、部品ごとの形・UV・重み・シェイプキーを npz へ取り出す（加工はしない。軸も倍率も Blender のまま）。
-blender -b CAT.blend --python parts_blend.py -- OUT.npz"""
+blender -b ../build/80_cat.blend --python tools/parts.blend.py -- OUT.npz"""
 import bpy, sys, json, numpy as np
 
 out = sys.argv[sys.argv.index('--') + 1]

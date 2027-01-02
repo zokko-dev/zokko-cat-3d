@@ -3,7 +3,7 @@
 A∪B は静止時に元の体と一致するので、余計なふくらみは出ない。曲げを小刻みに進めながら、皮膚を表面に乗せ、静止時の網目の比率に近づける。
 だから深く曲げても、太ももや上腕の塊は体の外側に残り、皮膚は折れ込まない。結果: build/[px]cor_limb.npz"""
 import os,sys,json,numpy as np; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from scipy.spatial import cKDTree; import scipy.sparse as sp; from scipy.sparse.linalg import splu; import cordef; from rig_corr import Skin,rotm,normals,volume,pinch,crease,edge_pairs,ss_,under
+from scipy.spatial import cKDTree; import scipy.sparse as sp; from scipy.sparse.linalg import splu; import cordef; from rig_corr import Skin,normals,volume,pinch,crease,edge_pairs,ss_,under
 BD,PX=os.environ['KIJI_BUILD'],os.environ.get('KIJI_PX',''); KINDS=('hip_mid','hip_flex','hip_ext','knee_mid','knee_flex','hock_flex','shoulder_flex','shoulder_ext','elbow_mid','elbow_flex','wrist_flex','sitfold','legfold'); ss=ss_
 def load():
     d=np.load(os.path.join(BD,PX+'skin.npz')); J={k:(v[0],np.array(v[1]),np.array(v[2])) for k,v in json.load(open(os.path.join(BD,PX+'skeleton.json'))).items()}; rest=json.load(open(os.path.join(BD,PX+'rest.json'))); return d,J,rest
@@ -20,14 +20,14 @@ def smin(a,b,k):
     """なめらかな和。向きがそろった面どうしでは混ぜない（静止時の面を変えない）"""
     (f,m),(g,n)=a,b; kk=np.maximum(k*(1-ss(.35,.96,(m*n).sum(1))),1e-6); h=np.clip(.5+.5*(g-f)/kk,0,1); r=g*(1-h)+f*h-kk*h*(1-h); q=n*(1-h)[:,None]+m*h[:,None]; return r,q/np.maximum(np.linalg.norm(q,axis=1,keepdims=True),1e-9)
 def smax(a,b,k): r,q=smin((-a[0],-a[1]),(-b[0],-b[1]),k); return -r,-q
-hard=lambda a,b:tuple(np.where((c:=(a[0]<b[0]))[(...,)+(None,)*(x.ndim-1)],x,y) for x,y in zip(a,b))
+hard=lambda a,b:tuple(np.where((a[0]<b[0])[(...,)+(None,)*(x.ndim-1)],x,y) for x,y in zip(a,b))
 def frame(n): a=np.where(np.abs(n[:,:1])<.7,[[1.,0,0]],[[0,1.,0]]); t=np.cross(n,a); t/=np.linalg.norm(t,axis=1,keepdims=True); return np.stack([t,np.cross(n,t),n],2)
 def beyond(c,J,b):
     """関節 b の 3cm 先で塊を切る"""
     d=J[b][2]-J[b][1]; d=d/np.linalg.norm(d); o=J[b][1]+d*.030; return lambda p:smax(c(p),pl(p,o,d),.006)
 def shapes(kind,J,v,zone):
     """(A の切り口, B の切り口, なじませ幅)。切り口は負=残す側"""
-    P=lambda k:J[k+'_l'][1]; T=lambda k:J[k+'_l'][2]; sk=zone==0
+    P=lambda k:J[k+'_l'][1]; sk=zone==0
     ys=np.arange(-.36,.20,.01); mid=sk&(np.abs(v[:,0])<.010)&(v[:,2]<.38); zc=np.array([v[mid&(np.abs(v[:,1]-y)<.009),2].min() if (mid&(np.abs(v[:,1]-y)<.009)).any() else np.nan for y in ys]); ok=~np.isnan(zc); zc=np.interp(ys,ys[ok],zc[ok]); zc=np.convolve(np.pad(zc,3,mode='edge'),np.ones(7)/7,'valid'); z0=np.interp(-.27,ys,zc); zc=np.where(ys<-.27,np.minimum(zc,z0+.25*(-.27-ys)),zc)      # 胴の下端（正中線）
     def trunk(p): return hard(trunk_(p),pl(p,np.array([-.003,0,0]),np.array([1.,0,0])))      # 反対側の脚は胴の側に含める
     def trunk_(p): z=np.interp(p[:,1],ys,zc)+7*p[:,0]**2; n=np.stack([14*p[:,0],np.zeros(len(p)),-np.ones(len(p))],1); n/=np.linalg.norm(n,axis=1,keepdims=True); return (z-p[:,2])*-n[:,2],n
@@ -41,7 +41,7 @@ def shapes(kind,J,v,zone):
     ball=lambda p:cap(p,o,o+1e-6,R,R); return (lambda p:hard(pl(p,o,n),ball(p))),(lambda p:hard(pl(p,o,-n),ball(p))),kb
 def q2r(q): w,x,y,z=q; return np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
 def solve(item):
-    nm,b,kind,base=item; combo=kind in dict(cordef.COMBO); d,J,rest=load(); v,tri,E,zone,W=d['v'].astype(float),d['tri'],d['edges'],d['zone'],d['W'].astype(float); names=[str(x) for x in d['names']]; sk=Skin(J,rest,W,names,v,tri,E); ix={k:i for i,k in enumerate(names)}; n=len(v); body=Body(v,tri); sh=shapes(kind,J,v,zone); bn,axn,full=b[0]; AX_=dict(X=np.eye(3)[0],Y=np.eye(3)[1],Z=np.eye(3)[2])
+    nm,b,kind,base=item; combo=kind in dict(cordef.COMBO); d,J,rest=load(); v,tri,E,zone,W=d['v'].astype(float),d['tri'],d['edges'],d['zone'],d['W'].astype(float); names=[str(x) for x in d['names']]; sk=Skin(J,rest,W,names,v,tri,E); ix={k:i for i,k in enumerate(names)}; n=len(v); body=Body(v,tri); sh=shapes(kind,J,v,zone); bn=b[0][0]
     PQ=(lambda f:{k:cordef.pose_q(np.array(cordef.POSE[kind][k[:-2]])*f) for k,_,_ in b}) if combo else (lambda f:{k:cordef.pose_q([x*f*(a==c) for c in 'XYZ']) for k,a,x in b})
     at=lambda f:{k:q2r(q) for k,q in PQ(f).items()}
     sub=lambda k:W[:,[ix[c] for c in names if c==k or under(J,c,k)]].sum(1); near=np.max([4*w*(1-w) for w in(sub(k) for k,_,_ in b)],0)*(zone==0); i=np.concatenate([E[:,0],E[:,1]]); j=np.concatenate([E[:,1],E[:,0]]); deg=np.maximum(np.bincount(i,minlength=n),1); rng=np.clip(near*8,0,1)
@@ -52,7 +52,7 @@ def solve(item):
     if nx: far=1-ss(.05,.55,sub(nx))
     if combo: parts,kbs=[(None,sh[0][0])]+[(k,c) for (k,_,_),c in zip(b,sh[0][1:])],sh[1]
     else: parts,kbs=[(None,sh[0]),(bn,beyond(sh[1],J,nx) if nx else sh[1])],(sh[2],)
-    H=J[bn][1]; k_in=dict(hip=.016,shoulder=.016,legfold=.014,sitfold=.014).get(kind.split('_')[0],.010)
+    k_in=dict(hip=.016,shoulder=.016,legfold=.014,sitfold=.014).get(kind.split('_')[0],.010)
     def tgt(p,P,R):
         r=None
         for i_,(k,c) in enumerate(parts):

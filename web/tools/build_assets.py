@@ -85,7 +85,7 @@ def weld(f, uv):
     return f.ravel()[first], uv.reshape(-1, 2)[first], inv.reshape(-1, 3)
 
 
-mesh = Pack(); V = web(surf['v']); N = unit(turn(surf['n'])); F = surf['f'].astype('i8'); T = len(F)
+mesh = Pack(); V = web(surf['v']); N = unit(turn(surf['n'])); F = surf['f'].astype('i8')
 poses = [web(parts['body/k/' + k]) for k in info['body']['keys']]
 vid, vuv, tri = weld(F, surf['uv']); bi, bw = skin('body', poses)
 lid = face.lids(V)
@@ -128,7 +128,7 @@ tip = C[:, -1] - root; tr = cKDTree(root)
 _, near = tr.query(root, k=24, workers=-1); high = np.sort((tip * nn).sum(1)[near], 1)[:, 17].clip(3e-4)                 # 毛並みの厚み（近くの毛先の高さの上位 3/4）
 reg = rv; rv = coat.regions(surf['v'].astype(float), surf['n'].astype(float)); dn, vn = tr.query(V, k=8, workers=-1); hairy = ss(.006, .002, dn[:, 0]); lay = tip - nn * (tip * nn).sum(1, keepdims=True)
 fat = (1 - rv['head']) * (1 - np.maximum(rv['fleg'], rv['hleg']) * .8) * (1 - rv['tail']) * (.62 + .38 * ss(.3, -.6, rv['nz'])); fat = fat * (1 - .5 * rv['neck']) + .28 * rv['head'] * ss(-.43, -.39, rv['h'][:, 1]) * ss(.56, .52, rv['h'][:, 2])
-mesh.add('body.fat', (fat * hairy).clip(0, 1).astype('f4')); mesh.add('body.high', (high[vn].mean(1) * hairy).astype('f4')); mesh.add('body.long', coats.extra(surf['v'].astype(float), surf['n'].astype(float), rv)['long'].astype('f4')); mesh.add('body.lay', (lay[vn].mean(1) * hairy[:, None]).astype('f4'), 3)
+mesh.add('body.fat', (fat * hairy).clip(0, 1).astype('f4')); mesh.add('body.high', (high[vn].mean(1) * hairy).astype('f4')); mesh.add('body.long', coats.extra(surf['v'].astype(float), rv)['long'].astype('f4')); mesh.add('body.lay', (lay[vn].mean(1) * hairy[:, None]).astype('f4'), 3)
 morphs = info['body']['keys'] + ['lip_part', 'lip_wide', 'pupil_dilate']
 D = np.stack(poses); keep = np.linalg.norm(D, axis=2) > 1.2e-5; mv, mk = np.nonzero(keep.T); dl = D[mk, mv]; dscale = float(np.abs(dl).max())
 del poses
@@ -187,7 +187,7 @@ for c in order_clips:
     q = quat(np.einsum('fbji,fbjk->fbik', Rp, R)); lp = np.einsum('fbji,fbj->fbi', Rp, P - Pp)
     for i in range(1, len(q)): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
     b = np.round(q * 32767).astype('i2').tobytes() + np.concatenate([lp[:, moving].reshape(len(k), -1), d['br'][k, None], d['pup'][k, None]], 1).astype('f4').tobytes()
-    clips[c] = dict(loop=bool(d['loop']), speed=float(d['speed']) * S, frames=len(k), last=(n0 - 1) / 60, offset=at, ja=str(d['ja'])); raw.append(b); at += len(b)
+    clips[c] = dict(loop=bool(d['loop']), speed=float(d['speed']) * S, frames=len(k), last=(n0 - 1) / 60, offset=at); raw.append(b); at += len(b)
 open(WORK + '/clips.bin', 'wb').write(b''.join(raw)); json.dump(dict(clips=clips, fps=30, moving=moving), open(WORK + '/clips.json', 'w'), ensure_ascii=False); print('clips', len(clips), f'{at/1e6:.2f} MB')
 
 # ---------------------------------------------------------------- 毛
@@ -196,7 +196,7 @@ length = np.linalg.norm(np.diff(C, axis=1), axis=2).sum(1); Q = np.einsum('nij,n
 t = np.linspace(0, 1, K); b0, b1, b2, b3 = (1 - t)**3, 3 * t * (1 - t)**2, 3 * t * t * (1 - t), t**3; A = np.linalg.pinv(np.stack([b1, b2], 1)[1:-1])
 G = np.einsum('ij,njk->nik', A, (Q - b0[None, :, None] * Q[:, :1] - b3[None, :, None] * Q[:, -1:])[:, 1:-1]); G = np.concatenate([G, Q[:, -1:]], 1); fit = np.linalg.norm(np.stack([b0, b1, b2, b3], 1)[None] @ np.concatenate([Q[:, :1], G], 1) - Q, axis=2).max(1)
 unitlen = length[:, None, None] * 1.25; G = np.clip(G / unitlen, -1, 1); p10 = np.round((G * .5 + .5) * 1023).astype('u4'); p10 = p10[..., 0] | p10[..., 1] << 10 | p10[..., 2] << 20
-wp, wn = g['root_p'].astype(float), g['root_n'].astype(float); ex = coats.extra(wp, wn, reg); pat = dict(zip(('dark', 'white', 'warm', 'lite', 'rust'), g['pattern'].T.astype(float))); pat['dark'], pat['lite'] = coats.under_white(pat, wp, wn, reg)
+wp, wn = g['root_p'].astype(float), g['root_n'].astype(float); ex = coats.extra(wp, reg); pat = dict(zip(('dark', 'white', 'warm', 'lite', 'rust'), g['pattern'].T.astype(float))); pat['dark'], pat['lite'] = coats.under_white(pat, wp, wn, reg)
 face.markings(pat, wp, reg)
 im = lambda n, m='RGB': np.asarray(Image.open(f'{SRC}/textures/T_Kiji_{n}.png').convert(m))
 orm = im('ORM'); uv = g['rootuv']; q = lambda a: tuple(np.clip((x * len(a)).astype(int), 0, len(a) - 1) for x in (1 - uv[:, 1], uv[:, 0])); ao = orm[q(orm)][:, 0] / 255.
@@ -210,7 +210,7 @@ fur.add('clump', np.stack([rt[rep].astype('u4'), np.round(rb[rep, 1] * 65535).as
 for i in (0, 1): fur.add(f'geo{i}', half(geo, i).T.copy()); fur.add(f'col{i}', half(col, i).T.copy())       # 語ごとに並べると縮みやすい
 fur.save(OUT + '/fur', count=M, first=cut, clumps=nc, geoWords=7, colWords=4, maxLength=LEN, maxWidth=WID, maxHigh=HI, sink=float(-np.median(Q[:, 0, 2])))
 print('毛', M, '本 曲線の誤差 mm', np.percentile(fit * 1e3, [50, 95]).round(3))
-# check_coat.ts 用。顔の柄を仕上げたあとの色を使い、耳の中は 70_groom.py の専用の毛色を残す。
+# check_coat.mjs 用。顔の柄を仕上げたあとの色を使い、耳の中は 70_groom.py の専用の毛色を残す。
 sample = o[:4000]
 check = coat.band({k: v[sample] for k, v in pat.items()}, t, g['rnd'][sample])
 ear = g['group'][sample] == 3

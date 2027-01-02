@@ -1,6 +1,6 @@
 """網目・部品・UV の数値検査。 blender -b --factory-startup build/40_uv.blend --python qa/check_mesh.py  → qa/mesh_report.json"""
 import sys, os, json; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'scripts'))
-from lm import *; import bpy, bmesh; from mathutils.bvhtree import BVHTree; from mathutils import Vector
+from lm import *; import bpy, bmesh; from mathutils.bvhtree import BVHTree
 o = bpy.data.objects['body']; m = o.data; R = {}; n = len(m.vertices); co = np.empty(n*3); m.vertices.foreach_get('co', co); co = co.reshape(-1, 3); at = lambda k: np.array([d.value for d in m.attributes[k].data]); zone, mir = at('zone'), at('mirror'); bm = bmesh.new(); bm.from_mesh(m)
 R['面'] = len(bm.faces); R['三角形換算'] = sum(len(f.verts)-2 for f in bm.faces); R['四角の割合%'] = round(100*sum(len(f.verts) == 4 for f in bm.faces)/len(bm.faces), 2); R['五角以上'] = sum(len(f.verts) > 4 for f in bm.faces); R['3枚以上の辺'] = sum(len(e.link_faces) > 2 for e in bm.edges); R['離れた点・線'] = sum(not v.link_faces for v in bm.verts)+sum(not e.link_faces for e in bm.edges)
 be = [e for e in bm.edges if e.is_boundary]; R['開いた縁の辺'] = len(be); R['開いた縁のzone'] = sorted({int(zone[v.index]) for e in be for v in e.verts}); a = np.array([f.calc_area() for f in bm.faces]); R['面積の最小mm2'] = round(float(a.min())*1e6, 4)

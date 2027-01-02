@@ -1,10 +1,10 @@
 """体の反応と気持ち：頬をこすりつける・尾を立てて震わせる・頭を振る・足先を振る・くしゃみ・えずく・フレーメン・獲物を見て歯を鳴らす。
 獲物を見て歯を鳴らすのは座り、ほかは立ち姿で始まり同じ姿勢で終わる。"""
 from poses import *
-from clips_paw import track,swish
+from clips_paw import track
 from clips_meal import lick_lips,nose
 from clips import alert
-from clips_life import hold,face
+from clips_life import hold
 UP=[66,82,90,92,88,76,50,22]                                          # うれしいときの尾：付け根から立て、先だけを軽く前へ曲げる
 def perk(C,k,hook=0.):
     """尾を k の割合だけ立てる。hook:先の曲げ足し"""

@@ -50,10 +50,6 @@ def seq(t,keys,lift=.05,early=False,late=None):
             for e in extra: C[e+s]=A[e+s]+(B[e+s]-A[e+s])*v
             up=q2m(C[q+s])@V(0,0,1); h=min(1,d/.10)*lift*np.sin(pi*u)**2; C[p+s]=C[p+s]+up*h; C[q+s]=m2q(q2m(C[q+s])@Rx(28*np.sin(pi*u)**2*min(1,d/.10)))
     return C
-def blinkat(C,t,ts,w=.035):
-    b=max([bump(t,c,w) for c in ts]+[0]); 
-    for s in S: C['blink'+s]=max(C['blink'+s],b)
-    return C
 def tail(C,e,a=None,q=None):
     C['tail_e']=np.array(e,float); C['tail_a']=np.array(a if a is not None else np.zeros(8),float)
     if q is not None: C['tail_q']=q

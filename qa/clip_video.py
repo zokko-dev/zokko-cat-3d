@@ -1,6 +1,6 @@
-"""動きの確認用の動画（Workbench、床に目盛り）。 blender -b 80_cat.blend --python qa/clip_video.py -- 連番の置き場 動作[@視点][:終わりのコマ],... [視点 q] [高さpx 720] [間引き 2] [連番の始まり 0]（視点 face は頭に付いて回る）
+"""動きの確認用の動画（Workbench、床に目盛り）。 blender -b build/80_cat.blend --python qa/clip_video.py -- 連番の置き場 動作[@視点][:終わりのコマ],... [視点 q] [高さpx 720] [間引き 2] [連番の始まり 0]（視点 face は頭に付いて回る）
 その場ループの動作は、床を後ろへ流して足の接地が分かるようにする。連番 PNG を書き、ffmpeg で mp4 にする。"""
-import bpy,sys,os,math,numpy as np
+import bpy,sys,os
 from mathutils import Vector
 av=sys.argv[sys.argv.index('--')+1:]; d,acts=av[0],av[1].split(','); vw=av[2] if len(av)>2 else 'q'; px=int(av[3]) if len(av)>3 else 480; st=int(av[4]) if len(av)>4 else 2; k0=int(av[5]) if len(av)>5 else 0; os.makedirs(d,exist_ok=True); sc=bpy.context.scene; rig=bpy.data.objects['CatRig']
 for x in bpy.data.objects:

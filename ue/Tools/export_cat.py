@@ -1,7 +1,7 @@
 """リグと動きの入った .blend から、export/ の並びで FBX と kiji.json を書く。
 blender -b IN.blend --python ue/Tools/export_cat.py -- OUT_DIR [mesh,anim,json,tufts] [--cards cards.npz] [--tufts 64_tufts.npz] [--rig-prefix proxy_]
 tufts は絵画調の毛束だけを書く段階。mesh のときも --tufts があれば一緒に書く。
-テクスチャと groom/GR_Kiji.abc は別（README_INTERNAL.md）。IN.blend は書き換えない。
+テクスチャと groom/GR_Kiji.abc は scripts/build_all.sh の export 段階で別途出力する。
 """
 import bpy, json, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); sys.path[:0] = [HERE, ROOT+'/scripts']

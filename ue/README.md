@@ -2,11 +2,10 @@
 
 `KijishiroLab` が UE のプロジェクト、`Tools` が書き出し・取り込み・撮影の道具です。
 
-アセット（`Content`）は [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `zokko-cat-3d-unreal.zip` にあります。リポジトリの一番上で展開すると、`ue/KijishiroLab/Content` に入ります。Mac でだけ動かしています。
+アセット（`Content`）は [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `kijishiro-unreal.zip` にあります。リポジトリの一番上で展開すると、`ue/KijishiroLab/Content` に入ります。動作確認環境は macOS です。
 
 ```bash
 ue/Tools/kiji.sh build                                      # C++ を組み立てる
-ue/Tools/kiji.sh py ue/Tools/import_all.py $PWD/export      # export/ を全部取り込む
 ue/Tools/kiji.sh play                                       # 猫を操作する
 ```
 
@@ -14,7 +13,7 @@ ue/Tools/kiji.sh play                                       # 猫を操作する
 
 ## 自分のプロジェクトへ入れる
 
-別のプロジェクトへ実際に移す試験はしていません。
+以下は移植の手順です。別プロジェクトでの動作は未検証です。
 
 1. プラグイン HairStrands、AlembicHairImporter、PythonScriptPlugin、EditorScriptingUtilities を有効にする。
 2. `r.SkinCache.CompileShaders=True` を入れて再起動する。毛が体に付いて動くために要ります。
@@ -33,7 +32,7 @@ ue/Tools/kiji.sh play                                       # 猫を操作する
 | `PupilOverride` / `LuxScale` | 瞳孔の固定と、明るさの単位の換算。太陽を 10 前後で組んでいるなら `LuxScale` は 10000 |
 | `bSimulateFur` | 毛の物理。初期値は切 |
 
-毛を 1 本ずつ描く近景では、猫だけで GPU を 5〜7 ms 使います（M5 Pro、1080p）。足りなければ、カードへ切り替える距離（約 2.9 m）を近づけます。
+描画負荷を下げるには、毛をストランドからカードへ切り替える距離を短くします。
 
 ## 画風の切り替え（写実・絵画調）
 
@@ -86,6 +85,8 @@ ue/Tools/kiji.sh play                                       # 猫を操作する
 材質は取り込みのたびに `materials.py` から組み直されるので、残したい値は `materials.py` に書きます。
 
 ### 作り直し
+
+[制作手順](../docs/pipeline.md) で生成した `export/` 一式を取り込むには、リポジトリのルートで `ue/Tools/kiji.sh py ue/Tools/import_all.py "$PWD/export"` を実行します。
 
 塗りや毛束だけを直したときは、次の順に流します。写実版のアセットには触りません。
 

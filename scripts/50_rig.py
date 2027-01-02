@@ -4,10 +4,16 @@ IN  = build/40_uv.blend（body, eye.L/R, cornea.L/R, tearline.L/R, teeth, gums, 
 OUT = build/50_rig.blend。同じ場所へ skeleton.json, rig_meta.json, skin.npz（検査用のウェイト）も書く。
 OUT の名前が proxy_ で始まるときは、それらにも proxy_ を付ける。"""
 import sys,os,json,heapq; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from lmx import *; import bpy,math; from mathutils import Vector
+import bpy, numpy as np
+from lm import (
+    BROW_C, DEW, EAR_BASE, EAR_MID, EAR_TIP, EYE_AX, EYE_C, EYE_R, EYE_U, EYE_V,
+    HEAD_W, HEAD_S as HS, MEND, MOUTH_CORNER, P0, P1, TAIL_PATH, TOE_F, TOE_H,
+    WHISKER_PAD, eye_uv, lid_g, mouth_a, nrm, ss, to_work,
+)
+from mathutils import Vector
 from mathutils.kdtree import KDTree
 av=sys.argv[sys.argv.index('--')+1:]; dst=os.path.abspath(av[0]); BD=os.path.dirname(dst); PX='proxy_' if os.path.basename(dst).startswith('proxy_') else ''
-S=(('_l',1),('_r',-1)); print('lm:',SRC,'HS=%.3f'%HS)
+S=(('_l',1),('_r',-1))
 body=bpy.data.objects['body']; m=body.data; n=len(m.vertices); co=np.empty(n*3); m.vertices.foreach_get('co',co); co=co.reshape(n,3)
 at=lambda k:np.array([d.value for d in m.attributes[k].data]); zone,mg,lw,ls=at('zone'),at('mg'),at('lidw'),at('lids')
 E=np.array([e.vertices[:] for e in m.edges]); deg=np.bincount(E.ravel(),minlength=n)[:,None].astype(float); el=np.linalg.norm(co[E[:,0]]-co[E[:,1]],axis=1)
@@ -26,48 +32,35 @@ def geo(seed,cap=1.):
 # ================================================= 骨
 J={}
 def b(nm,p,h,t): J[nm]=(p,np.array(h,float),np.array(t,float))
-b('root',None,(0,0,0),(0,-.08,0)); sp=[(.110,.392),(.045,.397),(-.030,.396),(-.105,.393),(-.180,.392),(-.250,.402),(-.308,.446),(-.362,.505)]
-if hasattr(L,'HEAD_W'): sp[-1]=(HJ[1],HJ[2]); sp[-2]=(-.300,.424)      # 首は lm.py の頭の位置に合わせる
+b('root',None,(0,0,0),(0,-.08,0)); sp=[(.110,.392),(.045,.397),(-.030,.396),(-.105,.393),(-.180,.392),(-.250,.402),(-.300,.424),HEAD_W[1:]]
 P=lambda i:(0,*sp[i])
-b('pelvis','root',P(0),P(1)); b('spine_01','pelvis',P(1),P(2)); b('spine_02','spine_01',P(2),P(3)); b('spine_03','spine_02',P(3),P(4)); b('chest','spine_03',P(4),P(5)); b('neck_01','chest',P(5),P(6)); b('neck_02','neck_01',P(6),P(7)); b('head','neck_02',P(7),hd(0,-.445,.545))
-# ---- 口の線の端・口先・ひげ袋・眉（メッシュから測る）
-sk=(zone==0); ml=np.nonzero(sk&(np.abs(mg)<1.2e-4)&(co[:,0]>=-1e-6)&(co[:,1]<HJ[1]-.05*HS)&(np.abs(co[:,2]-hd(0,-.44,.480)[2])<.02*HS))[0]
-ma=mouth_a(co[ml]); ok=ma<MEND+.05; CORNER=co[ml[ok][ma[ok].argmax()]] if ok.any() else hd(.0225,-.4445,.4805); MTIP=co[ml[ok][ma[ok].argmin()]]*[0,1,1] if ok.any() else hd(0,-.4815,.4815); CORNER=get('MOUTH_CORNER CORNER',CORNER)
-print('mouth corner',CORNER.round(4),'tip',MTIP.round(4))
-PAD=get('WHISKER_PAD PAD_C',hd(.0150,-.4700,.4905)); BROW=get('BROW_C',EYE_C+EYE_AX*EYE_R*.8+EYE_V*EYE_R*1.35)
+b('pelvis','root',P(0),P(1)); b('spine_01','pelvis',P(1),P(2)); b('spine_02','spine_01',P(2),P(3)); b('spine_03','spine_02',P(3),P(4)); b('chest','spine_03',P(4),P(5)); b('neck_01','chest',P(5),P(6)); b('neck_02','neck_01',P(6),P(7)); b('head','neck_02',P(7),to_work([0,-.445,.545]))
+# ---- 口先と、ひげ袋・眉に最も近い表面の点
+sk=(zone==0); ml=np.nonzero(sk&(np.abs(mg)<1.2e-4)&(co[:,0]>=-1e-6)&(co[:,1]<HEAD_W[1]-.05*HS)&(np.abs(co[:,2]-to_work([0,-.44,.480])[2])<.02*HS))[0]
+ma=mouth_a(co[ml]); ok=ma<MEND+.05; MTIP=co[ml[ok][ma[ok].argmin()]]*[0,1,1] if ok.any() else to_work([0,-.4815,.4815])
 def onskin(p):
     i=np.argmin(np.linalg.norm(co-p,axis=1)+(~sk)*9); return co[i]
-PADs,BRs=onskin(PAD),onskin(BROW)
-b('jaw','head',hd(0,-.402,.501),MTIP+[0,.0035,-.0095]*1)
+PADs,BRs=onskin(WHISKER_PAD),onskin(BROW_C)
+b('jaw','head',to_work([0,-.402,.501]),MTIP+[0,.0035,-.0095])
 tz=np.array([v.co[:] for v in bpy.data.objects['tongue'].data.vertices]) if 'tongue' in bpy.data.objects else None
 if tz is not None: ty0,ty1=tz[:,1].max(),tz[:,1].min(); tzz=lambda y:float(np.mean(tz[np.argsort(np.abs(tz[:,1]-y))[:8],2]))
-else: ty0,ty1=hd(0,-.428,0)[1],hd(0,-.4735,0)[1]; tzz=lambda y:hd(0,0,.4775)[2]
+else: ty0,ty1=to_work([0,-.428,0])[1],to_work([0,-.4735,0])[1]; tzz=lambda y:to_work([0,0,.4775])[2]
 for i in range(3): y0=ty0+(ty1-ty0)*i/3; y1=ty0+(ty1-ty0)*(i+1)/3; b(f'tongue_0{i+1}','jaw' if i==0 else f'tongue_0{i}',(0,y0,tzz(y0)),(0,y1,tzz(y1)))
-# ---- 尾：メッシュの輪切りの重心をたどる
-def tailpath():
-    """尾の先から表面距離の等高線をとり、輪の中心を結ぶ"""
-    D=geo([int(np.argmin(np.linalg.norm(co-[0,.10,.40],axis=1)))]); cand=np.where((co[:,1]>.21)&(D<.99),D,-1); D=geo([int(cand.argmax())]); globals()['DTIP']=D; out=[co[cand.argmax()]]
-    for d in np.arange(.006,.60,.008):
-        k=(np.abs(D-d)<.005)&(co[:,1]>.13)
-        if k.sum()<5: continue
-        r=co[k]; c=.5*(r.min(0)+r.max(0)); 
-        if c[1]<.158 or np.ptp(r[:,0])>.075: break
-        out.append(c)
-    return np.array(out[::-1]+[])*[0,1,1]
-tp=tailpath(); tp=np.concatenate([[[0,.150,.388]],tp[np.linalg.norm(tp-[0,.150,.388],axis=1)>.012]]); w_=np.array([.25,.5,.25])
-for _ in range(6): tp[1:-1]=.25*tp[:-2]+.5*tp[1:-1]+.25*tp[2:]
-tp=get('TAIL_PATH TAILP',tp); tl=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(tp,axis=0),axis=1))]); print('tail length %.3f'%tl[-1],'tip',tp[-1].round(3)); q=[np.array([0,np.interp(s,tl,tp[:,1]),np.interp(s,tl,tp[:,2])]) for s in tl[-1]*np.linspace(0,1,9)]
+# 尾の骨は中心線に沿って等間隔に置く。重みの計算には尾の先からの表面距離を使う。
+D=geo([int(np.argmin(np.linalg.norm(co-[0,.10,.40],axis=1)))])
+tip=np.where((co[:,1]>.21)&(D<.99),D,-1).argmax()
+DTIP=geo([int(tip)])
+tp=TAIL_PATH
+tl=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(tp,axis=0),axis=1))]); print('tail length %.3f'%tl[-1],'tip',tp[-1].round(3)); q=[np.array([0,np.interp(s,tl,tp[:,1]),np.interp(s,tl,tp[:,2])]) for s in tl[-1]*np.linspace(0,1,9)]
 for i in range(8): b(f'tail_0{i+1}','pelvis' if i==0 else f'tail_0{i}',q[i],q[i+1])
-# ---- 耳：耳の先はメッシュから
-c0=hd(.056,-.404,.626); k=(co[:,0]>.02)&(np.linalg.norm(co-c0,axis=1)<.075*HS)&(co[:,2]>hd(0,0,.60)[2]); EARTIP=get('EAR_TIP',co[k][co[k][:,2].argmax()]); EARB=get('EAR_BASE EAR_C',hd(.046,-.394,.583)); EARM=EARB+(EARTIP-EARB)*.50; EARM=get('EAR_MID',EARM); print('ear',EARB.round(4),EARTIP.round(4))
 LW=nrm(EYE_U*(P1-P0)[0]+EYE_V*(P1-P0)[1]); LV=nrm(np.cross(LW,EYE_AX)); LV=LV if LV[2]>0 else -LV      # まぶたの蝶番軸と、その上向き
 for s,g in S:
     M=lambda p,g=g:np.array(p,float)*[g,1,1]; mm=lambda x,y,z,g=g:(x*g,y,z)
     c=M(EYE_C); b('eye'+s,'head',c,c+M(EYE_AX)*.02*HS); b('lid_up'+s,'head',c,c+M(EYE_AX*.95+LV*.3)*.018*HS); b('lid_lo'+s,'head',c,c+M(EYE_AX*.95-LV*.3)*.018*HS)
-    b('brow'+s,'head',M(BRs-EYE_AX*.006),M(BRs+EYE_AX*.004)); b('whisker'+s,'head',M(PADs+[-.0035,.0100,0]),M(PADs)); b('lip_corner'+s,'head',M(CORNER+[-.004,.007,.001]),M(CORNER+[.001,-.001,0]))
-    b('ear_01'+s,'head',M(EARB),M(EARM)); b('ear_02'+s,'ear_01'+s,M(EARM),M(EARTIP))
+    b('brow'+s,'head',M(BRs-EYE_AX*.006),M(BRs+EYE_AX*.004)); b('whisker'+s,'head',M(PADs+[-.0035,.0100,0]),M(PADs)); b('lip_corner'+s,'head',M(MOUTH_CORNER+[-.004,.007,.001]),M(MOUTH_CORNER+[.001,-.001,0]))
+    b('ear_01'+s,'head',M(EAR_BASE),M(EAR_MID)); b('ear_02'+s,'ear_01'+s,M(EAR_MID),M(EAR_TIP))
     b('clavicle'+s,'chest',mm(.038,-.222,.425),mm(.056,-.322,.325)); b('upperarm'+s,'clavicle'+s,mm(.056,-.322,.325),mm(.062,-.270,.222)); b('forearm'+s,'upperarm'+s,mm(.062,-.270,.222),mm(.057,-.314,.076)); b('hand'+s,'forearm'+s,mm(.057,-.314,.076),mm(.056,-.346,.022))
-    DEW=get('DEW DEWCLAW',np.array([.0285,-.345,.040])); DEW=DEW if len(DEW)>2 else np.array([DEW[0],DEW[1],.040]); b('finger_00'+s,'hand'+s,M(DEW+[.0085,.011,.005]),M(DEW+[.001,-.001,-.001])); b('fclaw_00'+s,'finger_00'+s,M(DEW+[.0005,-.001,.001]),M(DEW+[-.001,-.008,-.002]))
+    b('finger_00'+s,'hand'+s,M(DEW+[.0085,.011,.005]),M(DEW+[.001,-.001,-.001])); b('fclaw_00'+s,'finger_00'+s,M(DEW+[.0005,-.001,.001]),M(DEW+[-.001,-.008,-.002]))
     for i,p in enumerate(TOE_F): x,y=p[:2]; b(f'finger_0{i+1}'+s,'hand'+s,mm(.056+(x-.056)*.78,-.347,.021),mm(x,y+.002,.013)); b(f'fclaw_0{i+1}'+s,f'finger_0{i+1}'+s,mm(x,y+.0068,.0175),mm(x,y-.002,.014))
     b('thigh'+s,'pelvis',mm(.050,.102,.342),mm(.066,.056,.224)); b('calf'+s,'thigh'+s,mm(.066,.056,.224),mm(.072,.150,.116)); b('foot'+s,'calf'+s,mm(.072,.150,.116),mm(.080,.116,.026)); b('toes'+s,'foot'+s,mm(.080,.116,.026),mm(.081,.092,.016)); b('hclaw'+s,'toes'+s,mm(.081,.085,.016),mm(.081,.076,.013))
     for i,p in enumerate(TOE_H): x,y=p[:2]; b(f'toe_0{i+1}'+s,'toes'+s,mm(.081+(x-.081)*.80,.1015,.0195),mm(x,y+.002,.0125)); b(f'hclaw_0{i+1}'+s,f'toe_0{i+1}'+s,mm(x,y+.0060,.0165),mm(x,y-.002,.013))
@@ -109,22 +102,22 @@ def blur1(x,k,mask):
     return x
 def seg(p,a,c): d=c-a; t=np.clip((p-a)@d/(d@d),0,1); return np.linalg.norm(p-a-t[:,None]*d,axis=1),t
 def polyline(pts):
-    """折れ線までの距離と、根元からの長さ"""
+    """折れ線上の最近点までの道のりと全長"""
     best=np.full(n,9.); s=np.zeros(n); L=0
     for a,c in zip(pts,pts[1:]): d,t=seg(co,a,c); l=np.linalg.norm(c-a); k=d<best; best[k]=d[k]; s[k]=L+t[k]*l; L+=l
-    return best,s,L
-def put(nm,w,only=None):
+    return s,L
+def put(nm,w):
     """既存の配分を (1-w) 倍して nm に w を渡す"""
     global W
     W=W*(1-w)[:,None]; W[:,ix[nm]]+=w
-LIMB=dict(f=('clavicle','upperarm','forearm','hand'),h=('thigh','calf','foot','toes')); GEO={}
+LIMB=dict(f=('clavicle','upperarm','forearm','hand'),h=('thigh','calf','foot','toes'))
 for s,g in S:
     side=ax*g>-.002
     for kd,(a0,a1,a2,a3) in LIMB.items():
-        own=[a1,a2,a3] if kd=='f' else [a0,a1,a2,a3]; pts=[PH(a1+s),PH(a2+s),PH(a3+s),PT(a3+s)] if kd=='f' else [PH(a0+s),PH(a1+s),PH(a2+s),PH(a3+s),PT(a3+s)]; dst_,sL,L=polyline(pts)
-        zc=.175 if kd=='f' else .150; seed=np.nonzero((co[:,2]<zc)&side&(ax*g>.012)&((co[:,1]<-.17) if kd=='f' else (co[:,1]>.0)))[0]; G_=geo(seed); s0=np.interp(zc,[p[2] for p in pts[::-1]],[*np.cumsum([0]+[np.linalg.norm(a-c) for a,c in zip(pts,pts[1:])])[::-1]]); ex=G_-np.maximum(s0-sL,0); gate=1-ss(.022,.055,ex); GEO[kd+s]=(G_,sL,dst_)
+        own=[a1,a2,a3] if kd=='f' else [a0,a1,a2,a3]; pts=[PH(a1+s),PH(a2+s),PH(a3+s),PT(a3+s)] if kd=='f' else [PH(a0+s),PH(a1+s),PH(a2+s),PH(a3+s),PT(a3+s)]; sL,_=polyline(pts)
+        zc=.175 if kd=='f' else .150; seed=np.nonzero((co[:,2]<zc)&side&(ax*g>.012)&((co[:,1]<-.17) if kd=='f' else (co[:,1]>.0)))[0]; G_=geo(seed); s0=np.interp(zc,[p[2] for p in pts[::-1]],[*np.cumsum([0]+[np.linalg.norm(a-c) for a,c in zip(pts,pts[1:])])[::-1]]); ex=G_-np.maximum(s0-sL,0); gate=1-ss(.022,.055,ex)
         for k_ in own: W[:,ix[k_+s]]*=gate*side
-Z0=W.sum(1)<1e-4; W/=np.maximum(W.sum(1,keepdims=True),1e-9)
+W/=np.maximum(W.sum(1,keepdims=True),1e-9)
 # ---- 脚の中の配分は、関節の二等分面からの距離で滑らかに決め直す
 for s,g in S:
     for kd,ch,wid in(('f',('upperarm','forearm','hand'),(.034,.019)),('h',('thigh','calf','foot','toes'),(.040,.021,.012))):
@@ -160,11 +153,11 @@ ck=(1-ss(.285,.400,zz))*(yy<-.24); mv=(W[:,ix['neck_01']]+W[:,ix['neck_02']])*ck
 for k_ in('neck_01','neck_02'): W[:,ix[k_]]*=(1-ck)
 W[:,ix['chest']]+=mv
 W=blur(W,24,ss(.27,.31,zz)*ss(-.26,-.30,yy)*(1-ss(.40,.44,zz)))      # のどから胸へのつながり
-hy=lambda y:hd(0,y,0)[1]; hz_=lambda z:hd(0,0,z)[2]
+hy=lambda y:to_work([0,y,0])[1]; hz_=lambda z:to_work([0,0,z])[2]
 # ---- 頭は固定。首とのなじみは頭の後ろで取る
 fz=ss(hy(-.388),hy(-.422),yy)*(zz>.43); fz=np.maximum(fz,ss(hz_(.525),hz_(.560),zz)*ss(-.33,-.365,yy)); W*=(1-fz)[:,None]; W[:,ix['head']]+=fz
 # ---- 尾：背骨から滑らかに。尾の中は軸方向の長さで配分
-TP=[J[f'tail_0{i}'][1] for i in range(1,9)]+[J['tail_08'][2]]; dT,sT,LT=polyline(TP); inT=(yy>.140)&(DTIP<LT+.030); l=LT/8      # 尾の範囲は尾の先からの表面距離で決める（尻の皮膚を尾に引かせない）
+TP=[J[f'tail_0{i}'][1] for i in range(1,9)]+[J['tail_08'][2]]; sT,LT=polyline(TP); inT=(yy>.140)&(DTIP<LT+.030); l=LT/8      # 尾の範囲は尾の先からの表面距離で決める（尻の皮膚を尾に引かせない）
 wt=np.where(inT,ss(-.016,.050,LT-DTIP),0); u=np.maximum(sT,LT-DTIP)/l
 if inT.any():
     W[inT]*=(1-wt[inT])[:,None]; r=np.ones(n)
@@ -204,13 +197,13 @@ def lid_field():
     s_=np.where(ls!=0,ls,np.where(q@nl>h0,1,-1)); f_=np.where(s_>0,1-ss(0,.0125*HS,e),1-ss(0,.0090*HS,e)); f_=np.where(zone==3,1.,f_); return np.clip(np.where(s_>0,np.interp(al,g_,wu),np.interp(al,g_,wl)),0,1)*f_*front,dict(sg=s_)
 LWT,_li=lid_field(); LSG=_li.get('sg',ls)
 for s,g in S:
-    q_=co*[g,1,1]; a,c=EARB,EARTIP; d=c-a; q=q_-a; t=(q@d)/(d@d); rad=np.linalg.norm(q-t[:,None]*d,axis=1); near=(q_[:,0]>.004)&(yy<-.345); fo=1-ss(.020*HS,.041*HS,rad)                # 耳の付け根の皮膚はなだらかに引かれる
+    q_=co*[g,1,1]; a,c=EAR_BASE,EAR_TIP; d=c-a; q=q_-a; t=(q@d)/(d@d); rad=np.linalg.norm(q-t[:,None]*d,axis=1); near=(q_[:,0]>.004)&(yy<-.345); fo=1-ss(.020*HS,.041*HS,rad)                # 耳の付け根の皮膚はなだらかに引かれる
     put('ear_01'+s,np.where(near,ss(-.30,.20,t)*np.maximum(fo,ss(.22,.36,t)),0)); put('ear_02'+s,np.where(near,ss(.34,.72,t),0)); W=blur(W,7,np.where(near&(rad<.055*HS),(1-ss(.22,.50,t))*ss(-.9,-.45,t),0)*(zone==0))
     face=(q_[:,0]>0)&(zone!=1)&(zone!=2)
     d=np.linalg.norm((q_-BRs)/[1.5,1.2,.85],axis=1); put('brow'+s,np.where(face,.75*np.exp(-(d/(.0085*HS))**2),0)*(1-np.clip(LWT*1.4,0,1)))
     d=np.linalg.norm((q_-PADs)/[1.,1.25,1.],axis=1); put('whisker'+s,np.where(face&(mg>-2e-5),.85*(1-ss(.003*HS,.0165*HS,d))*ss(0,.005,q_[:,0]),0))
     for nm,sg in(('lid_up',1),('lid_lo',-1)): put(nm+s,np.where((LSG*sg>0)&(q_[:,0]>0),LWT,0))
-cx,cy,cz=CORNER; dc=np.linalg.norm(np.stack([np.abs(ax)-cx,yy-cy,zz-cz],1),axis=1)/HS
+cx,cy,cz=MOUTH_CORNER; dc=np.linalg.norm(np.stack([np.abs(ax)-cx,yy-cy,zz-cz],1),axis=1)/HS
 wj=np.where(mg<0,ss(cy+.0480*HS,cy-.0060*HS,yy),0)*(zone!=1)*(zz<cz+.0095*HS)*(yy<cy+.0500*HS)*(zone!=3)
 wj=np.where((zone==0)&(mg>=0)&(np.abs(yy-cy)<.02*HS),.34*np.exp(-(dc/.0045)**2),wj); wj=np.where((zone==0)&(mg<0),wj*(1-.60*np.exp(-(dc/.005)**2)),wj); wj=np.where(zone==2,np.maximum(ss(cy+.0450*HS,cy-.0062*HS,yy),0)*(1-.55*np.exp(-(dc/.005)**2)),wj); put('jaw',np.clip(wj,0,1))
 for s,g in S: put('lip_corner'+s,np.where((ax*g>0)&(zone!=3)&((zone==0)|(dc<.004)),.80*np.exp(-(dc/.0075)**2),0))
@@ -248,12 +241,11 @@ def rigid(nm,fn):
 sd=lambda c:'_l' if c[0]>=0 else '_r'
 for S_ in 'LR':
     for k_ in('eye','cornea'): rigid(f'{k_}.{S_}',lambda c,l_:[('eye'+sd(c),1.)])
-from mathutils.bvhtree import BVHTree
 def near_weights(c):
     """一番近い肌の頂点と同じウェイト（涙の縁などまぶたに沿う部品用）"""
     j=kd.find(c)[1]; return [(names[a],W[j,a]) for a in np.nonzero(W[j])[0]]
 for S_ in 'LR': rigid(f'tearline.{S_}',lambda c,l_:near_weights(c))
-rigid('teeth',lambda c,l_:[(l_ if l_ in J else ('jaw' if c[2]<CORNER[2] else 'head'),1.)]); rigid('gums',lambda c,l_:[(l_ if l_ in J else ('jaw' if c[2]<CORNER[2] else 'head'),1.)])
+rigid('teeth',lambda c,l_:[(l_ if l_ in J else ('jaw' if c[2]<MOUTH_CORNER[2] else 'head'),1.)]); rigid('gums',lambda c,l_:[(l_ if l_ in J else ('jaw' if c[2]<MOUTH_CORNER[2] else 'head'),1.)])
 def tg(c,l_): t=np.clip((ty0-c[1])/(ty0-ty1)*3,0,3); w1=float(ss(.6,1.4,t)); w2=float(ss(1.6,2.4,t)); return (('tongue_01',1-w1),('tongue_02',w1*(1-w2)),('tongue_03',w1*w2))
 rigid('tongue',tg)
 def cl(c,l_):
@@ -292,7 +284,7 @@ def sole(bone,child,ts,back):
         k=own&(np.abs(s_-tt)<.10)&(lat<.030); 
         if k.any(): i=np.nonzero(k)[0][u[k].argmax()]; out.append(co[i].tolist())
     return out
-meta=dict(sole_h=sole('foot','foot',(-.05,.12,.3,.5,.7),(0,1,-.3)),sole_f=sole('hand','hand',(-.1,.1,.35,.6,.8),(0,1,-.3))+sole('forearm','hand',(.93,.82),(0,1,-.2)),lm=SRC,HS=HS,lid_l=LW.tolist(),eye_ax=np.asarray(EYE_AX).tolist(),eye_c=np.asarray(EYE_C).tolist(),eye_r=float(EYE_R),mouth=MTIP.tolist(),corner=CORNER.tolist(),ear_tip=EARTIP.tolist(),ear_base=EARB.tolist())
+meta=dict(sole_h=sole('foot','foot',(-.05,.12,.3,.5,.7),(0,1,-.3)),sole_f=sole('hand','hand',(-.1,.1,.35,.6,.8),(0,1,-.3))+sole('forearm','hand',(.93,.82),(0,1,-.2)),lm='lm',HS=HS,lid_l=LW.tolist(),eye_ax=np.asarray(EYE_AX).tolist(),eye_c=np.asarray(EYE_C).tolist(),eye_r=float(EYE_R),mouth=MTIP.tolist(),corner=MOUTH_CORNER.tolist(),ear_tip=EAR_TIP.tolist(),ear_base=EAR_BASE.tolist())
 json.dump(meta,open(os.path.join(BD,PX+'rig_meta.json'),'w'))
 tri=[]
 for p in m.polygons: vs=p.vertices[:]; tri+= [(vs[0],vs[i],vs[i+1]) for i in range(1,len(vs)-1)]
@@ -303,6 +295,6 @@ for k_ in names:                                                             # �
     s_=seg(co,PH(k_),PT(k_))[0]; b_=(W[:,ix[k_]]>.02)&(s_>.20); print('  !! 遠い重み',k_,b_.sum()) if b_.any() else None
 print('influences',np.bincount((W>0).sum(1))); [bpy.data.materials.remove(x) for x in list(bpy.data.materials) if x.users==0]
 os.environ['KIJI_BUILD']=BD; os.environ['KIJI_PX']=PX
-if '--no-corr' not in av and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'rig_corr.py')): import rig_corr; rig_corr.build(rig,body,J,W,names)
-if '--no-ctrl' not in av and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'rig_ctrl.py')): import rig_ctrl; rig_ctrl.build(rig,J,meta)
+if '--no-corr' not in av: import rig_corr; rig_corr.build(rig,body,J,W,names)
+if '--no-ctrl' not in av: import rig_ctrl; rig_ctrl.build(rig,J,meta)
 bpy.ops.wm.save_as_mainfile(filepath=dst); print('saved',dst)

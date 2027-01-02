@@ -2,7 +2,7 @@
 出力 build/[proxy_]clips/名前.npz : names, Q(フレーム,骨,4), L(フレーム,骨,3), S(フレーム,3 胸郭の拡大), br, pup, P(世界位置), R(世界回転), 接地情報"""
 import sys,os,json,numpy as np
 from catpose import *; from catpose import _B,_X
-import clips; from clips import CL,frames
+from clips import CL,frames
 OUT=os.path.join(_B,_X+'clips'); os.makedirs(OUT,exist_ok=True)
 M0=json.load(open(os.path.join(_B,_X+'rest.json'))) if os.path.exists(os.path.join(_B,_X+'rest.json')) else None
 LOCB=[n for n in NAMES if n in('root','pelvis','tongue_01','ribcage','belly') or n.startswith(('clavicle','fclaw','hclaw','fur_','whisker','brow','lip_corner'))]

@@ -1,4 +1,4 @@
-"""補正シェイプの前後を並べて描く。 blender -b 50_rig.blend --python qa/corr_view.py -- OUT.png [名前(cor_なし),..] [px]
+"""補正シェイプの前後を並べて描く。 blender -b build/50_rig.blend --python qa/corr_view.py -- OUT.png [名前(cor_なし),..] [px]
 各行: 線形スキニングだけ / 補正あり （横と斜め）"""
 import bpy,sys,os,math,numpy as np,tempfile; H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(H,'..','scripts')); import cordef
 from mathutils import Vector,Quaternion
@@ -6,7 +6,9 @@ av=sys.argv[sys.argv.index('--')+1:]; out=av[0]; want=av[1].split(',') if len(av
 sc=bpy.context.scene; rig=bpy.data.objects['CatRig']; body=bpy.data.objects['body']; sc.render.engine='BLENDER_WORKBENCH'; sh=sc.display.shading; sh.light='STUDIO'; sh.show_cavity=True; sh.cavity_type='BOTH'; sh.color_type='OBJECT'; sc.display.render_aa='8'; body.color=(.62,.55,.47,1); rig.hide_render=True
 for o in bpy.data.objects:
     if o.name.startswith('WGT') or o.type=='ARMATURE': o.hide_render=True
-sc.world=sc.world or bpy.data.worlds.new('w'); sh.background_type='VIEWPORT'; sh.background_color=(.75,.78,.8); cd=bpy.data.cameras.new('c'); cam=bpy.data.objects.new('c',cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'; cd.clip_start=.01; sc.render.resolution_x=sc.render.resolution_y=px; sc.view_settings.view_transform='Standard'; td=tempfile.mkdtemp()
+sc.world=sc.world or bpy.data.worlds.new('w'); sh.background_type='VIEWPORT'; sh.background_color=(.75,.78,.8); cd=bpy.data.cameras.new('c'); cam=bpy.data.objects.new('c',cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'; cd.clip_start=.01; sc.render.resolution_x=sc.render.resolution_y=px; sc.view_settings.view_transform='Standard'
+work = tempfile.TemporaryDirectory()
+td = work.name
 kb=body.data.shape_keys.key_blocks; rows=[]; items={n:(b,k) for n,b,k in cordef.items()}
 for pb in rig.pose.bones: pb.rotation_mode='QUATERNION'
 AXV=dict(X=(1,0,0),Y=(0,1,0),Z=(0,0,1))

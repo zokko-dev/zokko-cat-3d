@@ -1,6 +1,5 @@
 #!/bin/bash
-# キジ白の UE 作業の入口。利用者のエディタには触れず、画面にも出さない。
-#   kiji.sh build | py <script.py> [引数] | shots <shots.json> [幅 高さ] | play | editor
+# kiji.sh build | py <script.py> [引数] | shots <shots.json> [幅 高さ] | play | editor
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"

@@ -1,14 +1,14 @@
 """ほかの毛色のための、根元ごとの模様の値。基本の縞・白・色味は scripts/coat.py が決め、ここでは足りない分だけを足す。
 どれも 0-1 で、.5 が境目。境目の硬さと使うかどうかは描画側（CatConfig.ts の毛色の表）が決める。"""
-import numpy as np, coat, lm
+import numpy as np, coat
 from coat import ss, fbm
 
 
 LONG = 2.6          # 「長毛での伸びやすさ」の上限。1 = 胴と同じだけ伸びる。えり巻きと頬はそれより長い。src/cat/CatConfig.ts の LONG と同じ値
 
 
-def extra(p, n, r):
-    """p,n: 作業空間の点と法線, r: coat.regions → 辞書。patch=三毛の色の付く所, hue=三毛の茶(1)と黒(0), hachi=ハチワレの白, long=長毛になったときの伸びやすさ"""
+def extra(p, r):
+    """p: 作業空間の点, r: coat.regions → 辞書。patch=三毛の色の付く所, hue=三毛の茶(1)と黒(0), hachi=ハチワレの白, long=長毛になったときの伸びやすさ"""
     x, y, z = r['x'], p[:, 1], p[:, 2]
     hx, hy, hz = r['h'].T
     head, tail, fl, hl = r['head'], r['tail'], r['fleg'], r['hleg']

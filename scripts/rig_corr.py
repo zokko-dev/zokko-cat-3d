@@ -2,9 +2,10 @@
 方法（繰り返し可能）: 1) 関節だけを曲げた姿勢を線形スキニングで作る 2) 同じ姿勢を「ならした曲面＋静止時の凹凸」(delta mush) で作り直し、
 3) 関節まわりを法線方向に動かして体積を静止時に戻し、4) 目標との差を逆スキニングして静止姿勢のずれにする。
 効き具合は cordef.py の式（関節の角度）で決まる。前後の体積・つぶれを build/[proxy_]corr_report.json に書く。"""
-import json,os,sys,subprocess,numpy as np; import cordef
-try: import bpy; from lmx import *
-except ImportError: bpy=None                                          # corr_solve.py（uv の python）から関数だけ使うとき
+import json, os, subprocess, numpy as np
+import cordef
+from lm import EYE_AX, EYE_C, EYE_R, EYE_U, EYE_V, HEAD_W, HEAD_S as HS, P0, P1, eye_uv, lid_g, nrm, ss
+
 def rotm(ax,deg): a=np.radians(deg); u=np.asarray(ax,float); K=np.array([[0,-u[2],u[1]],[u[2],0,-u[0]],[-u[1],u[0],0]]); return np.eye(3)+np.sin(a)*K+(1-np.cos(a))*K@K
 def ss_(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 class Skin:
@@ -49,7 +50,7 @@ def crease(x,v,tri,ep,sel):
     k=sel[ep[0]].any(1); return float(((dih(x)>75)&(dih(v)<35))[k].mean()*100)
 def build(rig,body,J,W,names):
     BD,PX=os.environ['KIJI_BUILD'],os.environ['KIJI_PX']; rest={b.name:np.array(b.matrix_local.to_3x3()) for b in rig.data.bones}; m=body.data; n=len(m.vertices); v=np.empty(n*3); m.vertices.foreach_get('co',v); v=v.reshape(n,3); d=np.load(os.path.join(BD,PX+'skin.npz')); tri,E,zone=d['tri'],d['edges'],d['zone']; at=lambda k:np.array([x.value for x in m.attributes[k].data]); lw,ls=at('lidw'),at('lids')
-    sk=Skin(J,rest,W,names,v,tri,E); ix={k:i for i,k in enumerate(names)}; V0=volume(v,tri); ax=dict(X=np.array([1.,0,0]),Y=np.array([0,1.,0]),Z=np.array([0,0,1.])); face=ss(HJ[1]-.030*HS,HJ[1]-.060*HS,v[:,1])*(v[:,2]>.43); body_=(1-face)*(zone==0)
+    sk=Skin(J,rest,W,names,v,tri,E); ix={k:i for i,k in enumerate(names)}; V0=volume(v,tri); ax=dict(X=np.array([1.,0,0]),Y=np.array([0,1.,0]),Z=np.array([0,0,1.])); face=ss(HEAD_W[1]-.030*HS,HEAD_W[1]-.060*HS,v[:,1])*(v[:,2]>.43); body_=(1-face)*(zone==0)
     # 唇やまぶたの開いた縁は動かさない
     IT=dict(hip=44,shoulder=44,spine=60,neck=64,knee=30,elbow=30,hock=16,wrist=16); MU={}
     def mush_of(kind):

@@ -77,7 +77,7 @@ class Chain:
     def __call__(s,p0,q0,p1,q1,out):
         R0,R1=q2m(q0),q2m(q1); P,over=curve(p0,R0@s.d0,p1,R1@s.d1,s.L,s.u); p=p0
         for i,b in enumerate(s.b):
-            um=(s.u[i]+s.u[i+1])/2; D=q2m(slerp(q0,q1,um)); a=P[i]+q2m(slerp(q0,q1,s.u[i]))@s.fix[i]; e=P[i+1]+q2m(slerp(q0,q1,s.u[i+1]))@s.fix[i+1]
+            um=(s.u[i]+s.u[i+1])/2; D=q2m(slerp(q0,q1,um)); e=P[i+1]+q2m(slerp(q0,q1,s.u[i+1]))@s.fix[i+1]
             D=align(D@(s.r[i+1]-s.r[i]),e-p)@D; out[b]=(p,D); p=p+D@(s.r[i+1]-s.r[i])
         return p,over
 SPINE=Chain(['spine_01','spine_02','spine_03'],'chest'); NECK=Chain(['neck_01','neck_02'],'head')

@@ -472,9 +472,6 @@ export class CatModel implements CatModelApi {
     this.settle();
   }
 
-  /** 確認用（tools/check_coat.ts） */
-  readColors(n: number): Promise<number[]> { return this.fur!.readColors(this.renderer, n); }
-
   stats(): { strands: number; triangles: number; lod: number; drawCalls: number } {
     if (this.other) return { strands: 0, lod: this.tier, ...this.other.stats() };
     const strands = this.fur?.hair.visible ? Math.round(this.level.drawn) : 0;

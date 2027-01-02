@@ -96,7 +96,9 @@ g = D.meshes.new('fl'); g.from_pydata([(-9, -9, 0), (9, -9, 0), (9, 9, 0), (-9, 
 white = D.materials.new('white'); white.use_nodes = True; nt = white.node_tree; nt.nodes.clear(); b_ = nt.nodes.new('ShaderNodeBsdfDiffuse'); b_.inputs[0].default_value = (1, 1, 1, 1); o_ = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(b_.outputs[0], o_.inputs[0])
 w = D.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes.clear(); bg = w.node_tree.nodes.new('ShaderNodeBackground'); ow = w.node_tree.nodes.new('ShaderNodeOutputWorld'); w.node_tree.links.new(bg.outputs[0], ow.inputs[0]); bg.inputs[0].default_value = (1, 1, 1, 1)
 L_ = D.lights.new('sun', 'SUN'); L_.energy = math.pi; L_.angle = math.radians(5); sun = D.objects.new('sun', L_); sc.collection.objects.link(sun); [vl.lightgroups.add(name=q) for q in ('key', 'sky')]; sun.lightgroup = 'key'; w.lightgroup = 'sky'
-sc.cycles.max_bounces = 0; sc.cycles.diffuse_bounces = 0; cd = D.cameras.new('c'); cam = D.objects.new('c', cd); sc.collection.objects.link(cam); sc.camera = cam; cd.lens = 85; cd.clip_start = .01; sc.render.resolution_x = px; sc.render.resolution_y = int(px*.8)//SS*SS; tmp = tempfile.mkdtemp()+'/a.exr'; sc.render.filepath = tmp
+sc.cycles.max_bounces = 0; sc.cycles.diffuse_bounces = 0; cd = D.cameras.new('c'); cam = D.objects.new('c', cd); sc.collection.objects.link(cam); sc.camera = cam; cd.lens = 85; cd.clip_start = .01; sc.render.resolution_x = px; sc.render.resolution_y = int(px*.8)//SS*SS
+work = tempfile.TemporaryDirectory()
+tmp = os.path.join(work.name, 'a.exr'); sc.render.filepath = tmp
 q = sc.render.image_settings; (setattr(q, 'media_type', 'MULTI_LAYER_IMAGE') if hasattr(q, 'media_type') else None); q.file_format = 'OPEN_EXR_MULTILAYER'; q.color_depth = '32'
 def render(spp, override):
     vl.material_override = white if override else None; sc.cycles.samples = spp; bpy.ops.render.render(write_still=True); I = oiio.ImageInput.open(tmp); o = {}; k = 0

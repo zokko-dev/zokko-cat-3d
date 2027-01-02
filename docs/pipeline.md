@@ -5,23 +5,28 @@
 ## 用意するもの
 
 - macOS、Blender 5.3（`/Applications/Blender.app`。別の場所なら環境変数 `BLENDER`）、[uv](https://docs.astral.sh/uv/)
-- [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `zokko-cat-3d-build.zip`。リポジトリの一番上で展開すると、`build/` と `textures/` ができる
-- Unreal 版まで作るなら Unreal Engine 5.9（`/Users/Shared/Epic Games/UE_5.9`。別の場所なら `UE_ROOT`）
+- [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `kijishiro-build.zip`。リポジトリのルートで展開すると、`build/` と `textures/` ができる
+- ブラウザ版の素材を作る場合は Node.js 24（推奨）
+- `scripts/build_all.sh` を使う場合は、最後の取り込みに Unreal Engine 5.9 が必要（`/Users/Shared/Epic Games/UE_5.9`。別の場所なら `UE_ROOT`）
 
-皮膚の形（`build/10_skin.npz`）は完成したデータを配っている。形を彫る最初の工程は、公開していない下絵データを使うため、リポジトリに含めていない。
+網目の生成は配布済みの皮膚の形（`build/10_skin.npz`）と骨の位置（`build/skeleton_base.json`）を入力にする。
 
 ## 流れ
 
 ```sh
 scripts/build_all.sh rig       # 骨 → 補正 → 動き → 毛 → 書き出し → Unreal
-cd web && npm run assets       # ブラウザ用の素材
+
+# ブラウザ用の素材だけなら、配布データを展開してここから実行できる
+cd web
+npm ci
+npm run assets
 ```
 
 `build_all.sh` には始める段階を渡す。
 
 | 段階 | スクリプト | 出力 |
 |---|---|---|
-| `mesh` | `20_retopo` 網目、`30_face` `31_parts` 目・口・爪・ひげ、`40_uv` UV | `build/40_uv.blend` |
+| `mesh` | `20_retopo` 網目、`30_face` `31_parts` 目・口・爪・ひげ、`40_uv` UV、`45_surf` 表面 | `build/40_uv.blend`、`build/surf.npz` |
 | `rig` | `50_rig` 骨と重み、`corr_solve` `rig_corr` 関節の補正シェイプ、`rig_ctrl` 操作リグ、`80_anim` 動き | `build/80_cat.blend`、`build/clips/` |
 | `look` | `61_maps` テクスチャ、`62_eye` 目、`63_paint` `64_tufts` 絵画調、`70_groom` 毛、`75_cards` 毛のカード、`85_look` 材質 | `textures/`、`build/85_kiji.blend` |
 | `export` | `ue/Tools/export_cat.py`、`groom_to_abc.py` | `export/`（FBX、Alembic、`kiji.json`） |
@@ -53,7 +58,7 @@ KIJI_BUILD=$PWD/build uv run --python 3.12 --with numpy python scripts/bake_clip
 uv run --python 3.12 --with numpy python qa/check_clips.py Walk Sit
 ```
 
-ブラウザ版は、同じ計算を TypeScript で持つ（`web/src/cat/CatSkeleton.ts` など）。`solve()` を変えたら、`npm run assets` のあとに `npm test` を実行すると、ずれが分かる。
+ブラウザ版は、同じ計算を TypeScript で持つ（`web/src/cat/CatSkeleton.ts` など）。`solve()` を変えたら、`web/` で `npm run assets` と `npm test` を順に実行し、両者の結果を比較する。
 
 ## 検査
 
@@ -63,5 +68,5 @@ uv run --python 3.12 --with numpy python qa/check_clips.py Walk Sit
 | `qa/check_anatomy.py` | 膝とかかとの曲がり方、背骨と首の折れ、前腕が頭に入らないか、舌が届いているか、瞬きの回数（`check_clips.py` から呼ばれる） |
 | `qa/check_balance.py` | その場で足を上げる動きで、重心が支えの足の内側にあるか |
 | `qa/check_ctrl.py` `check_mesh.py` `uvcheck.py` | 操作リグ、網目、UV |
-| `qa/clip_strip.py` | 動きのコマ送り画像（毛なし、数秒） |
+| `qa/clip_strip.py` | 動きのコマ送り画像（毛なし） |
 | `qa/fur_pose.py` | 毛の付いた体で、決まったコマを描く |

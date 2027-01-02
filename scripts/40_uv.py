@@ -93,7 +93,7 @@ def arap(name, it=160):
         a2 = next(iter(nx)); L2 = [a2]; c2 = nx.pop(a2)
         while c2 != a2: L2.append(c2); c2 = nx.pop(c2)
         lo_.append(L2)
-    lo_.sort(key=len); nt = len(Tt)
+    lo_.sort(key=len)
     for L2 in lo_[:-1]: X = np.vstack([X, X[L2].mean(0)]); U = np.vstack([U, U[L2].mean(0)]); Tt = np.vstack([Tt, [(L2[i], L2[(i+1) % len(L2)], n) for i in range(len(L2))]]); n += 1
     print(name, '縁', [len(L2) for L2 in lo_])
     a, b_, c = X[Tt[:, 0]], X[Tt[:, 1]], X[Tt[:, 2]]; l = np.linalg.norm(b_-a, axis=1); xh = (b_-a)/l[:, None]; x2 = ((c-a)*xh).sum(1); y2 = np.maximum(np.linalg.norm((c-a)-x2[:, None]*xh, axis=1), 1e-7); R3 = np.stack([np.zeros((len(l), 2)), np.stack([l, 0*l], 1), np.stack([x2, y2], 1)], 1); Ar = l*y2/2; g = lambda P, i, j, k: ((P[:, j]-P[:, i])*(P[:, k]-P[:, i])).sum(1)

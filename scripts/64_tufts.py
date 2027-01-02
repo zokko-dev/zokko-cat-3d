@@ -48,8 +48,7 @@ def grow(p, m0, D, L, lift, wid, rows, curl):
     K = len(p); tt = np.linspace(0, 1, rows+1); X, NN, J = np.zeros((K, rows+1, 3, 3)), np.zeros((K, rows+1, 3, 3)), np.zeros((K, rows+1, 3), int); cur, m, dr = p.copy(), m0.copy(), D.copy(); a = rng.normal(0, .16, K); dr = unit(dr*np.cos(a)[:, None]+np.cross(m, dr)*np.sin(a)[:, None])
     for i, t in enumerate(tt):
         j = under(cur, m); base, mb = P[j], N[j]; m = unit(m*.35+mb*.65); dr = unit(dr-m*dot(dr, m)); sd = np.cross(m, dr); hi = L*lift*t**1.25-.0009*(1-t)**2; w_ = wid*np.interp(t, [0, .18, .45, .75, 1], [.55, .92, 1., .60, 0])
-        c = base+m*hi[:, None]
-        for q, (u, dn) in enumerate(((-1, 1), (0, 0), (1, 1))):
+        for q, u in enumerate((-1, 0, 1)):
             e = base+sd*(u*w_)[:, None]; je = under(e, m) if u else j; gap = ((e-P[je])*N[je]).sum(1); x_ = e-N[je]*np.clip(gap, 0, None)[:, None]*.75+m*(hi*(.62 if u else 1)+(0 if u else .16*w_))[:, None]; X[:, i, q] = x_; J[:, i, q] = je; NN[:, i, q] = unit(N[je]*.85+m*.15+sd*(u*.16)+dr*(.06*t))
         if i < rows:
             e = comb(cur, m); ok = (e*dr).sum(1) > .2; dr = np.where(ok[:, None], unit(dr*.6+e*.4), dr); dr = unit(dr+sd*curl[:, None]*.25); cur = base+dr*(L*(tt[i+1]-t))[:, None]

@@ -10,9 +10,9 @@ FLOOR=('','bowl','water','sand','rub','rubR')                                 # 
 def ang(a,b,c): u=a-b; v=c-b; return np.degrees(np.arccos(np.clip((u*v).sum(-1)/np.linalg.norm(u,axis=-1)/np.linalg.norm(v,axis=-1),-1,1)))
 def run(nm):
     d=np.load(os.path.join(D,nm+'.npz')); names=[str(x) for x in d['names']]; P=d['P'].astype(float); R=d['R'].astype(float); n=len(P); ix={k:i for i,k in enumerate(names)}; loop=bool(d['loop']); H={k:np.array(v[1]) for k,v in SK.items()}; T={k:np.array(v[2]) for k,v in SK.items()}; out=dict(name=nm,frames=n-1,sec=round((n-1)/60,2),loop=loop,extra=bool(d['extra']),ja=str(d['ja'])); er=json.loads(str(d['err']))
-    ix_r=ix['root']; pl=d['plant'].copy(); vg=float(d['speed'])/60; prop=str(d['prop'])
+    pl=d['plant']; vg=float(d['speed'])/60; prop=str(d['prop'])
     # ---- 足滑り：接地の基準点が床の高さにある間の水平移動（ループは地面の流れを差し引く）
-    keys=('fl','fr','hl','hr'); z0=np.array([T['hand_l'][2]]*2+[T['foot_l'][2]]*2); slide=[]; tot=[]
+    z0=np.array([T['hand_l'][2]]*2+[T['foot_l'][2]]*2); slide=[]; tot=[]
     if prop in FLOOR:
         for j in range(4):
             p=pl[:,j]; on=(p[:,2]<z0[j]+.0012)&d['ground']; q=p[:,:2].copy()
@@ -20,9 +20,9 @@ def run(nm):
                 q=q-np.stack([np.zeros(n),np.arange(n)*vg],1) if nm not in('Walk_Left','Walk_Right','Run_Left','Run_Right') else None
             if q is None: continue
             on=np.convolve(np.pad(on.astype(int),2,mode='edge'),np.ones(5,int),'valid')==5; v=np.linalg.norm(np.diff(q,axis=0),axis=1)*1e3; c=on[1:]&on[:-1]      # 前後2コマも床にある間だけを「接地中」とする（着地と離地の瞬間を除く）
-           
+
             if c.any():
-                slide.append((v*c).max()); run_=0; best=0; st=None
+                slide.append((v*c).max()); best=0; st=None
                 for i in range(n):
                     if on[i]:
                         if st is None: st=i
@@ -30,9 +30,9 @@ def run(nm):
                     else: st=None
                 tot.append(best)
     out['slide_mm_per_frame']=round(max(slide),2) if slide else None; out['slide_mm_total']=round(max(tot),2) if tot else None
-    # ---- 床：実メッシュを線形スキニングして最低点を見る（8コマおき＋静止のめり込みを差し引く）
+    # ---- 床：実メッシュを線形スキニングして最低点を見る（4 または 8 コマおき）
     m=np.load(os.path.join(BD,PX+'skin.npz')); W=m['W']; wn=[str(x) for x in m['names']]; v=m['v']; cols=[k for k in range(len(wn)) if wn[k] in ix and W[:,k].any()]; low=[]
-    rest=float(v[:,2].min()); fr=range(0,n,4 if n<400 else 8)
+    fr=range(0,n,4 if n<400 else 8)
     if prop in FLOOR:
         for i in fr:
             if not d['ground'][i]: continue
@@ -53,7 +53,7 @@ def run(nm):
     out['joint_excess_deg']=round(float(ex),1); out['joint_bad']=bad; out['ranges']={k:[round(float(a.min())),round(float(a.max()))] for k,a in J.items()}; out['reach_over_mm']={k:round(v*1e3,1) for k,v in er.items() if k[0]!='_' and v>.0015}
     # ---- 躍度：3階差分。クリップ内の中央値に対する突出も見る。まぶたと爪は除く
     S=[ix[k] for k in names if not k.startswith(('fur','tongue','lid','fclaw','hclaw','belly','ear','whisker','tail_07','tail_08'))]; q=P[:,S]
-    if loop: q=np.concatenate([q,q[1:4]+(0)])
+    if loop: q=np.concatenate([q,q[1:4]])
     jk=np.linalg.norm(np.diff(q,3,axis=0),axis=2)*1e3; j=np.unravel_index(jk.argmax(),jk.shape); out['jerk_max']=round(float(jk.max()),2); out['jerk_at']=f'{names[S[j[1]]]} f{j[0]+1}'
     # 回転の急変（1コマの角度の変化の変化）
     QQ=d['Q'].astype(float); dq=np.degrees(2*np.arccos(np.clip(np.abs((QQ[1:]*QQ[:-1]).sum(2)),0,1))); S2=[ix[k] for k in names if k.startswith(('upperarm','forearm','thigh','calf','foot','hand','spine','chest','neck','head','pelvis','clavicle'))]; dd=np.abs(np.diff(dq[:,S2],axis=0)); j=np.unravel_index(dd.argmax(),dd.shape); out['rot_step_deg']=round(float(dq[:,S2].max()),1); out['rot_acc_deg']=round(float(dd.max()),1); pk=dd.max(1); out['spike']=round(float(pk.max()/max(np.percentile(pk,96) if len(pk)>40 else np.sort(pk)[-3],1.5)),1); out['rot_at']=f'{names[S2[j[1]]]} f{j[0]+1}'; out['offbone_mm']=round(float(d['nonlocal_loc'])*1e3,3)

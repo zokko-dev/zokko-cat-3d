@@ -59,7 +59,7 @@ def blade(c, along, L_, W_, up_, cusps, cell, seg=14, lv=(0, .30, .58, .82, 1.))
         for g in 2*np.pi*(np.arange(seg)+.5)/seg:
             x, y = math.cos(g), math.sin(g); h = max(max(hc*(1-abs(x-xc)/wc) for xc, hc, wc in cusps), .16*max(q[1] for q in cusps)); r.append(c+a*L_/2*x*(1-.10*t)+w*W_*y*(1-t**1.35*.94)*(1+.25*math.sin(math.pi*min(t*1.6, 1)))+up_*h*t)
         rows.append(r)
-    uv = lambda k, i: (cell[0]+(cell[2]-cell[0])*i/seg, cell[1]+(cell[3]-cell[1])*lv[k]); vv, ff, uu = grid(rows, uv); b = (len(lv)-1)*seg; q0 = seg//2-1; z_ = [tuple(b+(j % seg) for j in q) for q in [(i, i+1, seg-2-i, seg-1-i) for i in range(seg//2-1)]]; ff += z_; uu += [uv(len(lv)-1, i-b) for q in z_ for i in q]; return vv, ff, uu
+    uv = lambda k, i: (cell[0]+(cell[2]-cell[0])*i/seg, cell[1]+(cell[3]-cell[1])*lv[k]); vv, ff, uu = grid(rows, uv); b = (len(lv)-1)*seg; z_ = [tuple(b+(j % seg) for j in q) for q in [(i, i+1, seg-2-i, seg-1-i) for i in range(seg//2-1)]]; ff += z_; uu += [uv(len(lv)-1, i-b) for q in z_ for i in q]; return vv, ff, uu
 def flip(p): return [np.asarray(q)*[-1, 1, 1] for q in p[0]], [q[::-1] for q in p[1]], [u for i in range(0, len(p[2]), 4) for u in p[2][i:i+4][::-1]]
 def join(name, parts, mat):
     V_, F_, U_, g = [], [], [], {}

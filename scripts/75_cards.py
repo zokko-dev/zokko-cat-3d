@@ -1,6 +1,6 @@
 """ストランドの毛束から毛カード（LOD1, LOD2）と、その網の画像を作る。向き・長さ・色は束の平均を継ぐので、切り替えても見え方が変わりにくい。
 uv run --quiet --python 3.12 --with numpy --with scipy --with pillow python scripts/75_cards.py build/70_groom.npz build/surf.npz build/75_cards.npz textures/T_Kiji_Cards.png"""
-import numpy as np, sys; from PIL import Image, ImageDraw, ImageFilter; from scipy.spatial import cKDTree
+import numpy as np, sys; from PIL import Image, ImageDraw, ImageFilter
 gz, sz, oz, png = sys.argv[1:5]; d, b = np.load(gz), np.load(sz); M = len(d['counts']); K = int(d['counts'][0]); k = d['group'] != 3; P = d['P'].reshape(M, K, 3)[k].astype(float); C = d['color'].reshape(M, K, 3)[k]; rng = np.random.default_rng(0); out = {}; v, t, vn = b['v'].astype(float), b['f'], b['n'].astype(float); tri, bar = d['root_tri'][k], d['root_bary'][k]; Lm = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1)
 for lod, cell, rows, wide in ((0, .0094, 3, 1.55), (1, .0140, 2, 1.70)):
     size = cell*np.interp(Lm, [.006, .014, .030], [.62, .85, 1.1]); lv = np.round(np.log2(size/cell)*2).astype(int); key = np.c_[np.floor(P[:, 0]/(cell*2.**(lv/2))[:, None]).astype(int), lv]; _, g = np.unique(key, axis=0, return_inverse=True); g = g.ravel(); n = np.bincount(g); ok = n >= 3; mp = np.cumsum(ok)-1; q = ok[g]; g = mp[g[q]]; n = n[ok]; Gn = len(n); Pq, Cq, Lq = P[q], C[q], Lm[q]

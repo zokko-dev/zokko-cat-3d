@@ -74,7 +74,7 @@ kill, LP = r; dele(kill); n = len(LP); BU = np.array([eye_uv(V[i]) for i in LP])
 k0 = min(range(n), key=lambda i: wr(an[i]-math.atan2(P0[1], P0[0]))+wr(an[(i+n//2) % n]-math.atan2(P1[1], P1[0]))); LP = LP[k0:]+LP[:k0]; BU = np.roll(BU, -k0, 0)
 def rim_pts(d):
     """縁から d だけ外（負なら内）の輪。目頭 → 下まぶた → 目尻 → 上まぶた（反時計回り）"""
-    C = np.vstack([_even(_CL, n//2)[:-1], _even(_CU, n//2)[:0:-1]]); D = np.vstack([_even(_CL, n*4)[:-1], _even(_CU, n*4)[:0:-1]]); m = len(D); T = np.roll(D, -6, 0)-np.roll(D, 6, 0); N_ = np.stack([T[:, 1], -T[:, 0]], 1); N_ /= np.linalg.norm(N_, axis=1)[:, None]; N_ = N_[::8]; N_[0] = nrm(P0-P1)*.8; N_[n//2] = nrm(P1-P0)*.8; return C+N_*d
+    C = np.vstack([_even(_CL, n//2)[:-1], _even(_CU, n//2)[:0:-1]]); D = np.vstack([_even(_CL, n*4)[:-1], _even(_CU, n*4)[:0:-1]]); T = np.roll(D, -6, 0)-np.roll(D, 6, 0); N_ = np.stack([T[:, 1], -T[:, 0]], 1); N_ /= np.linalg.norm(N_, axis=1)[:, None]; N_ = N_[::8]; N_[0] = nrm(P0-P1)*.8; N_[n//2] = nrm(P1-P0)*.8; return C+N_*d
 from lm import _even, _CL, _CU
 R0 = rim_pts(0.); NR0 = (rim_pts(.001)-R0)/.001; out3 = np.array([V[i] for i in LP]); rows = [LP]; hs = np.array([np.linalg.norm(eray(u)-EYE_C)-EYE_R for u in rim_pts(.0003)])     # 縁のすぐ外の皮膚の高さ
 hs = np.clip(hs, .0017, .0078); hs = (np.roll(hs, 1)+4*hs+np.roll(hs, -1))/6

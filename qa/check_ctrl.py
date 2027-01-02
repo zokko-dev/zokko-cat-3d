@@ -1,11 +1,11 @@
-"""操作リグの検査：静止時に変形骨が動かないこと、各コントロールを動かしたときに狙った骨だけが動くこと。 blender -b 50_rig.blend --python qa/check_ctrl.py [-- OUT.png]"""
-import bpy,math,sys,json,os,numpy as np
-from mathutils import Quaternion,Vector
+"""操作リグの検査：静止時に変形骨が動かないこと、各コントロールを動かしたときに狙った骨だけが動くこと。 blender -b build/50_rig.blend --python qa/check_ctrl.py"""
+import bpy,math,json,os,numpy as np
+from mathutils import Quaternion
 rig=bpy.data.objects['CatRig']; arm=bpy.data.objects['CatControls']; pb=arm.pose.bones; rig['use_controls']=1.; vl=bpy.context.view_layer
 def upd(): rig.update_tag(); arm.update_tag(); arm.data.update_tag(); bpy.context.scene.frame_set(bpy.context.scene.frame_current); vl.update()
 def snap(): upd(); return {b.name:np.array(b.matrix) for b in rig.pose.bones}
 R0={b.name:np.array(b.bone.matrix_local) for b in rig.pose.bones}; A=snap(); e={k:np.abs(A[k]-R0[k])[:3].max() for k in A}; w=max(e,key=e.get); print(f'静止の誤差 最大 {e[w]*1e3:.4f} mm相当 ({w})  0.05超: {[k for k in e if e[k]>5e-5][:8]}')
-res=[]; 
+res=[]
 def test(label,do,undo,expect,still=()):
     do(); B=snap(); d={k:np.linalg.norm(B[k][:3,3]-A[k][:3,3])*1e3+np.abs(B[k][:3,:3]-A[k][:3,:3]).max()*20 for k in A}; mv=[k for k in d if d[k]>.05]; ok=all(any(m.startswith(x) for m in mv) for x in expect) and not any(m.startswith(tuple(still)) for m in mv) if still else all(any(m.startswith(x) for m in mv) for x in expect); undo(); res.append((label,ok,len(mv),sorted(mv,key=lambda k:-d[k])[:4],round(max(d.values()),1)))
 def rot(b,ax,deg): return (lambda:setattr(pb[b],'rotation_quaternion',Quaternion(ax,math.radians(deg)))),(lambda:setattr(pb[b],'rotation_quaternion',(1,0,0,0)))

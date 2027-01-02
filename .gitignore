@@ -23,7 +23,6 @@ __pycache__/
 /web/dist/
 /web/.work/
 /web/preview/
-/web/dev/clips.*
 
 # 検査の結果
 /qa/*_report.json

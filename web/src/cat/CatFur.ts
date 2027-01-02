@@ -20,7 +20,6 @@ const KIDS = 8;
 const BED = 0.3;
 /** 描く 1 かたまりの本数。小さな実体を何十万も並べるより速い */
 const BUNDLE = 64;
-const SAMPLE_POINTS = 8; // 素材の色を照合する際の 1 本の点数
 const ROW_BITS = 4; // 帯 1 本の頂点番号に下位 4 ビットを使う（最大 8 点 × 左右）
 const HIGH_POINTS = TIERS.high.segments + 1;
 
@@ -439,27 +438,6 @@ export class CatFur {
     u.stage.value.copy(light.shadow.matrix);
     u.stageSize.value = light.shadow.mapSize.x;
     u.stageBias.value = 0.004 / (far - near);
-  }
-
-  /** 確認用: はじめの n 点の色（√ をかけた rgb）。素材と同じ 1 本 8 点で、束の中でならす前の色 */
-  async readColors(renderer: WebGPURenderer, n: number): Promise<number[]> {
-    if (n === 0) return [];
-    const { K, soft, rust } = this.u, before = [K.value, soft.value, rust.value];
-    const count = Math.ceil(n / SAMPLE_POINTS);
-    if (!Number.isInteger(n) || n < 0 || count > this.available) throw new RangeError('毛の点数が素材の範囲を超えています');
-    reserve(this.color, count * SAMPLE_POINTS);
-    this.kernels.color.count = count;
-    try {
-      K.value = SAMPLE_POINTS;
-      soft.value = 0;
-      rust.value = 1;
-      renderer.compute(this.kernels.color);
-    } finally {
-      [K.value, soft.value, rust.value] = before;
-      this.colored = 0;
-    }
-    const bytes = new Uint8Array(await renderer.getArrayBufferAsync(this.color.a, null, 0, n * 4));
-    return Array.from({ length: n * 3 }, (_, i) => bytes[Math.floor(i / 3) * 4 + (i % 3)] / 255);
   }
 
   dispose(): void {

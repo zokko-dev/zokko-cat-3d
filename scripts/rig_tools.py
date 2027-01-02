@@ -1,8 +1,8 @@
 """操作リグの道具。Blender の中から import しても、コマンドからでも使える。
   焼き込んだ動きの1コマを操作リグへ写す: blender -b CAT.blend --python scripts/rig_tools.py -- match 動作名 コマ OUT.blend
   操作リグの動きを変形骨へ焼く        : blender -b CAT.blend --python scripts/rig_tools.py -- bake 新しい動作名 開始 終了 OUT.blend"""
-import bpy,sys,math,numpy as np
-from mathutils import Matrix,Vector
+import bpy,sys,numpy as np
+from mathutils import Matrix
 R=lambda:bpy.data.objects['CatRig']; A=lambda:bpy.data.objects['CatControls']
 FKMAP=[('ctl_hips','pelvis')]+[('fk_'+k,k) for k in('spine_01','spine_02','spine_03','chest','neck_01','neck_02')]+[('ctl_head','head')]
 def order():

@@ -116,7 +116,6 @@ def _():
 @clip('Run_Stop',1.5,tailk=1.7,frames=True,rm=True,ja='走りから止まる（尻を沈めて前脚で受け、揺り戻す）',skip=ALL)
 def _(): k=240; n=91; v=np.concatenate([np.full(k,RV),smooth(ramp(n,(0,RV),(.05,RV),(.36,RV*.42),(.80,0)),11)]); pa=Path(v,np.zeros(k+n),D60); pa.p=pa.p-pa.p[k]; return rmclip(loco.run(pa)[k:],.7)
 # ============================================================ 座る・伏せる・丸まる
-def via(A,B,w=.5): return mix(A,B,w)
 def sit_mid():
     M=mix(std(),sit(),.5); M['pel_p']=V(0,.086,.262); M['pel_q']=E(-26); arc(M,14,0,0); hdrel(M,5,0,0,.5,(0,-.01,-.012))
     for s in S: M['bp'+s]=mx(HB0,s)+V(.004*G[s],-.085,0); M['mp'+s]=-20; M['b_q'+s]=E(0,5*G[s]); M['fp'+s]=std()['fp'+s]

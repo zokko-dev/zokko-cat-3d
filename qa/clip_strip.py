@@ -1,4 +1,4 @@
-"""焼いた npz のクリップを、Action を経ずに骨へ当ててコマ送りの一枚絵にする（動きを直すときの確認用。1 回 5 秒ほど）。
+"""焼いた npz のクリップを、Action を経ずに骨へ当ててコマ送りの一枚絵にする。
 blender -b build/50_rig.blend --python qa/clip_strip.py -- OUT.png build/clips "名前:視点:コマ[:幅[:見る骨]]" ... [--w 230] [--h 170] [--flow 列数]
 コマは「0,6,12」か「n8」（等間隔）。左の脚は明るく、右の脚は暗く塗る。床の線は、その場ループでは進む速さで後ろへ流れる。"""
 import bpy,sys,os,tempfile,numpy as np
@@ -40,7 +40,9 @@ def pole(x,y=-.430,r=.117,h=.80):
 WOOD=(.52,.46,.38); floor=box((-9,-9,-.02),(9,9,0),(.40,.45,.50)); lines=[box((-3,i*.25-.003,0),(3,i*.25+.003,.0006),(.60,.64,.68)) for i in range(-10,11)]
 PROP=dict(platform=box((-.6,-1.6,0),(.6,-.64,.50),WOOD),drop=box((-.6,-.37,-.5),(.6,1.2,-.003),WOOD),wall=box((-.5,-.80,0),(.5,-.56,3.),WOOD),post=box((-.12,-.80,0),(.12,-.56,1.1),WOOD),ledge=box((-.5,-1.6,0),(.5,-.56,1.06),WOOD),bowl=bowl(.042,(.50,.30,.16,1.)),water=bowl(.046,(.42,.58,.68,1.)),sand=box((-.42,-.72,-.01),(.42,.42,.0012),(.74,.69,.58)),rub=pole(.262),rubR=pole(-.262))
 sc.world=sc.world or bpy.data.worlds.new('w'); sh.background_type='VIEWPORT'; sh.background_color=(.75,.78,.8); cd=bpy.data.cameras.new('c'); cam=bpy.data.objects.new('c',cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'; cd.sensor_fit='HORIZONTAL'; cd.clip_start=.01; cd.clip_end=50
-sc.render.resolution_x,sc.render.resolution_y=W,Hh; sc.render.image_settings.file_format='PNG'; sc.view_settings.view_transform='Standard'; fp=os.path.join(tempfile.mkdtemp(),'a.png'); sc.render.filepath=fp
+sc.render.resolution_x,sc.render.resolution_y=W,Hh; sc.render.image_settings.file_format='PNG'; sc.view_settings.view_transform='Standard'
+work = tempfile.TemporaryDirectory()
+fp = os.path.join(work.name, 'a.png'); sc.render.filepath=fp
 VIEW=dict(side=(1,0,.05),sideR=(-1,0,.05),front=(0,-1,.12),back=(0,1,.45),q=(.75,-1,.35),qb=(.8,1,.45),qR=(-.75,-1,.35),qbR=(-.8,1,.45),top=(.001,0,1),withers=(.25,1,.75),face=(.25,-1,.05),faceF=(0,-1,0),faceS=(1,-.05,.05),faceQ=(.8,-1,.12))
 def shot():
     bpy.ops.render.render(write_still=True); I=bpy.data.images.load(fp,check_existing=False); A=np.empty(W*Hh*4,'f'); I.pixels.foreach_get(A); bpy.data.images.remove(I); return A.reshape(Hh,W,4)[::-1]
