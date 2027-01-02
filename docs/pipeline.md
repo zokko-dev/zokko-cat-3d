@@ -48,6 +48,7 @@ npm run assets
 | `loco.py` | 歩き・小走り・走り・疾走。足の順番、接地、かかとの曲がり |
 | `poses.py` | 座る・伏せる・香箱・丸まる・横倒し・仰向け |
 | `clips*.py` | 動き。前足の動作（片手の大きな猫パンチ、立ち上がっての連打）は `clips_paw.py`、食事は `clips_meal.py`、トイレは `clips_toilet.py`、くしゃみ・こすりつけなどは `clips_react.py` |
+| `marks.py` | 器・砂の穴・柱・縁の位置。クリップとブラウザ版（`motion.json` の `marks`）が同じ値を使う。変えたら `npm run assets` で作り直す |
 | `dynamics.py` | 体の遅れ、尾・耳・腹の揺れ |
 | `cordef.py` | 補正シェイプが効く条件 |
 

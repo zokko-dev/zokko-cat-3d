@@ -252,14 +252,14 @@ export class Cat implements CatApi {
   /** 片手の大きな猫パンチ。true で振りかぶったまま溜め、false で振り下ろす（2 発）。叩いている間にもう一度呼ぶと、同じ手で続ける */
   slap(on = true) {
     const p = this.player,
-      a = p.act;
+      { chain } = p;
     if (!on) p.hold = false;
-    else if (a?.again && !p.next) {
-      if (p.clock > a.pause! + 0.03) p.more = Math.min(3, p.more + 1);
+    else if (chain && !p.next) {
+      if (p.clock > (chain.pause ?? 0) + 0.03) p.more = Math.min(3, p.more + 1);
     } else if (this.play(this.stance === 'rear' ? 'RearSlap' : 'PawSlap')) p.hold = true;
   }
   get slapping() {
-    return !!this.player.act?.again;
+    return this.player.chain !== null;
   }
   /** 後ろ足で立ち上がり、両方の前足を胸の前に上げる。stand() か move() で下りる */
   rear() {
@@ -511,12 +511,14 @@ export class Cat implements CatApi {
     if (name === 'Rub') return this.rubOn(k);
     const nx = k.nx,
       ny = -k.nz,
-      at = this.pilot.front(k, name === 'Toilet' ? TOILET.dig : DISH);
+      { bowl, sand } = this.M.marks,
+      // クリップの器・穴が、場所 k に重なる所
+      at = this.pilot.front(k, name === 'Toilet' ? -sand.dig : -bowl.y);
     this.pilot.approach(at, nx, ny, () => {
       this.moor(at);
       this.act(name === 'Toilet' ? 'Dig' : name);
       if (name === 'Toilet')
-        this.mind.then({ soon: true, run: () => this.ahead(TOILET.dig + TOILET.sit, 0, 'Toilet') }, { soon: true, run: () => this.ahead(TOILET.dig - TOILET.sit, 180, 'Cover') });
+        this.mind.then({ soon: true, run: () => this.ahead(-sand.dig + sand.squat, 0, 'Toilet') }, { soon: true, run: () => this.ahead(-sand.dig - sand.squat, 180, 'Cover') });
       else if (name === 'Eat') this.mind.then('sit', 'WashFace');
     });
     this.rise();
@@ -537,13 +539,14 @@ export class Cat implements CatApi {
       px = (k.x - k.nx * r) / u,
       py = -(k.z - k.nz * r) / u,
       // 柱が太いほど離れて立ち、頬の当たる所をクリップの柱と合わせる
-      side = RUB.x - RUB.r + r / u,
-      far = Math.hypot(side, RUB.y),
+      { rub } = this.M.marks,
+      side = rub.x - rub.r + r / u,
+      far = Math.hypot(side, rub.y),
       l = Math.hypot(s[0] - px, s[1] - py) || 1,
       hand = this.dice.chance(0.5) ? 1 : -1,
       x = px + ((s[0] - px) / l) * far,
       y = py + ((s[1] - py) / l) * far,
-      at = { x, y, yaw: Math.atan2(px - x, y - py) / RAD - (hand * Math.atan2(side, RUB.y)) / RAD };
+      at = { x, y, yaw: Math.atan2(px - x, y - py) / RAD - (hand * Math.atan2(side, -rub.y)) / RAD };
     // 柱へまっすぐ近づくと、胸が先に当たって止まる。少し手前から、柱の脇を通る向きで入る
     const fx = Math.sin(at.yaw * RAD),
       fy = -Math.cos(at.yaw * RAD);
@@ -801,7 +804,7 @@ export class Cat implements CatApi {
     const k = this.coil,
       g = (this.goal = this.search());
     k.on = this.pilot.still = false;
-    this.jumper = takeoff(this.body, plan(k, g, k.full, this.origin));
+    this.jumper = takeoff(this.body, plan(k, g, k.full, this.origin, this.M.marks.ledge.hand));
     this.from = [this.origin.x, this.origin.y];
     this.failed = g.kind === 'wall';
     this.jumping = true;
@@ -1317,12 +1320,6 @@ export class Cat implements CatApi {
     }
   }
 }
-/** 器の中心から、立つ所までの距離（scripts/clips_meal.py の BOWL.y） */
-const DISH = 0.46;
-/** 穴（トイレの中心）から、掘る・かけるときに立つ所と、しゃがむときに立つ所までの距離（dig は scripts/clips_toilet.py の HOLE） */
-const TOILET = { dig: 0.36, sit: 0.13 };
-/** 頬をこすりつけるときの、柱の中心の横と前、半径（scripts/clips_react.py の RUB） */
-const RUB = { x: 0.262, y: 0.43, r: 0.117 };
 /** 溜め・縁・跳躍の間の、顔を自分の判断で動かす度合い、頭を自由に向けてよい度合い、尾を感情で動かす度合いと、尾の硬さ */
 const MODE = {
   charge: { life: 0.9, turn: 1, own: 0.1, stiff: 1.6 },

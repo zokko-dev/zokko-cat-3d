@@ -1,7 +1,7 @@
 /** 溜めて高く跳ぶ：溜めの姿勢、狙う所の探し方、縁へのぶら下がりとよじ登り。踏み切ってから着くまでは CatJump と CatLeaps が受け持つ。長さは作業寸法、角度は度。 */
 import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
-import { type Anchor, type Clip, type Motion, place, toLocal } from './CatAnimation.ts';
+import { type Anchor, type Clip, type Marks, type Motion, place, toLocal } from './CatAnimation.ts';
 import type { Foot, Terrain } from './CatFootIK.ts';
 import { type Dip, type JumpPlan, type Spring, Trunk } from './CatJump.ts';
 import { Curve, RAD, bump, clamp, euler, lerp, rotX, rotZ, smooth, track, wrap } from './CatMath.ts';
@@ -445,8 +445,8 @@ const RAYS = [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35];
 const skewed = (face: number, yaw: number) => Math.tan(clamp(wrap(face - yaw), -45, 45) * RAD);
 /** travel 先の、高さ rise の縁へ跳び乗るときの、重心の頂点の高さ */
 const arching = (rise: number, travel: number) => rise + 0.39 + 0.015 * travel;
-/** 狙い a へ跳ぶ計画を作る。o には跳ぶ向きの座標の原点が入る */
-export function launch(coil: Coil, a: Aim, q: number, o: Anchor): JumpPlan {
+/** 狙い a へ跳ぶ計画を作る。o には跳ぶ向きの座標の原点が入る。hand は、縁から見た前足を掛ける所（Marks.ledge） */
+export function launch(coil: Coil, a: Aim, q: number, o: Anchor, hand: Marks['ledge']['hand']): JumpPlan {
   const [l, r] = coil.steps,
     hx = (l.at.x + r.at.x) / 2,
     hy = (l.at.y + r.at.y) / 2,
@@ -476,11 +476,11 @@ export function launch(coil: Coil, a: Aim, q: number, o: Anchor): JumpPlan {
     p.wall = -goal.y + goal.x * p.skew;
     p.yaw[1] = wrap(a.yaw - yaw);
     p.hold = [0, 1].map((k) => {
-      const sx = HOLD.x * SIGN[k],
+      const sx = hand[0] * SIGN[k],
         // 縁に沿って左右、壁の向きへ奥
-        wx = a.x + Math.cos(a.yaw * RAD) * sx + nx * -HOLD.y,
-        wy = a.y + Math.sin(a.yaw * RAD) * sx + ny * -HOLD.y;
-      return local(wx, wy, rise + HOLD.z);
+        wx = a.x + Math.cos(a.yaw * RAD) * sx + nx * -hand[1],
+        wy = a.y + Math.sin(a.yaw * RAD) * sx + ny * -hand[1];
+      return local(wx, wy, rise + hand[2]);
     });
     p.grip = local(tx, ty, rise + grip.z);
   } else {
@@ -516,13 +516,10 @@ export function hop(travel: number, rise: number, dip: Dip, rim: { d: number; fa
   };
   return { dist: 0, rise, run: 0, spring, dip };
 }
-/** 掴む瞬間の重心（縁から見た 手前, 高さ）と、前足を掛ける所（左右, 手前, 高さ）。HOLD は Ledge_Hang の前足と同じ */
-const GRAB = { y: 0.27, z: -0.42 },
-  HOLD = { x: 0.064, y: -0.03, z: 0.02 };
+/** 掴む瞬間の重心（縁から見た 手前, 高さ） */
+const GRAB = { y: 0.27, z: -0.42 };
 
 // ---------------------------------------------------------------- 縁
-/** クリップの中での縁の位置（scripts/clips_extra.py の LED） */
-const LED = { y: -0.56, z: 1.06 };
 /** 引き上げを流す速さと、掛かってから登り始めるまでの秒数 [余裕のある高さ, 届くぎりぎりの高さ] */
 const HAUL = [1.55, 1.35],
   HANG = [0.12, 0.34];
@@ -554,7 +551,9 @@ export class Ledge {
   private ahead: Ctl = new Float64Array(CTL_SIZE);
   private hang: Clip;
   private pull: Clip;
+  /** クリップの中での縁の位置 */ private edge: Marks['ledge'];
   constructor(M: Motion) {
+    this.edge = M.marks.ledge;
     this.hang = M.clips.get('Ledge_Hang')!;
     this.pull = M.clips.get('Ledge_PullUp')!;
   }
@@ -568,7 +567,7 @@ export class Ledge {
     this.pace = lerp(HAUL[0], HAUL[1], hard);
     for (const k of this.kicks) Object.assign(k, { z: NaN, u: 1, t: 0, over: false });
     this.rim.set(x, y, z);
-    Object.assign(this.at, { x: x + LED.y * Math.sin(yaw * RAD), y: y - LED.y * Math.cos(yaw * RAD), z: z - LED.z, yaw });
+    Object.assign(this.at, { x: x + this.edge.y * Math.sin(yaw * RAD), y: y - this.edge.y * Math.cos(yaw * RAD), z: z - this.edge.z, yaw });
   }
   /** 引き上げきって、もう歩き出せるか */
   get up() {
@@ -621,13 +620,14 @@ export class Ledge {
   }
   /** 引き上げる間、後足で壁を交互に蹴って登る。蹴った足は少しずり落ち、腰が上がって脚が伸びたら、腰の近くへ掛け直す */
   private scramble(h: number, u: number, c: Ctl) {
-    const hip = c[K.pel_p + 2] - LED.z;
+    const { edge } = this,
+      hip = c[K.pel_p + 2] - edge.z;
     for (const s of [0, 1]) {
       const k = this.kicks[s],
         mate = this.kicks[s ^ 1],
         o = KS.bp[s];
       if (k.over && k.u >= 1) continue;
-      const clip = c[o + 2] - LED.z;
+      const clip = c[o + 2] - edge.z;
       if (Number.isNaN(k.z)) k.z = clip - 0.02 * s;
       if (k.u >= 1) {
         k.t += h;
@@ -644,11 +644,11 @@ export class Ledge {
         push = clamp((hip - k.z - NEAR_HIP) / (FAR_HIP - NEAR_HIP));
       if (!k.over) {
         c[o] = 0.082 * SIGN[s];
-        c[o + 1] = LED.y + 0.024 + TOE;
+        c[o + 1] = edge.y + 0.024 + TOE;
         euler(_q, -90).toArray(c, KS.b_q[s]);
       }
       c[o + 1] += 0.045 * off;
-      c[o + 2] = LED.z + k.z;
+      c[o + 2] = edge.z + k.z;
       // 蹴る間はかかとが壁から離れ、宙では足首を曲げて引き上げる
       if (!k.over) c[KS.mp[s]] = lerp(-4, 30, push) * (1 - off) + 24 * off;
       c[KS.hclaw[s]] = 0.95;
@@ -673,7 +673,7 @@ export class Ledge {
     Object.assign(o, { x: rim.x - n * off, y: rim.y + c * off, z: floor, yaw: at.yaw });
     const feet = [0, 1, 2, 3].map((i) => {
       const s = SIGN[i & 1],
-        [x, y, z] = i < 2 ? [0.08 * s, 0.03, rim.z - 0.75] : [HOLD.x * s, 0.03, rim.z - 0.02];
+        [x, y, z] = i < 2 ? [0.08 * s, 0.03, rim.z - 0.75] : [this.edge.hand[0] * s, 0.03, rim.z - 0.02];
       return toLocal({ x: rim.x + x * c - y * n, y: rim.y + x * n + y * c, z }, o);
     });
     return {

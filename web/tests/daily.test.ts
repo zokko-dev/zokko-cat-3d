@@ -3,8 +3,9 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import type { Cat } from '../src/cat/Cat.ts';
 import { SCALE } from '../src/cat/CatSkeleton.ts';
-import { DISHES, POST, TRAY } from '../src/viewer/Solids.ts';
+import { DISHES, FILL, POST, TRAY } from '../src/viewer/Solids.ts';
 import { Lab } from './lab.ts';
+import { motion } from './rig.ts';
 
 const STARTS: [number, number, number][] = [[0, 0, 0], [0.7, 0.4, 180], [1.5, -1.3, -60], [0.75, -1.45, 0], [-0.3, -1.4, 90], [-0.9, 0.9, 200]];
 /** 骨の先の、世界での場所 */
@@ -18,6 +19,16 @@ function reach(lab: Lab, name: string, limit = 16) {
   while (lab.cat.debug.action !== name && lab.t - from < limit) lab.run(0.05);
   return lab.t - from;
 }
+
+test('舞台の器と柱の大きさが、クリップを作ったときの寸法（scripts/marks.py）と 0.2mm 以内でそろっている', () => {
+  const { bowl, rub } = motion.marks, mm = (a: number, b: number) => Math.abs(a - b * SCALE) * 1000;
+  for (const d of DISHES) {
+    expect(mm(d.hx, bowl.r), '器の半径').toBeLessThan(0.2);
+    expect(mm(d.y1, bowl.h), '器の高さ').toBeLessThan(0.2);
+  }
+  expect(mm(FILL.water, bowl.water), '水面').toBeLessThan(0.2);
+  expect(mm(POST.hx, rub.r), '柱の半径').toBeLessThan(0.2);
+});
 
 test.each([['Eat', 0], ['Drink', 1]] as const)('%s：どこからでも器の前まで歩いて行き、口が器の中へ入る', (name, i) => {
   for (const [x, z, yaw] of STARTS) {

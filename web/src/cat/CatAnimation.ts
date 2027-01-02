@@ -13,6 +13,15 @@ interface ClipFile {
   move: number[];
   span: number[];
   offset: number;
+  pause?: number;
+  again?: [number, number];
+}
+/** クリップの中の物の位置（作業寸法。猫の根元から、x が左、-y が前）。元は scripts/marks.py で、クリップもこの値で作られている */
+export interface Marks {
+  /** 器：中心の前後、外の半径、縁の高さ、中身の高さ */ bowl: { y: number; r: number; h: number; food: number; water: number };
+  /** 砂の穴の中心の前後：掘る・砂をかけるとき、しゃがむとき */ sand: { dig: number; squat: number };
+  /** 頬をこすりつける柱の中心と半径 */ rub: { x: number; y: number; r: number };
+  /** 掴まる縁の前後と高さ、縁から見た左の前足 */ ledge: { y: number; z: number; hand: [x: number, y: number, z: number] };
 }
 interface MotionFile extends Squeezed {
   fps: number;
@@ -21,6 +30,7 @@ interface MotionFile extends Squeezed {
   gaits: Record<string, Gait>;
   poses: Record<string, number[]>;
   tailWalk: number[];
+  marks: Marks;
   clips: Record<string, ClipFile>;
 }
 
@@ -28,6 +38,8 @@ export class Clip {
   readonly loop: boolean;
   readonly seconds: number;
   readonly base: Ctl = new Float64Array(CTL_SIZE);
+  /** 溜めている間、この時刻で止めておける（秒） */ readonly pause?: number;
+  /** 続けるとき、[戻る時刻, 戻り始める時刻]。2 つの時刻の姿勢は同じ */ readonly again?: readonly [number, number];
   /** 動くチャンネル：出力の番号、幅、下限 */
   private to: Int32Array;
   private span: Float64Array;
@@ -42,6 +54,8 @@ export class Clip {
     private fps: number,
   ) {
     this.loop = f.loop;
+    this.pause = f.pause;
+    this.again = f.again;
     this.n = f.frames;
     this.seconds = (f.frames - 1) / fps;
     map.forEach((o, i) => {
@@ -105,6 +119,7 @@ export interface Motion {
   gaits: Gait[];
   std: Ctl;
   tailWalk: number[];
+  marks: Marks;
   clips: Map<string, Clip>;
 }
 export function parseMotion(f: MotionFile, bin: ArrayBuffer): Motion {
@@ -127,6 +142,7 @@ export function parseMotion(f: MotionFile, bin: ArrayBuffer): Motion {
     gaits: GAITS.map((g) => f.gaits[g] ?? f.gaits.g),
     std: pose(f.poses.std),
     tailWalk: f.tailWalk,
+    marks: f.marks,
     clips: new Map(Object.entries(f.clips).map(([k, c]) => [k, new Clip(k, c, at, data, f.fps)])),
   };
 }
@@ -351,8 +367,6 @@ export interface Act {
   /** 途中でやめるとき、クリップのこの時刻から後の「戻り」の部分を使う（仰向けからの起き上がりなど） */ exit?: number;
   /** 毛を逆立てる */ puff?: number;
   /** 尾に力を入れる度合い（1 = ふだん）。細かい震えが、尾の揺れの計算に吸収されないようにする */ taut?: number;
-  /** 溜めている間、この時刻で止まる（秒） */ pause?: number;
-  /** 続けるとき、[戻る時刻, 戻り始める時刻]。2 つの時刻の姿勢は同じ */ again?: readonly [number, number];
   /** 繰り返すクリップは、必ず切れ目まで流してから次へ移る（噛む・舐める・掘る途中で切らない） */ whole?: boolean;
   /** クリップごとの上下の動き（登る） */ climb?: (clip: number) => { secs?: number; speed?: number };
   /** 重ねて出すときに、クリップの値を整える */ shape?: (now: Ctl) => void;
@@ -457,10 +471,15 @@ export class Player {
     return this.stance;
   }
   /** 段の途中で時刻が飛んだ */ private cut = false;
-  /** 振りかぶったまま溜めるか（Act.pause） */
+  /** 振りかぶったまま溜めるか（Clip.pause） */
   hold = false;
-  /** 同じ手で続ける、残りの回数（Act.again） */
+  /** 同じ手で続ける、残りの回数（Clip.again） */
   more = 0;
+  /** 同じ手でくり返せるクリップを流していれば、それ */
+  get chain(): Clip | null {
+    const s = this.step;
+    return s?.act && s.clip.again ? s.clip : null;
+  }
   /** いまの動作の、クリップの中の時刻（秒） */
   get clock() {
     return this.u;
@@ -519,7 +538,7 @@ export class Player {
     const s = this.step;
     if (s) {
       this.t += h;
-      const { pause, again } = s.act ?? {};
+      const { pause, again } = s.clip;
       if (!(pause && this.hold && this.u < pause + 0.02 && this.u + h >= pause)) this.u += s.rate * h;
       if (again && this.more && this.u >= again[1]) {
         this.more--;

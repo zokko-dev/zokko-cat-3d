@@ -27,7 +27,7 @@ export const PLATFORMS = [box(1.95, -0.45, 0.25, 0.25, 0.34, -0.2), box(2.62, -0
 export const CARTON = box(-1.35, 1.4, 0.23, 0.18, 0.27, 0.38, 'cardboard');
 export const FOOT = box(-1.95, 0.15, 0.2, 0.2, 0.03, 0.15);
 export const POST: Solid = { round: true, x: FOOT.x, z: FOOT.z, yaw: 0, hx: 0.068, hz: 0.068, y1: 0.78, surface: 'wood' };
-/** ご飯と水の器。中心と、縁の半径・高さ。寸法は scripts/clips_meal.py の BOWL と同じ（実寸 m）。子猫では、体に合わせて小さくする（fitDishes） */
+/** ご飯と水の器。中心と、縁の半径・高さ。寸法は scripts/marks.py の BOWL と同じ（実寸 m。ずれは tests/daily.test.ts が見つける）。子猫では、体に合わせて小さくする（fitDishes） */
 const DISH = { r: 0.0568, h: 0.036 };
 const dish = (x: number, z: number): Solid => ({ round: true, x, z, yaw: 0, hx: DISH.r, hz: DISH.r, y1: DISH.h, surface: 'dish' });
 export const DISHES = [dish(0.62, -1.05), dish(0.86, -1.05)];

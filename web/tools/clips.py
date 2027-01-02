@@ -16,7 +16,7 @@ os.environ['KIJI_BUILD'] = str(ROOT / 'build')
 os.environ['KIJI_PX'] = ''
 sys.path.insert(0, str(ROOT / 'scripts'))
 import numpy as np
-import catpose, clips
+import catpose, clips, marks
 from dynamics import follow
 for f in sorted((ROOT / 'scripts').glob('clips_*.py')): importlib.import_module(f.stem)
 KEYS = [(k, np.size(v)) for k, v in catpose.stand().items() if k != 'gaze']
@@ -33,7 +33,8 @@ def bake(nm):
                 if q[i]@q[i-1] < 0: q[i] *= -1
         a += n
     lo, hi = X.min(0), X.max(0); mv = np.where(hi-lo > 1e-5)[0]; q = np.round((X[:, mv]-lo[mv])/(hi[mv]-lo[mv])*65535-32768).astype('<i2')
-    return nm, dict(frames=len(X), loop=bool(c['loop']), rm=bool(c['rm']), speed=float(c['speed'] or 0), prop=c['prop'] or '', ja=c['ja'], base=[round(float(v), 6) for v in lo], move=mv.tolist(), span=[round(float(v), 7) for v in (hi-lo)[mv]]), q.T.tobytes()
+    beats = {k: c[k] for k in ('pause', 'again') if c[k]}
+    return nm, dict(frames=len(X), loop=bool(c['loop']), rm=bool(c['rm']), speed=float(c['speed'] or 0), prop=c['prop'] or '', ja=c['ja'], base=[round(float(v), 6) for v in lo], move=mv.tolist(), span=[round(float(v), 7) for v in (hi-lo)[mv]], **beats), q.T.tobytes()
 
 def gaits():
     """歩容の表（足の順番・接地の割合・振幅・周期・体幹の揺れ）。loco.py を直せばそのままブラウザに届く"""
@@ -62,7 +63,7 @@ if __name__ == '__main__':
     tmp = OUT / '.motion.tmp'
     tmp.write_bytes(blob)
     tmp.replace(OUT / 'motion.bin')
-    motion = dict(scale=.58, fps=60, channels=[[k, n] for k, n in KEYS], rig=rig, gaits=gaits(), poses=dict(std=flat(clips.loco.std())), tailWalk=clips.loco.TAILG.tolist(), clips=man)
+    motion = dict(scale=.58, fps=60, channels=[[k, n] for k, n in KEYS], rig=rig, gaits=gaits(), poses=dict(std=flat(clips.loco.std())), tailWalk=clips.loco.TAILG.tolist(), marks=dict(bowl=marks.BOWL, sand=marks.SAND, rub=marks.RUB, ledge=marks.LEDGE), clips=man)
     tmp.write_text(json.dumps(motion, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     tmp.replace(OUT / 'motion.json')
     SOLVED.write_text(json.dumps(solved(), separators=(',', ':')), encoding='utf-8')

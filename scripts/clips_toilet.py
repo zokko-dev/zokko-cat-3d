@@ -1,16 +1,17 @@
-"""トイレの動き：砂を掘る・しゃがむ・用を足す・立つ・砂をかける。床の高さは砂の面。どれも立ち姿か SQUAT でつながる。
-穴は、掘るときは前足の間、用を足すときは尻の下、砂をかけるときは前足の先（HOLE）にある。向きを変えるのは、呼ぶ側が行う。"""
+"""トイレの動き：砂を掘る・しゃがむ・用を足す・立つ・砂をかける。床の高さは砂の面。どれも立ち姿か、しゃがんだ姿勢（squat）でつながる。
+穴は、掘るときは前足の間、用を足すときは尻の下、砂をかけるときは前足の先にある（marks.py の SAND）。向きを変えるのは、呼ぶ側が行う。"""
 from poses import *
 from clips_meal import nose
+from marks import SAND
 hold=lambda u,a,b,c,d: tr(u,[(a,0),(b,1),(c,1),(d,0)])
-HOLE=-.360                                                            # 掘る・砂をかけるときの穴の中心（前後）
+OFF=SAND['dig']+.360                                                  # 下の前後の数値は、穴が -.360 にあるときの値。marks.py で穴を動かした分だけ、前足と顔もずらす
 def scoop(f,duty=.52):
     """前足で砂をかく 1 回分 f:0-1。戻り値=(進み 0:いちばん前 1:手前, 浮き 0-1, 引いている度合い)"""
     if f<duty: u=f/duty; return .5*ss(0,1,u)+ss(0,1,.5*u),0.,np.sin(pi*u)**2
     u=(f-duty)/(1-duty); return 1-ss(0,1,u),np.sin(pi*u)**2,0.
 def paw(C,s,f,fr,to,lift,w=1.,claw=.8):
     """前足 s で、砂を fr から to へかき寄せる。指を曲げて爪を立て、手首を折って後ろへ送り、低く前へ戻す"""
-    q,air,pull=scoop(f); P=np.asarray(fr,float)+(np.asarray(to,float)-np.asarray(fr,float))*q; P=mx(P,s)+V(.010*G[s]*air,0,FB0[2]+lift*air-.0015*pull+.024*np.sin(pi*w)**2); k=lambda key,v:C.__setitem__(key+s,C[key+s]+(v-C[key+s])*w)
+    q,air,pull=scoop(f); P=np.asarray(fr,float)+(np.asarray(to,float)-np.asarray(fr,float))*q; P=mx(P,s)+V(.010*G[s]*air,OFF,FB0[2]+lift*air-.0015*pull+.024*np.sin(pi*w)**2); k=lambda key,v:C.__setitem__(key+s,C[key+s]+(v-C[key+s])*w)
     k('fp',P); C['f_q'+s]=slerp(C['f_q'+s],E(-6*(1-q)+16*pull+58*air*(1-.4*q)+24*np.sin(pi*w)**2,-6*G[s]*pull),w); k('hp',-8+20*q-10*air); k('fcurl',16*pull+10*air); k('splay',9*pull); k('fclaw',claw*max(pull,.25)); k('elb',-4); return C
 def stroke(C,u,runs,lift,sway,dip):
     """runs=[(前足, 始まり, [(1 回の秒数, いちばん前(横,前後), 手前(横,前後))])] の順にかく。1 回ごとに速さ・長さ・向きを変える。
@@ -27,7 +28,7 @@ def stroke(C,u,runs,lift,sway,dip):
     return C
 def peer(C,x,y,z,p,yaw=0,roll=0,k=1.):
     """前足の先の砂をのぞき込む"""
-    P=dict(C); mouth_to(C,(x,y,z),p,yaw,roll); reach_head(C,.02); return mix(P,C,k) if k<1 else C
+    P=dict(C); mouth_to(C,(x,y+OFF,z),p,yaw,roll); reach_head(C,.02); return mix(P,C,k) if k<1 else C
 def low(k=1.):
     """掘る・かけるときの立ち方：胸を下げ、肘を曲げて、顔を砂へ近づける"""
     C=std(); add(C,che_p=(0,.010*k,-.070*k),pel_p=(0,.006*k,-.018*k)); C['che_q']=E(15*k); C['pel_q']=E(3*k)

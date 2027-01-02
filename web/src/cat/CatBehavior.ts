@@ -13,8 +13,6 @@ const act = (name: string, stance: Stance, clips: string | string[], more: Parti
   tail: 0,
   ...more,
 });
-/** 振りかぶりきる時刻と、同じ手で続けるときに戻る区間（scripts/clips_paw.py の T1, T2, T3） */
-const SLAP = { pause: 0.35, again: [0.585, 0.805] } as const;
 /** 唇の開きはあごに連動する。鳴くときは口角をあまり引かず、舌先を前へ */
 const meow = (now: Ctl) => {
   now[K.jaw] *= 11 / 14;
@@ -89,10 +87,10 @@ export const ACTS: Act[] = [
   act('Purr', 'sit', 'Purr', { secs: [6, 14] }),
   act('Chatter', 'sit', 'Chatter', { life: 0.1, tail: 0, taut: 1.6 }),
   // 片手を大きく振りかぶってはたく。狙いを見すえている間は、まばたきをしない（life を 0.2 以下に）
-  act('PawSlap', 'stand', 'Paw_Slap_L', { life: 0.15, blend: 0.1, ...SLAP }),
-  act('PawSlap', 'stand', 'Paw_Slap_R', { life: 0.15, blend: 0.1, ...SLAP }),
-  act('RearSlap', 'rear', 'Rear_Slap_L', { life: 0.15, blend: 0.06, ...SLAP }),
-  act('RearSlap', 'rear', 'Rear_Slap_R', { life: 0.15, blend: 0.06, ...SLAP }),
+  act('PawSlap', 'stand', 'Paw_Slap_L', { life: 0.15, blend: 0.1 }),
+  act('PawSlap', 'stand', 'Paw_Slap_R', { life: 0.15, blend: 0.1 }),
+  act('RearSlap', 'rear', 'Rear_Slap_L', { life: 0.15, blend: 0.06 }),
+  act('RearSlap', 'rear', 'Rear_Slap_R', { life: 0.15, blend: 0.06 }),
   act('RearJab', 'rear', 'Rear_Jab_L', { blend: 0.06 }),
   act('RearJab', 'rear', 'Rear_Jab_R', { blend: 0.06 }),
   act('RearCombo', 'rear', 'Rear_Combo_L', { blend: 0.06 }),

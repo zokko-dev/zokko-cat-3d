@@ -141,5 +141,5 @@ def pawslap(u):
         if e>0: add(C,che_p=(0,-.3*e,-1.1*e),hd_p=(0,-.3*e,-1.1*e))
     v=tr(u,[(0,0),(T0-.02,1),(.86,1),(TE-.04,0)]); C['fp_l']=A['fp_l']+V(.012,-.085,.010)*np.sin(pi*v); C['f_q_l']=E(18*np.sin(pi*v)); C['hp_l']=A['hp_l']; C['fcurl_l']=14*np.sin(pi*v); hold_head(C); limb(C,'_l',track(u,SWING),v)
     return intent(C,u)
-both('Paw_Slap',TE,'{1}前足で支え、{0}前足を大きく振りかぶって、上からはたく',pawslap,stiff=3.,skip=('pel_p','che_p'))
-both('Rear_Slap',TE,'立ったまま、{0}前足を大きく振りかぶって、上からはたく',rearslap,stiff=3.2)
+both('Paw_Slap',TE,'{1}前足で支え、{0}前足を大きく振りかぶって、上からはたく',pawslap,stiff=3.,skip=('pel_p','che_p'),pause=T1,again=(T2,T3))
+both('Rear_Slap',TE,'立ったまま、{0}前足を大きく振りかぶって、上からはたく',rearslap,stiff=3.2,pause=T1,again=(T2,T3))

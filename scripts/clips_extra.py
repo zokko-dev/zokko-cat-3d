@@ -1,5 +1,6 @@
 """追加の動き。段差・飲食・猫パンチ・壁登り・爪とぎ・毛づくろい。"""
 from poses import *
+from marks import LEDGE
 from clips_jump import _body,_air,leap,pose,M0,Z0
 from clipbase import xclip as clip
 def shift(C,o):
@@ -23,7 +24,7 @@ def _(t):
     for s in S: C['wsk'+s]=C['wsk'+s]+V(10*a,2*a); C['lidl'+s]+=.18*a; C['brow'+s]-=.3*a
     C['fp_l']=C['fp_l']+V(.008,-.032,0)*bump(u,.17,.15); hold_head(C); return blinks(C,u,[.20,1.30],.55)
 # ============================================================ 登る：床の上の動きを 90°回して壁にする
-WALL_Y=-.56; WALL_Z=.46; RW=Rx(-90.); WO=V(0,WALL_Y,WALL_Z); TOP=1.06
+WALL_Y=LEDGE['y']; WALL_Z=.46; RW=Rx(-90.); WO=V(0,WALL_Y,WALL_Z); TOP=LEDGE['z']
 HC=(0,-.012,-.026)
 def cling():
     C=stand(); C['pel_p']=V(0,.106,.212); C['pel_q']=E(-3); C['che_p']=V(0,-.170,.200); C['che_q']=E(-2); follow_head(C,HC,.3); C['hd_q']=E(13)
@@ -84,8 +85,8 @@ def _(t):
     C['tail_e']=W['tail_e']+(B['tail_e']-W['tail_e'])*ss(T1-.05,T2,u); C['tail_a']=B['tail_a']*a; C['tail_q']=E(0,180*ss(T1,T2+.05,u)); C['ground']=0.; C['root_p'],C['root_q']=B['root_p'],B['root_q']; C['eye']=V(12*ss(0,.07,u)*(1-ss(.3,.5,u)),0); k=ss(0,.2,u); ears(C,-6*k,6*k); C['pup']+=.2*k; return blinks(C,u,[.10],.8)
 LED=V(0,WALL_Y,TOP)
 def hang():
-    C=stand(); C['che_q']=E(-84); C['pel_q']=E(-88); C['che_p']=LED+V(0,.186,-.372); C['pel_p']=LED+V(0,.194,-.656); C['hd_q']=E(-40); C['hd_p']=LED+V(0,.140,-.210); hold_head(C)
-    for s in S: C['fp'+s]=LED+V(.064*G[s],-.030,.020); C['f_q'+s]=E(0,-4*G[s]); C['hp'+s]=-58; C['fclaw'+s]=1.; C['splay'+s]=11; C['elb'+s]=14; C['bp'+s]=LED+V(.080*G[s],.024,-.750); C['b_q'+s]=E(-90); C['mp'+s]=-6; C['hclaw'+s]=.9; C['knee'+s]=6
+    x,y,z=LEDGE['hand']; C=stand(); C['che_q']=E(-84); C['pel_q']=E(-88); C['che_p']=LED+V(0,.186,-.372); C['pel_p']=LED+V(0,.194,-.656); C['hd_q']=E(-40); C['hd_p']=LED+V(0,.140,-.210); hold_head(C)
+    for s in S: C['fp'+s]=LED+V(x*G[s],y,z); C['f_q'+s]=E(0,-4*G[s]); C['hp'+s]=-58; C['fclaw'+s]=1.; C['splay'+s]=11; C['elb'+s]=14; C['bp'+s]=LED+V(.080*G[s],.024,-.750); C['b_q'+s]=E(-90); C['mp'+s]=-6; C['hclaw'+s]=.9; C['knee'+s]=6
     C['ground']=0.; return tail(C,HANGT)
 @clip('Ledge_Hang',72,True,prop='ledge',ja='縁にぶら下がる',stiff=1.4)
 def _(t):

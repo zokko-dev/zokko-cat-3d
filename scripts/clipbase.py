@@ -4,9 +4,10 @@ from catpose import *
 import loco; from loco import std,layer,Path,local,place,sin,cos,ss,bump
 from dynamics import follow,simulate,ALL
 FPS=60; CL={}; G0=9.8/.58                                                       # G0: 重力（作業寸法）
-def clip(name,sec,loop=False,prop=None,speed=None,ja='',stiff=1.,skip=(),frames=False,rm=False,tailk=1.,extra=False):
-    """sec:長さ(秒)。stiff:二次動力学の硬さ(大きいほど追従が速い), frames:制御値の列(60fps)を直接返す関数, rm:ルートが動く, speed:その場ループの進む速さ(作業寸法 m/s)"""
-    def d(f): CL[name]=dict(n=int(round(sec*FPS)),sec=sec,loop=loop,fn=f,prop=prop,speed=speed,ja=ja,stiff=stiff,skip=skip,frames=frames,rm=rm,tailk=tailk,extra=extra); return f
+def clip(name,sec,loop=False,prop=None,speed=None,ja='',stiff=1.,skip=(),frames=False,rm=False,tailk=1.,extra=False,pause=None,again=None):
+    """sec:長さ(秒)。stiff:二次動力学の硬さ(大きいほど追従が速い), frames:制御値の列(60fps)を直接返す関数, rm:ルートが動く, speed:その場ループの進む速さ(作業寸法 m/s),
+    pause:溜めている間に止めておける時刻(秒), again:(戻る時刻, 戻り始める時刻)。2 つの時刻の姿勢は同じで、くり返して続けられる"""
+    def d(f): CL[name]=dict(n=int(round(sec*FPS)),sec=sec,loop=loop,fn=f,prop=prop,speed=speed,ja=ja,stiff=stiff,skip=skip,frames=frames,rm=rm,tailk=tailk,extra=extra,pause=pause,again=again); return f
     return d
 def xclip(name,frames30,loop=False,**k): return clip(name,frames30/30,loop,extra=True,**k)      # 追加の動き。長さは 30fps のコマ数
 pi=np.pi
