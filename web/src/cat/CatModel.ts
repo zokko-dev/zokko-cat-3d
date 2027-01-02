@@ -116,14 +116,14 @@ export class CatModel implements CatModelApi {
     if (style === 'paint') {
       const tell = halves(onProgress);
       const [body, { CatPaint, paint }] = await Promise.all([
-        loadBody(base, tell(0)),
-        import('./CatPaint').then(async ({ CatPaint, loadPaint }) => ({ CatPaint, paint: await loadPaint(base, tell(1)) })),
+        loadBody(base, renderer, tell(0)),
+        import('./CatPaint').then(async ({ CatPaint, loadPaint }) => ({ CatPaint, paint: await loadPaint(base, renderer, tell(1)) })),
       ]);
       onProgress?.(1);
       return new CatModel({ ...body, kit: 'paint', create: (host) => new CatPaint(host, paint) }, renderer, base, quality);
     }
     const full = style === 'real' && webgpu(renderer) && TIERS[quality].fur === 'strands';
-    return new CatModel(await loadAssets(base, onProgress, style === 'lite' ? 'lite' : full ? 'full' : 'bald'), renderer, base, quality);
+    return new CatModel(await loadAssets(base, renderer, onProgress, style === 'lite' ? 'lite' : full ? 'full' : 'bald'), renderer, base, quality);
   }
 
   /** first は始めの画風の素材。base は素材の置き場で、ほかの画風の素材を後から読むのに使う */
@@ -313,7 +313,7 @@ export class CatModel implements CatModelApi {
     if (!this.light) this.findLight();
     if (style === 'real') {
       const full = this.gpu && TIERS[this.quality].fur === 'strands';
-      const assets = await loadAssets(this.base, tell(0, 0.9), full ? 'full' : 'bald');
+      const assets = await loadAssets(this.base, this.renderer, tell(0, 0.9), full ? 'full' : 'bald');
       if (this.gone) return;
       if (!this.meshes) this.furnish(assets);
       if (scene.isScene) {
@@ -321,7 +321,7 @@ export class CatModel implements CatModelApi {
         await warm(this.renderer, this.group, Object.values(this.meshes!), scene);
       }
     } else {
-      const create = await (style === 'paint' ? this.loadPaint(tell(0, 0.9)) : loadAssets(this.base, tell(0, 0.9), 'lite').then((assets) => () => new CatLite(this.host(assets))));
+      const create = await (style === 'paint' ? this.loadPaint(tell(0, 0.9)) : loadAssets(this.base, this.renderer, tell(0, 0.9), 'lite').then((assets) => () => new CatLite(this.host(assets))));
       if (this.gone) return;
       const other: Drawn = create();
       other.setLight?.(this.light);
@@ -337,7 +337,7 @@ export class CatModel implements CatModelApi {
   }
   private async loadPaint(onProgress: (ratio: number) => void): Promise<() => Drawn> {
     const { CatPaint, loadPaint } = await import('./CatPaint');
-    const [body, paint] = await Promise.all([this.assets ?? loadBody(this.base), loadPaint(this.base, onProgress)]);
+    const [body, paint] = await Promise.all([this.assets ?? loadBody(this.base, this.renderer), loadPaint(this.base, this.renderer, onProgress)]);
     return () => new CatPaint(this.host(body), paint);
   }
   /** 描く網目を、写実（null）・絵画調・軽量版の間で入れ替える */

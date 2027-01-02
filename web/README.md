@@ -97,6 +97,8 @@ await renderer.setAnimationLoop((now: number) => {
 
 `cat.update(dt)` は秒単位の経過時間を受け取り、内部で 120 Hz に分割します。カメラを動かす場合は `updateLod` の前に `camera.updateMatrixWorld()` を呼びます。`updateVisual` は描画直前に 1 回呼び、猫をシーンから外すときは `model.dispose()` でリソースを解放します。
 
+素材は 1 度だけ読み、何匹でも共有します。テクスチャの元の画像は GPU へ送ると手放し、`renderer` ごとに 1 組ずつ持ちます。`renderer` を作り直したときは、新しい `renderer` を渡して `CatModel.load` をもう一度呼んでください。形と毛のデータは使い回し、テクスチャだけを読み直します。
+
 ### 主な API
 
 | 呼び出し | 動作 |

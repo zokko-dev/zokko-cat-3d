@@ -5,7 +5,7 @@
  */
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, NoColorSpace, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, Vector4, type DirectionalLight, type Material, type Scene, type Texture } from 'three';
 import { LightingModel, MeshStandardNodeMaterial, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { reader, type BodyAssets } from './CatAssets';
+import { PerTarget, reader, type BodyAssets, type Target } from './CatAssets';
 import { once, type Pack } from './unpack';
 import { COATS, EYES, LONG, PAINT_COATS, PAINT_EYE, PAINT_HEAD, PAINTS, RISE, type Paint } from './CatConfig';
 import { attr, breath, setCorrections, type skinFor, skinned, small, warm } from './CatGeometry';
@@ -17,12 +17,12 @@ const { Fn, attribute, cross, diffuseColor, dot, float, int, luminance, max, mix
 
 type PaintTexture = 'color' | 'tone' | 'mask' | 'surface' | 'normal' | 'eye';
 export interface PaintAssets { pack: Pack<{ morphScale: number; growScale: number; tufts: number }>; textures: Record<PaintTexture, Texture> }
-const cache = new Map<string, Promise<PaintAssets>>();
-/** 絵画調の素材（約 5 MB）。何匹いても 1 度だけ読む */
-export const loadPaint = (base: string, onProgress?: (ratio: number) => void): Promise<PaintAssets> => once(cache, base, async () => {
+const cache = new PerTarget<PaintAssets>(), packs = new Map<string, Promise<PaintAssets['pack']>>();
+/** 絵画調の素材（約 5 MB）。何匹いても、描画（renderer）ごとに 1 度だけ読む */
+export const loadPaint = (base: string, target: Target, onProgress?: (ratio: number) => void): Promise<PaintAssets> => once(cache.of(target), base, async () => {
   const { pack, image } = reader(base, onProgress), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
-  const [shapes, ...images] = await Promise.all([pack<PaintAssets['pack']['meta']>('paint'), ...names.map((k) => image(`paint_${k}`, k === 'eye' ? SRGBColorSpace : NoColorSpace))] as const);
-  return { pack: shapes as PaintAssets['pack'], textures: Object.fromEntries(images.map((e, i) => [names[i], (e as readonly [string, Texture])[1]])) as PaintAssets['textures'] };
+  const [tufts, images] = await Promise.all([once(packs, base, () => pack<PaintAssets['pack']['meta']>('paint')), Promise.all(names.map((k) => image(`paint_${k}`, k === 'eye' ? SRGBColorSpace : NoColorSpace)))]);
+  return { pack: tufts, textures: Object.fromEntries(images.map(([, t], i) => [names[i], t])) as PaintAssets['textures'] };
 });
 
 // ---------------------------------------------------------------- 陰影

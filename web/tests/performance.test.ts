@@ -12,11 +12,12 @@ test('絵画調の体は写実専用の素材を読まず、写実に切り替�
   const get = vi.fn(async (url: string) => new Response(readFileSync(new URL(`../public/cat/${url.slice(base.length)}`, import.meta.url))));
   vi.stubGlobal('fetch', get);
   vi.stubGlobal('createImageBitmap', async () => ({}));
+  const renderer = {};
   try {
-    const body = await loadBody(base);
+    const body = await loadBody(base, renderer);
     const files = () => get.mock.calls.map(([url]) => url.slice(base.length));
     expect(files().sort()).toEqual(['coat.json', 'coat1.avif', 'coat2.avif', 'mesh.bin', 'mesh.json', 'skeleton.json']);
-    const real = await loadAssets(base, undefined, 'bald');
+    const real = await loadAssets(base, renderer, undefined, 'bald');
     expect(real.mesh).toBe(body.mesh);
     expect(real.textures.coat1).toBe(body.textures.coat1);
     expect(real.textures.coat1.generateMipmaps).toBe(false);
@@ -24,6 +25,36 @@ test('絵画調の体は写実専用の素材を読まず、写実に切り替�
     expect(files()).toContain('skin.avif');
     expect(files()).not.toContain('fur.bin');
     expect(new Set(files()).size).toBe(files().length);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('絵は GPU へ送ったら手放す。描画を作り直したときは、絵だけを読み直し、形は使い回す', async () => {
+  const base = '/released/', open: { width: number; height: number; close: () => void }[] = [];
+  const get = vi.fn(async (url: string) => new Response(readFileSync(new URL(`../public/cat/${url.slice(base.length)}`, import.meta.url))));
+  vi.stubGlobal('fetch', get);
+  vi.stubGlobal('createImageBitmap', async () => {
+    const b = { width: 2048, height: 1024, close: () => void open.splice(open.indexOf(b), 1) };
+    open.push(b);
+    return b;
+  });
+  try {
+    const [first, second] = [{}, {}], a = await loadAssets(base, first, undefined, 'bald'), textures = Object.values(a.textures);
+    expect(open).toHaveLength(textures.length);
+    for (const t of textures) t.onUpdate!(t); // three が、送り終えたときに 1 度だけ呼ぶ
+    expect(open).toHaveLength(0);
+    for (const t of textures) {
+      expect(t.onUpdate).toBeNull();
+      expect(t.image).toEqual({ width: 2048, height: 1024 });
+    }
+    expect(await loadAssets(base, first, undefined, 'bald')).toBe(a);
+    get.mockClear();
+    const b = await loadAssets(base, second, undefined, 'bald');
+    expect(b.mesh).toBe(a.mesh);
+    expect(b.skeleton).toBe(a.skeleton);
+    expect(open).toHaveLength(textures.length);
+    expect(get.mock.calls.every(([url]) => url.endsWith('.avif'))).toBe(true);
   } finally {
     vi.unstubAllGlobals();
   }
