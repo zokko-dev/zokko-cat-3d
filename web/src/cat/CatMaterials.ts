@@ -75,30 +75,29 @@ export function offscreen(renderer: WebGPURenderer, draw: () => void): void {
   renderer.setMRT(mrt);
 }
 const SIZE = 1024;
-/** 今の毛色を皮膚の絵へ焼いた 2 枚（√ をかけて保存）。a=明るい帯のある毛の色 + 帯のある割合、b=帯のない毛の色。毛の下の皮膚・毛の層・遠景がこれを読む */
+/**
+ * 今の毛色を皮膚の絵へ焼いたもの（√ をかけて保存）。毛の下の皮膚・毛の層・遠景・軽量版がこれを読む。
+ * 毛 1 本ごとの明るい帯は入れない。入れると、毛 1 本ずつを描く「高」より、ひと回り明るく見える。
+ */
 export class CoatBake {
-  readonly a = new RenderTarget(SIZE, SIZE, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
-  readonly b = this.a.clone();
-  private readonly quads: [RenderTarget, QuadMesh][];
+  readonly target = new RenderTarget(SIZE, SIZE, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+  private readonly quad: QuadMesh;
   constructor(tex: CatAssets['textures'], look: LookUniforms) {
     const at = uv(), a = texture(tex.coat0, at), b = texture(tex.coat1, at), c = texture(tex.coat2, at);
     const p: Pattern = { dark: a.x, white: a.y, lite: a.z, warm: b.x, patch: b.y, hue: b.z, hachi: c.x, rust: c.y.mul(RUST) };
-    const hair = (u: number): Vary => ({ bright: float(0), hue: float(0), u: float(u), pos: float(0), wid: float(0), und: float(0), edge: float(0), soft: float(0) });
-    const share = ss(0.08, 0.74, p.dark.mul(look.stripe)).mul(-0.9).add(1).mul(p.lite.mul(0.16).add(0.84));
-    this.quads = ([[this.a, sqrt(coatColor(look, p, hair(-1), float(0.69))), share], [this.b, sqrt(coatColor(look, p, hair(2), float(0.62))), float(1)]] as [RenderTarget, N, N][]).map(([target, color, alpha]) => {
-      target.texture.anisotropy = 8;
-      const m = new NodeMaterial();
-      m.fragmentNode = vec4(color, alpha);
-      m.depthTest = m.depthWrite = false;
-      return [target, new QuadMesh(m)];
-    });
+    const plain: Vary = { bright: float(0), hue: float(0), u: float(2), pos: float(0), wid: float(0), und: float(0), edge: float(0), soft: float(0) };
+    const m = new NodeMaterial();
+    m.fragmentNode = vec4(sqrt(coatColor(look, p, plain, float(0.62))), 1);
+    m.depthTest = m.depthWrite = false;
+    this.target.texture.anisotropy = 8;
+    this.quad = new QuadMesh(m);
   }
   render(renderer: WebGPURenderer): void {
-    offscreen(renderer, () => { for (const [target, quad] of this.quads) { renderer.setRenderTarget(target); quad.render(renderer); } });
+    offscreen(renderer, () => { renderer.setRenderTarget(this.target); this.quad.render(renderer); });
   }
   dispose(): void {
-    this.a.dispose(); this.b.dispose();
-    for (const [, q] of this.quads) (q.material as NodeMaterial).dispose();
+    this.target.dispose();
+    (this.quad.material as NodeMaterial).dispose();
   }
 }
 /** 共有の材質が、描く相手（object.userData.cat）から読む値 */
@@ -108,8 +107,8 @@ const own = (o: N) => o.object.userData.cat as PerCat;
 const perCat = () => {
   const blank = new DataTexture(new Uint8Array(4), 1, 1);
   return {
-    a: (at: N = uv()) => texture(blank, at).onObjectUpdate((o: N) => own(o).bake.a.texture),
-    b: (at: N = uv()) => texture(blank, at).onObjectUpdate((o: N) => own(o).bake.b.texture),
+    /** 焼いた毛色（リニア） */
+    coat: (): N => { const c = texture(blank, uv()).onObjectUpdate((o: N) => own(o).bake.target.texture); return c.xyz.mul(c.xyz); },
     skin: uniform(new Color()).onObjectUpdate((o: N) => own(o).skin),
     furLength: uniform(1).onObjectUpdate((o: N) => own(o).furLength), density: uniform(1).onObjectUpdate((o: N) => own(o).density), fat: uniform(0).onObjectUpdate((o: N) => own(o).fat), shells: uniform(1).onObjectUpdate((o: N) => own(o).shells),
   };
@@ -230,10 +229,10 @@ const muzzleDetail = Fn(([hairy]: N[]) => {
 
 /** 体の表面。毛の生えている所は、上に毛があるとき(under)は根元の暗い色、ないとき(遠景)は毛並みの平均の色にする。lift は毛並みの厚みのどこまで持ち上げるか。fine は、間引いていない細かい網目に使うとき */
 export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 1, fine = false): SkinMaterial {
-  const cat = perCat(), surface = texture(tex.surface), mask = texture(tex.mask), hairy = mask.z, a = cat.a(), b = cat.b();
+  const cat = perCat(), surface = texture(tex.surface), mask = texture(tex.mask), hairy = mask.z, hair = cat.coat();
   const m = new SkinMaterial(surface.z.mul(under ? 0.7 : 0.25));
   m.userData.softShadow = false;                                                                                                       // 舞台の影の標本を減らす合図（Light.ts）
-  const band = a.xyz.mul(a.xyz), dark = b.xyz.mul(b.xyz), coat = under ? mix(dark, band, a.w.mul(0.45)).mul(band.y.mul(0.22).add(0.42)) : settled(mix(dark, band, a.w.mul(0.62)));
+  const coat = under ? hair.mul(hair.y.mul(0.22).add(0.42)) : settled(hair);
   // 耳の中は、奥ほど暗いくぼみで、細いうぶ毛に覆われて白っぽくくすむ
   const skin = texture(tex.skin).rgb, grey = luminance(skin), down = ss(0.42, 0.72, mask.x).mul(0.5), ear = mix(mix(vec3(grey), skin, 0.62).mul(surface.x.pow(1.5).mul(0.62).add(0.16)), vec3(0.42, 0.36, 0.31).mul(surface.x.mul(0.6).add(0.4)), down);
   const color = mix(mix(skin, ear, ss(0.01, 0.2, surface.z)).mul(mix(vec3(1), cat.skin, mix(float(0.93), float(0.62), surface.z))), coat.mul(mask.x.mul(2).pow(under ? 2.4 : 1.4)), ss(0.15, 0.6, hairy));
@@ -255,7 +254,7 @@ export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 
 /** 毛の層（中くらいの距離）。体を毛流れの向きへ少しずつふくらませて重ね、層ごとに毛の断面だけを残す。mask: 塗る標本を選べる（WebGPU） */
 export function shellMaterial(tex: CatAssets['textures'], layers: number, mask: boolean): HairMaterial {
   const cat = perCat(), h = varying(float(T.instanceIndex).add(1).div(layers), 'shell'), { fat, high, lay } = thickness(cat);
-  const way = varying(T.tangentLocal, 'vLay'), a = cat.a(), b = cat.b(), surface = texture(tex.surface), hairy = texture(tex.mask).z;
+  const way = varying(T.tangentLocal, 'vLay'), hair = cat.coat(), surface = texture(tex.surface), hairy = texture(tex.mask).z;
   // 毛筋の濃淡。毛流れに沿った細い筋で、面がのっぺりしない
   const grain = texture(tex.mask).x.mul(2).pow(1.5);
   const cell = uv().mul(520), id = cell.floor(), rnd = T.hash(id.x.add(id.y.mul(1031))), u2 = T.hash(id.y.add(id.x.mul(733)).add(17));
@@ -266,8 +265,8 @@ export function shellMaterial(tex: CatAssets['textures'], layers: number, mask: 
     tangent: cameraViewMatrix.transformDirection(modelWorldMatrix.transformDirection(way.add(normalLocal.mul(high.mul(0.6).add(1e-4))))).normalize(),
     key: ss(-0.3, 0.9, h).mul(0.7).add(0.3), ambient: surface.x.mul(h.mul(0.6).add(0.4)), depth: float(0.004).mul(h.oneMinus()), gloss: 0.3, isKey: () => true,
   });
-  const band = a.xyz.mul(a.xyz), dark = b.xyz.mul(b.xyz), has = even(step(u2, a.w), a.w);
-  const color = settled(mix(dark.mul(h.mul(0.45).add(0.7)), band, has.mul(ss(0.25, 0.55, h)).mul(ss(1.1, 0.9, h).mul(0.5).add(0.5)))).mul(even(rnd, float(0.5)).mul(0.5).add(0.6)).mul(grain.mul(0.85).add(0.15));
+  // 根元は暗く、毛先へ向かって焼いた色になる
+  const color = settled(mix(hair.mul(h.mul(0.45).add(0.7)), hair, ss(0.25, 0.55, h).mul(ss(1.1, 0.9, h).mul(0.5).add(0.5)))).mul(even(rnd, float(0.5)).mul(0.5).add(0.6)).mul(grain.mul(0.85).add(0.15));
   const section = ss(0.62, 0.42, off.mul(cat.density).add(ss(tall.sub(0.35), tall, h).mul(0.62)));
   const alpha = even(ss(0.3, 0.5, section), mix(float(0.85), float(0.12), ss(0.15, 1, h))).mul(step(0.3, hairy));
   m.positionNode = positionLocal.add(normalLocal.mul(fat.add(high.mul(h).mul(1.45)))).add(T.tangentLocal.mul(lay).mul(h.pow(1.5)).mul(0.6));
