@@ -1,5 +1,5 @@
 /** 材質: 毛の色の式、毛・皮膚・目・小物の光り方。毛色と目の色はすべて uniform なので、変えても作り直しは起きない。 */
-import { Color, CustomBlending, DataTexture, LinearMipmapLinearFilter, Matrix3, OneFactor, Vector3, Vector4, ZeroFactor } from 'three';
+import { Color, CustomBlending, DataTexture, LinearFilter, LinearMipmapLinearFilter, Matrix3, OneFactor, Vector3, Vector4, ZeroFactor } from 'three';
 import { LightingModel, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, NodeMaterial, PhysicalLightingModel, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { BodyAssets, CatAssets } from './CatAssets';
 import { COATS, EYES, LONG, RISE, RUST, type Palette, type RGB } from './CatConfig';
@@ -105,7 +105,8 @@ export interface PerCat { bake: CoatBake; skin: Color; furLength: number; densit
 const own = (o: N) => o.object.userData.cat as PerCat;
 /** 1 つの材質を何匹でも使えるように、猫ごとの値は描くたびに差し替える */
 const perCat = () => {
-  const blank = new DataTexture(new Uint8Array(4), 1, 1);
+  // WebGPU では、初めに渡した絵の読み方（縮小時のならしなど）が、差し替えた後の絵にも使われる。焼いた絵（CoatBake）と同じ設定にしておく
+  const blank = Object.assign(new DataTexture(new Uint8Array(4), 1, 1), { minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 8 });
   return {
     /** 焼いた毛色（リニア） */
     coat: (): N => { const c = texture(blank, uv()).onObjectUpdate((o: N) => own(o).bake.target.texture); return c.xyz.mul(c.xyz); },
