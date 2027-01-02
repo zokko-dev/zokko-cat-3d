@@ -55,6 +55,7 @@ export interface JumpPlan {
   /** 走りながら跳ぶときの速さ。0 なら止まってから */ run: number;
   /** 尻を振って狙う秒数 */ aim: number;
   /** 降りるとき、足もとの床が切れるまでの距離。0 なら調べない */ edge?: number;
+  /** 胸から降りるときに、縁へ足を寄せた距離。途中の段を跳び越すときは指定しない */ advance?: number;
   /** 溜めた姿勢からの跳躍 */ spring?: Spring;
   /** 溜めずに跳ぶ前の沈み方 */ dip?: Dip;
 }
@@ -128,6 +129,10 @@ const TAILS = [
   [44, 46, 38, 22, 6, -4, -8, -10],
   [10, 6, -4, -10, -6, 4, 14, 22],
 ];
+/** 縁から降りるときの尾。腰が落ちる間に根元から立て、先は遅れてついてくる */
+const LIFT = [58, 67, 72, 74, 70, 59, 43, 27];
+/** 降りてからの踏み替え。後足が着き、左手を運び、両手で支える間を置いてから右手を出す。 */
+const LEFT_STEP = 0.22, STEP_TIME = 0.145, RIGHT_STEP = LEFT_STEP + STEP_TIME + 0.03;
 
 export class Jump {
   u = 0;
@@ -313,6 +318,31 @@ export class Jump {
   private guard(p: Vector3, s: Spring, sole: number) {
     if (s.wall > 0) p.y = Math.max(p.y, { drop: 0.08, wall: 0.03, leap: 0.055, climb: 0.05, free: 0 }[s.kind] - s.wall + p.x * s.skew - (s.kind === 'wall' || s.kind === 'drop' ? 0 : 9 * smooth(s.top + sole - 0.009, s.top + sole - 0.001, p.z)));
   }
+  /** 後足が縁を離れる時には、すでに重心が下がっている。前足が床に届く高さまでの落下時間を解く。 */
+  private descend(p: JumpPlan, advance: number) {
+    const m = this.T.mid,
+      travel = this.travel,
+      k = smooth(0.24, 0.78, -p.rise);
+    this.low = k;
+    this.carry = 1.4 + advance * 2;
+    this.lo.set(0, m.y - advance - 0.13, m.z - 0.074);
+    this.tk.set(0, m.y - advance - 0.39, m.z - 0.115 - 0.055 * k);
+    this.vz = -0.52 - 0.65 * k;
+    this.ld.z = p.rise + m.z + 0.058 + 0.09 * k;
+    this.vl = -Math.sqrt(this.vz ** 2 + 2 * GRAVITY * (this.tk.z - this.ld.z));
+    const air = (this.vz - this.vl) / GRAVITY,
+      remaining = travel + this.tk.y - m.y;
+    // 前足で受けてからも腰は進む。その分だけ手前で前足を着く。
+    this.glide = -clamp((remaining * 0.16) / (air + 0.16), 0.14, 0.27);
+    this.ld.y = m.y - travel - this.glide;
+    p.dist = this.tk.y - this.ld.y;
+    this.far = travel - p.dist;
+    this.vy = -p.dist / air;
+    this.t0 = this.low0;
+    this.t1 = this.t0 + PUSH;
+    this.t2 = this.t1 + air;
+    this.end = this.t2 + 1;
+  }
   start(p: JumpPlan) {
     this.plan = p;
     const dip = p.dip;
@@ -324,6 +354,7 @@ export class Jump {
     this.carry = dip ? dip.pace * CARRY + 0.3 * over : 0;
     if (p.spring) return this.wind(p, p.spring);
     this.far = p.run ? 0.3 : 0.325;
+    if (p.advance !== undefined) return this.descend(p, p.advance);
     const g = GRAVITY,
       up = Math.max(p.rise, 0),
       clear = p.rise < DOWN ? HOP : lerp(0.13 + 0.1 * Math.min(p.dist, 1.8), 0.045 + 0.035 * p.dist, smooth(0.05, 0.3, up)); // 台へは、縁をわずかに越える高さで乗る
@@ -354,12 +385,18 @@ export class Jump {
   get wait() {
     return (this.pre ? 0 : this.t0) - this.u;
   }
+  /** 右手の離れ際に歩行へ渡す。途中から入力されたら、運んでいる手を着いてから渡す。 */
+  get canWalk() {
+    if (this.plan.advance === undefined) return this.u > this.t2 + 0.34;
+    const t = this.u - this.t2 - RIGHT_STEP;
+    return (t > 0.005 && t < 0.03) || t > STEP_TIME + 0.01;
+  }
   /** 着地の瞬間の高さが変わったとき（台が無かった・低かった）は、落ち続けて新しい面に着く */
   retarget(rise: number) {
     if (this.u > this.t2 - 0.05) return;
     // 踏み切る瞬間の重心は、立ち姿より高いことがある
     const g = GRAVITY,
-      z = rise + this.T.mid.z - 0.018,
+      z = rise + (this.plan.advance !== undefined ? this.ld.z - this.plan.rise : this.T.mid.z - 0.018),
       T = (this.vz + Math.sqrt(Math.max(0.01, this.vz ** 2 - 2 * g * (z - this.tk.z)))) / g;
     if (this.t1 + T < this.u + 0.05) return;
     this.plan.rise = rise;
@@ -415,9 +452,29 @@ export class Jump {
   }
 
   /** 台から降りるとき、足先が縁を越えるまでは床より上を通す */
-  private overEdge(p: Vector3, sole: number) {
+  private overEdge(p: Vector3, sole: number, lift: number, tip: number) {
     const e = this.plan.edge;
-    if (e) p.z = Math.max(p.z, lerp(sole + 0.014, p.z, smooth(e + 0.03, e + 0.16, -p.y)));
+    if (!e) return;
+    if (this.plan.advance === undefined) {
+      p.z = Math.max(p.z, lerp(sole + 0.014, p.z, smooth(e + 0.03, e + 0.16, -p.y)));
+      return;
+    }
+    // 指が角を回るまでは足裏を守る。離れたあとは腰や肩と一緒に下ろす。
+    if (!lift) return;
+    const clear = sole + tip + 0.012 * lift - 8 * Math.max(0, -p.y - e - 0.014) ** 2;
+    p.z = Math.max(p.z, clear);
+  }
+
+  /** 前脚が衝撃を受け、腰が遅れて沈む。前足を着いた瞬間にも下降速度を保つ。 */
+  private cushion(a: number) {
+    const { ld, vl, low, plan, T } = this,
+      height = plan.rise + T.mid.z,
+      shoulder = height - 0.025,
+      hips = height - 0.09 - 0.018 * low,
+      brake = clamp((2 * (ld.z - shoulder)) / (-vl + 0.7), 0.035, 0.1);
+    if (a < brake) return herm(ld.z, vl, shoulder, -0.7, brake, a);
+    if (a < 0.25) return herm(shoulder, -0.7, hips, 0, 0.25 - brake, a - brake);
+    return lerp(hips, height - 0.016, smooth(0.25, 0.59, a));
   }
 
   /** 刻みを進めて制御値を作る（踏み切り地点から見た座標） */
@@ -428,6 +485,7 @@ export class Jump {
       run = plan.run > 0,
       sp = plan.spring,
       dip = plan.dip,
+      lower = plan.advance !== undefined,
       { low0, pre, carry } = this,
       // 溜めずに跳ぶときの、しゃがみの進み具合
       sunk = pre ? smooth(-pre, low0 - pre, u) : 1,
@@ -447,11 +505,11 @@ export class Jump {
     else if (sp && u < t1) {
       com.set(lo.x * (1 - smooth(0, t1, u)), herm(lo.y, -carry, tk.y, this.va, t1, u), lo.z + (tk.z - lo.z) * Math.pow(u / t1, this.power));
     } else if (u < t0) {
-      com.set(0, herm(m.y + (dip?.lead ?? 0), -(dip?.pace ?? 0), lo.y, -carry, t0, u), lerp(st, lo.z, smooth(0, low0, u)));
+      com.set(0, herm(m.y + (dip?.lead ?? 0), -(dip?.pace ?? 0), lo.y, -carry, t0, u), lower ? herm(st, 0, lo.z, -0.25, t0, u) : lerp(st, lo.z, smooth(0, low0, u)));
     } else if (u < t1) {
       const d = t1 - t0,
         w = u - t0;
-      com.set(0, herm(lo.y, run ? -plan.run : -carry, tk.y, vy, d, w), herm(lo.z, run ? -0.3 : 0, tk.z, vz, d, w));
+      com.set(0, herm(lo.y, run ? -plan.run : -carry, tk.y, vy, d, w), herm(lo.z, run ? -0.3 : lower ? -0.25 : 0, tk.z, vz, d, w));
     } else if (u < t2 || grab) {
       const a = u - t1;
       com.set(0, sp?.kind === 'wall' ? this.along(u) : tk.y + vy * a, tk.z + vz * a - (g * a * a) / 2);
@@ -469,8 +527,8 @@ export class Jump {
           stop = (2.2 * this.glide) / vy;
         com.set(
           0,
-          sp ? herm(ld.y, vy, ld.y + this.glide, 0, stop, a) : a < 0.24 ? herm(ld.y, vy * 0.95, y1, -0.5, 0.24, a) : herm(y1, -0.5, f, 0, 0.62, a - 0.24),
-          a < soak ? herm(ld.z, vl, low, 0, soak, a) : lerp(low, plan.rise + st, smooth(soak + 0.02, soak + 0.68, a)),
+          sp || lower ? herm(ld.y, vy, ld.y + this.glide, 0, stop, a) : a < 0.24 ? herm(ld.y, vy * 0.95, y1, -0.5, 0.24, a) : herm(y1, -0.5, f, 0, 0.62, a - 0.24),
+          lower ? this.cushion(a) : a < soak ? herm(ld.z, vl, low, 0, soak, a) : lerp(low, plan.rise + st, smooth(soak + 0.02, soak + 0.68, a)),
         );
       }
     }
@@ -480,11 +538,15 @@ export class Jump {
       land = lerp(18, 3, up) + 8 * down,
       T_ = t2 - t1,
       mid = t1 + T_ * 0.5;
-    const push = sp && sp.kind !== 'drop' && u >= 0 && u < t1,
+    // 降りるときは腰を台に残して肩から縁の外へ出し、手が着いてから背を丸める。
+    const pitch = 29 + 21 * this.low,
+      push = sp && sp.kind !== 'drop' && u >= 0 && u < t1,
       phi = sunk < 1 ? lerp(1, sp!.phi, sunk) : push ? this.uncoil(sp.phi, this.off, lerp(0.7, 1, this.steep)) : track(
       u,
       run
         ? [0, -5, t1 + 0.05, -18, mid, -4, t2 - 0.02, 13, t2 + 0.14, 3]
+        : lower
+        ? [0, 1, t0 - 0.04, 9, t1 + 0.035, pitch * 0.85, t2 + 0.035, pitch, t2 + 0.23, 7, t2 + 0.37, 1]
         : grab
         ? this.keys(0)
         : [
@@ -503,6 +565,8 @@ export class Jump {
       u,
       run
         ? [0, 4, t1 + 0.07, -16, mid, 14, t2 - 0.02, -6, t2 + 0.13, 34]
+        : lower
+        ? [0, 0, t0, 23, mid, -5, t2, -9, t2 + 0.19, 24, t2 + 0.55, 0]
         : grab
         ? this.keys(1)
         : [
@@ -532,7 +596,7 @@ export class Jump {
       T.pel.z += lift;
       T.che.z += lift;
     }
-    const nose = sunk < 1 ? lerp(3, sp!.nose, sunk) : track(u, grab ? this.keys(2) : [
+    const nose = sunk < 1 ? lerp(3, sp!.nose, sunk) : track(u, lower ? [0, 3, t0, 24, t1, 18, t2, 6, t2 + 0.18, 2, end, 3] : grab ? this.keys(2) : [
         ...(sp ? this.keys(2) : [0, 3, low0 * 0.8, -8 - 14 * up + 22 * down, t0, -6 - 16 * up + 24 * down, t1, -12 - 10 * up + 20 * down, mid, 6 + 8 * down]),
         t2,
         14 + 6 * down,
@@ -541,7 +605,7 @@ export class Jump {
         end - 0.1,
         3,
       ]),
-      hv = v[0].copy(this.head).applyQuaternion(q[0].identity().slerp(T.qc, 0.55));
+      hv = v[0].copy(this.head).applyQuaternion(q[0].identity().slerp(T.qc, lower ? 0.32 : 0.55));
     hv.y -= 0.012;
     hv.z -= 0.022 + 0.012 * bump(u, t2 + 0.13, 0.2) * hard;
     hv.add(T.che);
@@ -570,9 +634,14 @@ export class Jump {
     // 尾：踏み切りで流れ、宙で持ち上がって釣り合いを取り、着地で下がる
     const ks = [low0 - pre, t1, t1 + Math.min(0.24, T_ * 0.5), t2 + 0.02, t2 + 0.35];
     for (let i = 0; i < 8; i++) {
-      let e = u < ks[0] ? lerp(std[K.tail_e + i], TAILS[0][i], smooth(-pre, ks[0], u)) : TAILS[4][i];
-      for (let k = 0; k < 4; k++) if (u >= ks[k] && u < ks[k + 1]) e = lerp(TAILS[k][i], TAILS[k + 1][i], smooth(ks[k], ks[k + 1], u));
-      if (u > ks[4]) e = lerp(TAILS[4][i], std[K.tail_e + i], smooth(ks[4], end - 0.05, u));
+      const rest = std[K.tail_e + i];
+      let e: number;
+      if (lower) e = track(u, [0, rest, t0, TAILS[2][i] * 0.4, t2 + 0.16, LIFT[i], t2 + 0.33, LIFT[i], end, rest]);
+      else {
+        e = u < ks[0] ? lerp(rest, TAILS[0][i], smooth(-pre, ks[0], u)) : TAILS[4][i];
+        for (let k = 0; k < 4; k++) if (u >= ks[k] && u < ks[k + 1]) e = lerp(TAILS[k][i], TAILS[k + 1][i], smooth(ks[k], ks[k + 1], u));
+        if (u > ks[4]) e = lerp(TAILS[4][i], rest, smooth(ks[4], end - 0.05, u));
+      }
       c[K.tail_e + i] = e;
       c[K.tail_a + i] *= 1 - smooth(-pre, low0 - pre, u) * (1 - smooth(t2 + 0.3, end, u));
     }
@@ -589,32 +658,41 @@ export class Jump {
         shut = plan.rise;
       // 前足：踏み切りの少し前に離れ、胸の下でたたみ、下りで前へ伸ばして先に着く
       // 速く着くほど、前足は体の先へ着く。後ろへ下がりながらなら、体の下へ
-      const ahead = sp ? clamp(0.03 - 0.028 * vy, -0.04, 0.13) : 0.052,
-        rel = run ? -0.05 : sp ? t1 * 0.22 + (s ? 0 : 0.014) : t0 + 0.015 + (s ? 0 : 0.02) - 0.13 * down,
-        lnd = t2 + (grab ? (s ? 0 : -0.025) : s ? 0 : run ? LAG : 0.014),
+      const ahead = lower ? 0.012 : sp ? clamp(0.03 - 0.028 * vy, -0.04, 0.13) : 0.052,
+        rel = run ? -0.05 : sp ? t1 * 0.22 + (s ? 0 : 0.014) : lower ? t0 - (s ? 0.075 : 0.047) : t0 + 0.015 + (s ? 0 : 0.02) - 0.13 * down,
+        lnd = t2 + (grab ? (s ? 0 : -0.025) : s ? 0 : run ? LAG : lower ? 0.022 : 0.014),
         open = smooth(t1 + T_ * 0.28, t2 - 0.05, u),
         reach = lerp(0, -0.05, down),
         k_ = this.steep * +!!sp,
         high = k_ * this.reach;
-      this.air_(A, this.shoulder, s, T.che, T.qc, -0.006, lerp(-0.112, -0.165, high), lerp(-0.196, -0.13, high));
-      this.air_(Z, this.shoulder, s, T.che, T.qc, -0.006, -0.146 + 0.04 * down, -0.208 + reach);
-      if (sp && (sp.kind === 'leap' || grab)) {
-        // 縁より少し手前の上へ伸ばし、上から掛ける
-        const over = 1 - smooth(lnd - 0.1, lnd, u);
-        if (grab) v[5].copy(sp.hold![s]);
-        else v[5].set(this.F.x * G, ld.y - m.y + this.F.y - ahead, plan.rise + this.F.z);
-        v[5].y += 0.08 * over;
-        v[5].z += 0.08 * over;
-        // 胸が縁より下にある間は、前腕が壁に触れないよう、壁の手前を上へ伸ばす
-        const under = 1 - smooth(sp.top - 0.22, sp.top + 0.02, T.che.z);
-        v[5].y = Math.max(v[5].y, lerp(v[5].y, 0.14 - sp.wall, under));
-        this.stretch(v[7], s, v[5]);
-        Z.lerp(v[7], Math.max(this.reach, smooth(sp.top + 0.02, sp.top + 0.24, T.che.z)));
+      if (lower) {
+        // 胴の傾きにつられて腕が後ろを向かないよう、肩から床の方へ伸ばす。
+        const extend = smooth(rel + 0.05, rel + 0.208, u);
+        A.set(this.shoulder.x * G, this.shoulder.y, this.shoulder.z).applyQuaternion(T.qc).add(T.che);
+        A.y -= lerp(0.06, 0.139, extend);
+        A.z -= lerp(0.156, 0.262, extend);
+        euler(q[0], lerp(30, 16, extend));
+      } else {
+        this.air_(A, this.shoulder, s, T.che, T.qc, -0.006, lerp(-0.112, -0.165, high), lerp(-0.196, -0.13, high));
+        this.air_(Z, this.shoulder, s, T.che, T.qc, -0.006, -0.146 + 0.04 * down, -0.208 + reach);
+        if (sp && (sp.kind === 'leap' || grab)) {
+          // 縁より少し手前の上へ伸ばし、上から掛ける
+          const over = 1 - smooth(lnd - 0.1, lnd, u);
+          if (grab) v[5].copy(sp.hold![s]);
+          else v[5].set(this.F.x * G, ld.y - m.y + this.F.y - ahead, plan.rise + this.F.z);
+          v[5].y += 0.08 * over;
+          v[5].z += 0.08 * over;
+          // 胸が縁より下にある間は、前腕が壁に触れないよう、壁の手前を上へ伸ばす
+          const under = 1 - smooth(sp.top - 0.22, sp.top + 0.02, T.che.z);
+          v[5].y = Math.max(v[5].y, lerp(v[5].y, 0.14 - sp.wall, under));
+          this.stretch(v[7], s, v[5]);
+          Z.lerp(v[7], Math.max(this.reach, smooth(sp.top + 0.02, sp.top + 0.24, T.che.z)));
+        }
+        A.lerp(Z, down > 0.3 ? Math.max(open, smooth(rel, t1, u) * 0.8) : open);
+        euler(q[0], 40)
+          .premultiply(T.qc)
+          .slerp(q[1].copy(T.qc).multiply(rotX(q[2], 12)), open);
       }
-      A.lerp(Z, down > 0.3 ? Math.max(open, smooth(rel, t1, u) * 0.8) : open);
-      euler(q[0], 40)
-        .premultiply(T.qc)
-        .slerp(q[1].copy(T.qc).multiply(rotX(q[2], 12)), open);
       const PL = Z.set((this.F.x - 0.008) * G, ld.y - m.y + this.F.y + (run ? vy * (lnd - t2) - 0.15 : o - ahead), shut + this.F.z),
         w = smooth(rel, rel + (sp ? 0.08 : 0.13), u),
         k = clamp((u - lnd + 0.07) / 0.07) ** 2;
@@ -626,7 +704,7 @@ export class Jump {
       else if (dip) F.copy(dip.feet[2 + s]);
       else F.fromArray(std, sF);
       F.lerp(A, w);
-      if (u < t1) F.z = Math.max(F.z, this.F.z);
+      if (!lower && u < t1) F.z = Math.max(F.z, this.F.z);
       F.lerp(PL, k);
       if (u > t1 + 0.1 && u < lnd && !grab) F.z = Math.max(F.z, lerp(-9, PL.z + 0.012 * (1 - k), smooth(lnd - 0.12, lnd - 0.05, u)));
       if (sp?.kind === 'wall') this.paw(F, q[0], s, sp, u, 0.4, 0);
@@ -638,8 +716,10 @@ export class Jump {
       }
       if (!run && !grab) {
         const fast = sp ? smooth(1.6, 3.6, -vy) : 0,
-          t = lnd + lerp(lerp(0.12, 0.32, clamp((hard - 0.6) / 0.6)), 0.075, fast) + (s ? lerp(0.085, 0.05, fast) : 0), // 高い所から降りたら、前足で踏みとどまってから踏み替える。勢いがあれば、すぐに次の 1 歩を出す
-          x = clamp((u - t) / lerp(0.2, 0.16, fast)),
+          // 前足で踏みとどまってから踏み替える。勢いがあれば、すぐに次の 1 歩を出す
+          brace = lerp(lerp(0.12, 0.32, clamp((hard - 0.6) / 0.6)), 0.075, fast),
+          t = lower ? t2 + (s ? RIGHT_STEP : LEFT_STEP) : lnd + brace + (s ? lerp(0.085, 0.05, fast) : 0),
+          x = clamp((u - t) / (lower ? STEP_TIME : lerp(0.2, 0.16, fast))),
           y = x * x * (3 - 2 * x),
           up_ = Math.sin(Math.PI * x) ** 2;
         if (u > t) {
@@ -647,7 +727,7 @@ export class Jump {
           euler(q[3], 40 * up_);
         }
       }
-      this.overEdge(F, this.F.z);
+      this.overEdge(F, this.F.z, w, lower ? this.dip(q[3]) : 0);
       F.toArray(c, sF);
       q[3].toArray(c, KS.f_q[s]);
       c[KS.hp[s]] = sunk < 1 ? lerp(-3, sp!.hp, sunk) : track(u, [
@@ -668,24 +748,33 @@ export class Jump {
       c[KS.fclaw[s]] = grab ? smooth(lnd - 0.12, lnd - 0.02, u) : 0.4 * bump(u, lnd, 0.12) + 0.8 * up * bump(u, lnd, 0.16);
       c[KS.elb[s]] = 8 * bump(u, lnd + 0.1, 0.16);
       // 後足：つま先で最後まで押し、宙で引き付け、前足の近くへ着く
-      const rb = sp ? t1 - 0.004 + (s ? 0.004 : 0) : t1 - 0.024 + (s ? 0.012 : 0),
-        lb = t2 + (grab ? 9 : run ? 0.1 : 0.115) + (s ? 0 : 0.02),
+      const rb = sp || lower ? t1 - 0.004 + (s ? 0.004 : 0) : t1 - 0.024 + (s ? 0.012 : 0),
+        lb = t2 + (grab ? 9 : run ? 0.1 : lower ? 0.15 + 0.04 * this.low : 0.115) + (s ? 0 : 0.02),
         fold = sp ? smooth(t1 + 0.06, t1 + clamp(T_ * 0.62, 0.2, 0.36), u) : smooth(t1 + 0.04, t1 + Math.min(0.26, T_ * 0.75), u);
-      if (sp && sp.kind !== 'drop') {
-        // 踏み切りで伸びきった脚は、離れるとすぐに力が抜けて、股から少し前へ戻る
-        const r = lerp(10, 21, this.steep) * RAD * smooth(t1 - 0.01, t1 + 0.05, u),
-          { y, z } = this.trail;
-        this.air_(A, this.hip, s, T.pel, T.qp, 0.018, y * Math.cos(r) + z * Math.sin(r), z * Math.cos(r) - y * Math.sin(r));
+      if (lower) {
+        // 手に重みが乗るまで後ろ脚を残す。腰が落ち始めてから膝を胸の下へ運ぶ。
+        const swing = smooth(t2 - 0.035, lb - 0.01, u);
+        A.set((this.hip.x + 0.02) * G, this.hip.y, this.hip.z).applyQuaternion(T.qp).add(T.pel);
+        A.y += lerp(0.078, -0.04, swing);
+        A.z -= lerp(0.152, 0.20, swing);
+        euler(q[0], lerp(30, 6, swing));
+      } else {
+        if (sp && sp.kind !== 'drop') {
+          // 踏み切りで伸びきった脚は、離れるとすぐに力が抜けて、股から少し前へ戻る
+          const r = lerp(10, 21, this.steep) * RAD * smooth(t1 - 0.01, t1 + 0.05, u),
+            { y, z } = this.trail;
+          this.air_(A, this.hip, s, T.pel, T.qp, 0.018, y * Math.cos(r) + z * Math.sin(r), z * Math.cos(r) - y * Math.sin(r));
+        } else this.air_(A, this.hip, s, T.pel, T.qp, 0.012, 0.14, -0.205);
+        if (grab) this.air_(B, this.hip, s, T.pel, T.qp, 0.022, s ? 0.075 : 0.045, -0.2);
+        else this.air_(B, this.hip, s, T.pel, T.qp, 0.012 + 0.012 * k_, sp?.kind === 'leap' ? lerp(-0.1, 0.03, k_ * this.near) : -0.1, -0.212 + 0.02 * up);
+        A.lerp(B, fold);
+        euler(q[0], sp && sp.kind !== 'drop' ? 0.56 * this.arch - this.off : 58)
+          .premultiply(T.qp)
+          .slerp(q[1].copy(T.qp).multiply(rotX(q[2], 8 + 30 * up)), fold);
       }
-      else this.air_(A, this.hip, s, T.pel, T.qp, 0.012, 0.14, -0.205);
-      if (grab) this.air_(B, this.hip, s, T.pel, T.qp, 0.022, s ? 0.075 : 0.045, -0.2);
-      else this.air_(B, this.hip, s, T.pel, T.qp, 0.012 + 0.012 * k_, sp?.kind === 'leap' ? lerp(-0.1, 0.03, k_ * this.near) : -0.1, -0.212 + 0.02 * up);
-      A.lerp(B, fold);
-      euler(q[0], sp && sp.kind !== 'drop' ? 0.56 * this.arch - this.off : 58)
-        .premultiply(T.qp)
-        .slerp(q[1].copy(T.qp).multiply(rotX(q[2], 8 + 30 * up)), fold);
-      const PH = B.set((this.B.x + 0.008) * G, PL.y + (run ? 0.1 : 0.236 + (sp ? (this.glide + 0.22) * (this.glide > -0.22 ? 1 : 0.5) : 0)) + o * (s ? 0.5 : 1), shut + this.B.z),
-        wb = smooth(rb, rb + (sp ? 0.035 : 0.11), u),
+      const gap = run ? 0.1 : lower ? 0.245 : 0.236 + (sp ? (this.glide + 0.22) * (this.glide > -0.22 ? 1 : 0.5) : 0),
+        PH = B.set((this.B.x + 0.008) * G, PL.y + gap + o * (s ? 0.5 : 1), shut + this.B.z),
+        wb = smooth(rb, rb + (sp ? 0.035 : lower ? 0.075 : 0.11), u),
         kb = clamp((u - lb + 0.1) / 0.1) ** 2,
         P0 = v[5];
       if (sp) P0.copy(sp.feet[s]);
@@ -703,7 +792,7 @@ export class Jump {
       if (!run && !grab) {
         const fast = sp ? smooth(1.6, 3.6, -vy) : 0,
           t = lb + lerp(0.33, 0.16, fast) + (s ? 0 : 0.17),
-          x = clamp((u - t) / 0.22),
+          x = clamp((u - t) / (lower ? 0.17 : 0.22)),
           y = x * x * (3 - 2 * x),
           up_ = Math.sin(Math.PI * x) ** 2;
         if (u > t) {
@@ -711,11 +800,11 @@ export class Jump {
           euler(q[3], 24 * up_);
         }
       }
-      this.overEdge(P0, this.B.z);
+      this.overEdge(P0, this.B.z, wb, tip);
       P0.toArray(c, sB);
       q[3].toArray(c, KS.b_q[s]);
       const rest = std[KS.mp[s]];
-      c[KS.mp[s]] = sunk < 1 ? lerp(rest, sp!.mp, sunk) : track(
+      c[KS.mp[s]] = lower ? track(u, [0, rest, t0, -24, t1, 22, t1 + 0.11, -4, lb, -12, lb + 0.08, -21, end, rest]) : sunk < 1 ? lerp(rest, sp!.mp, sunk) : track(
         u,
         push || u < 0
           ? [0, this.heel(u)]
@@ -735,7 +824,7 @@ export class Jump {
               rest,
             ],
       );
-      c[KS.tcu[s]] = 16 * bump(u, t1 + 0.05, 0.14);
+      c[KS.tcu[s]] = 16 * bump(u, t1 + 0.05, 0.14) * (lower ? wb : 1);
       c[KS.knee[s]] = (sp ? (dip?.knee ?? 18) * sunk * (1 - smooth(0, t1, u)) : 6 * bump(u, low0, low0)) + 8 * bump(u, lb + 0.12, 0.2);
       const eye = (sp ? sunk : smooth(0.05, 0.3, u)) * (1 - smooth(t2 + 0.3, end - 0.2, u));
       c[KS.ear[s]] = 4 * eye - 12 * bump(u, mid, T_);
@@ -750,7 +839,7 @@ export class Jump {
     c[K.root_p + 1] = com.y - m.y;
     // 根元は体の下に置く。着くときに、着く面の高さになる
     c[K.root_p + 2] = sp && (u < t2 || grab) ? Math.max(Math.min(0, plan.rise), com.z - m.z + 0.018) : plan.rise * smooth(t1, t2, u);
-    c[K.ground] = u < t1 - (sp ? 0 : 0.025) || u > t2 + (sp?.kind === 'climb' ? 9 : 0.03) ? 1 : 0;
+    c[K.ground] = u < t1 - (sp || lower ? 0 : 0.025) || u > t2 + (sp?.kind === 'climb' ? 9 : lower ? 0 : 0.03) ? 1 : 0;
     return u < end;
   }
 }

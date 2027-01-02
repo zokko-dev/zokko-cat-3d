@@ -517,9 +517,15 @@ export class CatViewer {
     if (this.manual) {
       await this.renderer.setAnimationLoop(null);
       cat.debug.paused = false;
-      const [x = 0, z = 0, yaw = 0] = (get('at') ?? '').split(',').filter(Boolean).map(Number);
-      cat.place?.(x, 0, z, (yaw * Math.PI) / 180);
       this.time = 0;
+    }
+    if (this.manual || q.has('at')) {
+      const [x = 0, z = 0, yaw = 0] = (get('at') ?? '').split(',').filter(Boolean).map(Number);
+      if ([x, z, yaw].every(Number.isFinite)) {
+        const floor = { y: 0, nx: 0, ny: 1, nz: 0, surface: 'floor' };
+        this.stage.ground(x, z, Infinity, floor);
+        cat.place?.(x, floor.y, z, (yaw * Math.PI) / 180);
+      }
     }
     if (q.has('emotion')) cat.setEmotion(get('emotion') as Emotion);
     if (q.has('tail')) cat.setTail?.(get('tail') as Emotion);

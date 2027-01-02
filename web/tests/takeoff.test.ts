@@ -49,8 +49,9 @@ function leap(name: string, { at: [x, z, yaw, y = 0], go, tap }: Scene) {
       if (hip < hips) seat = hips = hip;
       else if (hip > hips + 0.004) r.sag = Math.max(r.sag, (seat - hip) * 1000);
     }
-    // 踏み替えで足がそろって浮く間は、踏み切りと数えない
-    if (flying && toes > 0.022 && (hip > hips + 0.03 || hip < y)) {
+    // 踏み替えで足がそろって浮く間は除く。降りるときは腰が上がらず、先に手が台より下へ出る。
+    const reaching = cat.debug.feet.slice(2).every((f) => f.y < y - 0.04);
+    if (flying && toes > 0.022 && (hip > hips + 0.03 || hip < y || reaching)) {
       off = t;
       r.wait = t - from;
       for (const s of ['_l', '_r']) r.knee = Math.max(r.knee, (thigh.subVectors(P[id['thigh' + s]], P[id['calf' + s]]).angleTo(shin.subVectors(P[id['foot' + s]], P[id['calf' + s]])) * 180) / Math.PI);
@@ -118,6 +119,74 @@ describe('縁へ歩き続けると、立ち止まらずに降りる', () => {
   });
 });
 
+describe('台から手を先に下ろし、前脚で受けてから腰を下ろす', () => {
+  for (const height of [0.34, 0.44, 0.64, 1]) test(`${height}m の台`, () => {
+    const lab = new Lab(new StageWorld([{ x: 0, z: -0.37, hx: 0.29, hz: 0.37, y1: height, yaw: 0, surface: 'wood' }])),
+      { cat } = lab,
+      { P, id } = cat.solver,
+      air: number[] = [];
+    let reach = 0, front = -1, back = -1, chestAtTouch = 0, chestLow = Infinity;
+    lab.place(0, -0.36, 0, height);
+    lab.run(2, (t) => {
+      cat.move(0, 1, 0.48);
+      if (cat.debug.action !== 'Jump') return;
+      const [a, b, l, r] = cat.debug.feet,
+        pelvis = P[id.pelvis].z * SCALE,
+        chest = P[id.chest].z * SCALE;
+      if (front < 0) {
+        if (a.planted || b.planted) reach = Math.max(reach, height - Math.max(l.y, r.y));
+        if (Math.min(l.y, r.y) < 0.002) {
+          front = t;
+          chestAtTouch = chest;
+          expect(pelvis - chest).toBeGreaterThan(0.1);
+          expect(Math.min(a.y, b.y)).toBeGreaterThan(0.15);
+        } else if (!a.planted && !b.planted && Math.max(l.y, r.y) < height - 0.06) {
+          air.push((pelvis + chest) / 2);
+        }
+      }
+      if (front >= 0 && back < 0) {
+        chestLow = Math.min(chestLow, chest);
+        if (Math.min(a.y, b.y) < 0.002) back = t;
+      }
+    });
+    expect(reach).toBeGreaterThan(0.1);
+    expect(air.length).toBeGreaterThan(10);
+    // 離れた時から下がり続け、宙では重力で加速する。
+    for (let i = 1; i < air.length; i++) expect(air[i]).toBeLessThan(air[i - 1]);
+    const n = air.length - 3,
+      g = ((air[n] - air[n - 1] - (air[3] - air[2])) * 120 ** 2) / (n - 3);
+    expect(g).toBeCloseTo(-9.8, 0);
+    expect(front).toBeGreaterThan(0);
+    expect(back - front).toBeGreaterThan(0.15);
+    expect(back - front).toBeLessThan(0.24);
+    expect(chestAtTouch - chestLow).toBeGreaterThan(0.06);
+    expect(lab.peak.pen.value, lab.peak.pen.at).toBeLessThan(8);
+    expect(lab.peak.slip.value, lab.peak.slip.at).toBeLessThan(1.5);
+  });
+
+  for (const mode of ['歩き続ける', '立ち止まる', '踏み替えの途中から歩く']) {
+    test(`降りた後は前足を交互に運ぶ（${mode}）`, () => {
+      const { cat } = lab, steps: string[] = [];
+      let landed = -1, last = '', unsupported = 0;
+      lab.place(1.2, LANDING.z - 0.01, 0, LANDING.y1);
+      lab.run(2.3, (t) => {
+        const [a, b, l, r] = cat.debug.feet;
+        if (landed < 0 && Math.min(a.y, b.y) < 0.002) landed = t;
+        const walk = landed < 0 || mode === '歩き続ける' || (mode === '踏み替えの途中から歩く' && t - landed > 0.28);
+        cat.move(0, 1, walk ? 0.48 : 0);
+        if (landed < 0) return;
+        if ((!l.planted && !r.planted) || Math.min(l.y, r.y) > 0.003) unsupported++;
+        const moving = !l.planted ? '左' : !r.planted ? '右' : '';
+        if (moving && moving !== last) steps.push(moving);
+        last = moving;
+      });
+      expect(landed).toBeGreaterThan(0);
+      expect(unsupported, '両方の前足が床を離れたコマ数').toBe(0);
+      expect(steps.slice(0, 3)).toEqual(mode === '立ち止まる' ? ['左', '右'] : ['左', '右', '左']);
+    });
+  }
+});
+
 test('低い箱へは、近くからでも前足を頭より上げず、胸の下にたたんで跳び乗る', () => {
   const { P, id } = lab.cat.solver;
   for (const box of [LOW, MID])
@@ -163,7 +232,8 @@ describe('縁の下に細い段があっても、四つ足の収まる所へ降�
           [0, 0.3],
         ]) {
           let split = 0,
-            tip = 0;
+            tip = 0,
+            onStep = false;
           lab.place(0, tap ? -0.4 : -1.1, 0, h);
           lab.run(tap ? 3 : 4.5, (t) => {
             cat.move(0, 1, speed);
@@ -172,9 +242,12 @@ describe('縁の下に細い段があっても、四つ足の収まる所へ降�
             const [a, b, l, r] = cat.debug.feet.map((f) => f.y),
               p = P[id.pelvis],
               c = P[id.chest];
-            tip = Math.max(tip, (Math.atan2(p.z - c.z, Math.hypot(p.x - c.x, p.y - c.y)) * 180) / Math.PI);
-            // 前足が下の床、後足が段の上に分かれたままにならない
-            if (cat.debug.action !== 'Jump') split = Math.max(split, Math.abs(Math.max(a, b) - Math.max(l, r)));
+            // 最初の跳躍と歩行中の前傾を測る。いったん段に乗り、そこから床へ手を伸ばす次の跳躍だけは別。
+            if (cat.debug.action !== 'Jump') {
+              onStep ||= Math.abs(lab.where[1] - low) < 0.02;
+              split = Math.max(split, Math.abs(Math.max(a, b) - Math.max(l, r)));
+            }
+            if (!onStep || cat.debug.action !== 'Jump') tip = Math.max(tip, (Math.atan2(p.z - c.z, Math.hypot(p.x - c.x, p.y - c.y)) * 180) / Math.PI);
           });
           const name = `速さ ${speed}${tap ? ' 短く押す' : ''}`;
           expect(lab.where[1], `${name}: 降りていない`).toBeLessThan(h - 0.1);

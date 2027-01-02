@@ -226,8 +226,20 @@ export class FootKeeper {
     }
   }
   /** 踏み切る前に足をそろえる。seconds 秒後には後足が 2 本とも着いている。moves が false の足は、いまの所に置いたまま */
-  gather(c: Ctl, seconds: number, moves: readonly boolean[]) {
+  gather(c: Ctl, seconds: number, moves: readonly boolean[], descending = false) {
     this.enter(c, 9);
+    if (descending) {
+      // 縁ではまず近い手を着き、もう一方を離す前に先の後足を腹の下へ入れる。
+      for (const [a, b] of [[2, 3], [0, 1]]) {
+        const pair = [a, b].filter((i) => moves[i]).map((i) => this.feet[i]);
+        pair.sort((l, r) => Number(l.planted) - Number(r.planted) || l.off.lengthSq() - r.off.lengthSq());
+        for (const [i, f] of pair.entries()) {
+          f.wait = i && f.planted ? f.front ? seconds * 0.4 : Math.min(0.03, seconds * 0.22) : 0;
+          f.time = Math.max(0.075, seconds * (f.front ? 0.36 : 0.65));
+        }
+      }
+      return;
+    }
     let k = 0;
     // 宙にある足はすぐに、床にある足は、遅れているものから先に運ぶ
     for (const i of ORDER.filter((i) => moves[i]).sort((a, b) => this.feet[b].off.lengthSq() - this.feet[a].off.lengthSq())) {

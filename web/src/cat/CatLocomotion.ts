@@ -339,17 +339,23 @@ export class Locomotion {
     this.gz[0].reset(z);
     this.gz[1].reset(z);
   }
-  /** 走りながらの着地から、同じ速さの走りへつなぐ。前足が着いた局面から始める */
-  carry(v: number) {
+  /** 着地から歩きや走りへつなぐ。降りた後は右手を運びながら左後足を離す。 */
+  carry(v = 0) {
     this.spring = false;
-    this.gait = v > 6 ? 3 : v > 2.8 ? 2 : 1;
+    this.gait = v > 6 ? 3 : v > 2.8 ? 2 : v > 0 ? 1 : 0;
     this.W.fill(0);
     this.Wv.fill(0);
     this.W[this.gait] = 1;
     const g = this.gaits[this.gait];
     this.off.set(g.off);
-    this.phase = frac(g.off[3] + g.duty);
-    this.moving = 1;
+    // 右手をすでに置き直していたら、左手から再開する。
+    const next = v ? 3 : this.feet[3].planted ? 2 : 0;
+    this.phase = frac(g.off[next] + g.duty);
+    this.moving = v ? 1 : 0;
+    if (!v) for (const f of this.feet) {
+      f.urge = false;
+      f.hold = 0;
+    }
   }
   get rear() {
     return this.gz[0].y;

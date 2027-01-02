@@ -633,11 +633,15 @@ export class Cat implements CatApi {
     o.yaw = l.yaw;
     if (rim) rim.d -= lead;
     const from = wrap(s[2] - l.yaw),
+      // 縁まで詰められ、前足の先まで同じ床なら、上へ蹴らずに胸から降りる。
+      lower = rise < -0.25 && edge - lead < 0.76 && this.clearDrop(edge - lead, far - lead, rise),
+      advance = lower ? clamp(edge - lead - EDGE, 0, 0.33) : 0,
       dip: Dip = { time, pace: s[3], lead, from, feet: [], yaws: [], knee: 6 };
     this.gather = this.feet.map((f, i) => {
       // 立ち姿の置き場所から離れすぎた足と、宙にある足だけを踏み替える
       const k = (f.front ? KS.fp : KS.bp)[f.s],
-        home = new Vector3(this.M.std[k], this.M.std[k + 1] - (f.front ? 0 : deep), this.M.std[k + 2]),
+        stride = lower ? advance + (f.front ? 0 : 0.205) : f.front ? 0 : deep,
+        home = new Vector3(this.M.std[k], this.M.std[k + 1] - stride, this.M.std[k + 2]),
         now = this.local(f.at, new Vector3()),
         moves = f.at.z - f.h0 - f.z > 0.006 || Math.hypot(now.x - home.x, now.y - home.y) > (f.front ? 0.1 : 0.06);
       dip.feet[i] = moves ? home : now;
@@ -646,8 +650,19 @@ export class Cat implements CatApi {
     });
     const aim = l.calm && !down ? clamp(Math.abs(rise) * 0.3 + (far - 0.9) * 0.2, 0, 0.55) : 0;
     this.from = [o.x, o.y];
-    this.jumper.start(down ? { dist: Jump.flight(far - lead, false), rise, run: 0, edge: edge - lead, aim, dip } : hop(Math.max(0.1, far - lead), rise, dip, aim, rim, l.yaw));
+    this.jumper.start(down ? { dist: Jump.flight(far - lead, false), rise, run: 0, edge: edge - lead, aim, dip, advance: lower ? advance : undefined } : hop(Math.max(0.1, far - lead), rise, dip, aim, rim, l.yaw));
     this.entering = 0.13;
+  }
+  /** 途中に段があれば、Pilot が見積もった放物線でそこを跳び越す。 */
+  private clearDrop(edge: number, far: number, rise: number) {
+    const o = this.origin,
+      fx = Math.sin(o.yaw * RAD),
+      fy = -Math.cos(o.yaw * RAD);
+    if (far - edge < 0.42 || far - edge > 0.95 + 0.4 * -rise) return false;
+    for (let d = edge + 0.04; d < far + 0.52; d += 0.08) {
+      if (!this.terrain.probe(o.x + fx * d, o.y + fy * d, o.z + 0.05, FOOTING) || Math.abs(FOOTING.z - o.z - rise) > 0.04) return false;
+    }
+    return true;
   }
   /** 世界の点を、跳ぶ向きの座標で表す */
   private local(p: Vector3, out: Vector3) {
@@ -1098,7 +1113,8 @@ export class Cat implements CatApi {
     const j = this.jumper,
       o = this.origin,
       D = this.drive;
-    const grab = j.plan.spring?.kind === 'climb';
+    const grab = j.plan.spring?.kind === 'climb',
+      lower = j.plan.advance !== undefined;
     if (j.u > j.t1 && j.u < j.t2 - 0.08 && !grab && !j.plan.spring?.wall) {
       const y = o.yaw * RAD,
         d = j.travel - (j.plan.run ? 0 : 0.02),
@@ -1119,32 +1135,36 @@ export class Cat implements CatApi {
     placeAt(c, o);
     if (this.entering) {
       this.fade(c, this.entering * 2, j.plan.run || (j.plan.dip?.pace ?? 0));
-      if (j.plan.dip) this.keep.gather(c, before, this.gather);
+      if (j.plan.dip) this.keep.gather(c, before, this.gather, lower);
       else this.keep.enter(c, 9);
       this.entering = 0;
     }
     this.keep.tick(h, c);
+    if (lower) for (const f of this.feet) f.rest = f.planted ? f.rest + h : 0;
     if (grab) {
       if (on) return;
       const g = this.goal!;
       this.jumping = false;
       return this.ledge.start(g.x, g.y, g.z, g.yaw, j.plan.rise);
     }
-    const early = !j.plan.run && D.cmd.speed > 0 && j.u > j.t2 + 0.34;
+    const early = !j.plan.run && D.cmd.speed > 0 && j.canWalk;
     if (on && !early) return;
     const y = o.yaw * RAD,
       v = Math.min(-j.vy, 7);
     D.reset(o.x - Math.sin(y) * dy, o.y + Math.cos(y) * dy, o.yaw);
     this.jumping = false;
     this.inside(D.s[0], D.s[1], o.z + j.plan.rise);
-    this.loco.settle(j.plan.run ? 0.11 : 0.2);
+    this.loco.settle(j.plan.run ? 0.11 : lower ? 0.15 : 0.2);
     this.loco.level(o.z + j.plan.rise);
     this.enter = true;
     if (j.plan.run) {
       D.s[3] = v;
       D.s[6] = 9;
       this.loco.carry(v);
-    } else if (early) D.s[3] = 0.4;
+    } else if (early) {
+      D.s[3] = 0.4;
+      if (lower) this.loco.carry();
+    }
     if (this.failed) {
       this.failed = false;
       this.act('LookUp') || this.act('LickNose');
