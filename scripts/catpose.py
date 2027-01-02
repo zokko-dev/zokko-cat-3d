@@ -30,7 +30,7 @@ S=('_l','_r'); G={'_l':1,'_r':-1}
 HS=META['HS']; LUP,LLO=54.,21.                              # 目を閉じるときの上下のまぶたの角度（合わせ目は blink_fix で閉じる）
 FB0=T['hand_l'].copy(); HB0=T['foot_l'].copy()                       # 足の接地の基準点（前・後）
 def mx(v,s): return np.asarray(v,float)*[G[s],1,1]
-HOFF=H['head']-H['chest']; NOPOS=('fur','tongue'); TAIL=[f'tail_0{i}' for i in range(1,9)]
+HOFF=H['head']-H['chest']; TAIL=[f'tail_0{i}' for i in range(1,9)]
 TAIL_REL=[-22,-42,-52,-44,-24,0,20,34]                              # 立っているときの尾の仰角
 def stand():
     C=dict(root_p=V(0,0,0),root_q=E(),pel_p=H['pelvis'].copy(),pel_q=E(),che_p=H['chest'].copy(),che_q=E(),hd_p=H['head'].copy(),hd_q=E(),jaw=0.,tong=0.,tcurl=0.,tside=0.,atl=0.,abd=0.,eye=V(0,0),tail_e=np.array(TAIL_REL,float),tail_a=np.zeros(8),tail_q=E(),ground=1.,br=0.,pup=.34,puff=0.)
@@ -92,7 +92,7 @@ def hold_head(C):
 def follow_head(C,off=(0,0,0),k=1.):
     """頭を胸に付ける。首の届かない位置は手前で止める"""
     C['hd_p']=C['che_p']+q2m(slerp(E(),C['che_q'],k))@HOFF+np.asarray(off,float); return hold_head(C)
-def arc(C,p=0,y=0,r=0,frm='pel',hold=0.,n_=4):
+def arc(C,p=0,y=0,r=0,frm='pel'):
     """背骨を一定の曲がりで反らせて、骨盤から見た胸（frm='pel'）または胸から見た骨盤の位置と向きを決める。
     p:丸める(+)/反る(-) の合計角度, y:左(+)右(-)への曲げ, r:ひねり"""
     ch=['spine_01','spine_02','spine_03','chest']; Rt=E(p,y,r); I=E(); r_=[H['pelvis']]+[H[k] for k in ch]; u=[.10,.36,.64,.90]

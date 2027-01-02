@@ -1,7 +1,7 @@
 """クリップの土台：定義の登録、補間、呼吸・瞬きなどの部品、書き出し用の標本化。時間は秒、60fps。"""
 import numpy as np
 from catpose import *
-import loco; from loco import std,layer,Path,local,place
+import loco; from loco import std,layer,Path,local,place,sin,cos,ss,bump
 from dynamics import follow,simulate,ALL
 FPS=60; CL={}; G0=9.8/.58                                                       # G0: 重力（作業寸法）
 def clip(name,sec,loop=False,prop=None,speed=None,ja='',stiff=1.,skip=(),frames=False,rm=False,tailk=1.,extra=False):
@@ -9,9 +9,7 @@ def clip(name,sec,loop=False,prop=None,speed=None,ja='',stiff=1.,skip=(),frames=
     def d(f): CL[name]=dict(n=int(round(sec*FPS)),sec=sec,loop=loop,fn=f,prop=prop,speed=speed,ja=ja,stiff=stiff,skip=skip,frames=frames,rm=rm,tailk=tailk,extra=extra); return f
     return d
 def xclip(name,frames30,loop=False,**k): return clip(name,frames30/30,loop,extra=True,**k)      # 追加の動き。長さは 30fps のコマ数
-pi=np.pi; sin=lambda x:np.sin(2*pi*x); cos=lambda x:np.cos(2*pi*x)
-def ss(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
-def bump(x,c,w): u=np.clip(1-abs(x-c)/w,0,1); return u*u*(3-2*u)        # c を中心とする山
+pi=np.pi
 def add(C,**k):
     for a,v in k.items(): C[a]=C[a]+np.asarray(v,float) if isinstance(C[a],np.ndarray) else C[a]+v
     return C

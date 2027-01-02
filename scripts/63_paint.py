@@ -104,14 +104,7 @@ def eye(S, RL=.40):
 if __name__ == '__main__':
     S = int(sys.argv[1]) if len(sys.argv) > 1 else 2048; O = (sys.argv[2] if len(sys.argv) > 2 else H+'/../textures/paint').rstrip('/')+'/'; os.makedirs(O, exist_ok=True)
     sys.argv = sys.argv[:1]; d = np.load(B+'surf.npz'); v, vn, f, uv, tan, mat = (d[k] for k in ('v', 'n', 'f', 'uv', 'tan', 'mat')); mouth_m = np.array(['Mouth' in str(x) or str(x) == 'mouth' for x in d['mats']]); AREA = np.linalg.norm(np.cross(v[f[:, 1]]-v[f[:, 0]], v[f[:, 2]]-v[f[:, 0]]), axis=1).sum()/2
-    def raster(S):
-        I = np.full((S, S), -1, 'i4'); W = np.zeros((S, S, 2), 'f4'); P = np.stack([uv[..., 0]*S-.5, (1-uv[..., 1])*S-.5], -1); lo, hi = np.floor(P.min(1)).astype(int).clip(0, S-1), np.ceil(P.max(1)).astype(int).clip(0, S-1)
-        for i in range(len(P)):
-            a, b, c = P[i]; x0, y0 = lo[i]; x1, y1 = hi[i]+1; de = (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1])
-            if abs(de) < 1e-9: continue
-            X, Y = np.arange(x0, x1)-a[0], (np.arange(y0, y1)-a[1])[:, None]; u = (X*(c[1]-a[1])-Y*(c[0]-a[0]))/de; w = (Y*(b[0]-a[0])-X*(b[1]-a[1]))/de; k = (u >= -.002)&(w >= -.002)&(u+w <= 1.002); s = I[y0:y1, x0:x1]; s[k] = i; W[y0:y1, x0:x1][k] = np.stack([u, w], -1)[k]
-        return I, W
-    def surf(S): I, W = raster(S); M = I >= 0; t = I[M]; w = W[M]; w = np.c_[1-w.sum(1), w].astype('f4'); at = lambda A: np.einsum('ij,ijk->ik', w, A[f[t]]); p, N = at(v).astype('f4'), unit(at(vn)).astype('f4'); return M, t, w, p, N
+    def surf(S): I, W = gr.raster(uv, S); M = I >= 0; t = I[M]; w = W[M]; w = np.c_[1-w.sum(1), w].astype('f4'); at = lambda A: np.einsum('ij,ijk->ik', w, A[f[t]]); p, N = at(v).astype('f4'), unit(at(vn)).astype('f4'); return M, t, w, p, N
     M, t, w, p, N = surf(S); log('画素', M.sum(), '面積', round(float(AREA), 3), 'm2')
     coat.fbm = _smooth_fbm; g = by_parts(lambda a, b: design(p[a:b].astype(float), N[a:b].astype(float)), len(p)); coat.fbm = _fbm; r = g['r']; log('柄'); F = gr.Field(v.astype(float), vn.astype(float)); Lh = F(p, N)[1]; log('流れ')
     # 一筆の長さ: 毛の長さに比例。鼻先・足先は細かく、胴・頬・尾は大きく

@@ -19,7 +19,7 @@ def inside(p, m):
     return p
 # ============================================================ 左半分の網目（点の列 V と面の列 Fc）
 keep = [i for i, q in enumerate(f0) if v0[q, 0].mean() > 0]; use = sorted({i for k in keep for i in f0[k]}); re_ = {i: k for k, i in enumerate(use)}
-V = [v0[i].copy() for i in use]; Fc = [[re_[i] for i in f0[k]] for k in keep]; NB = len(V); Z = {}; MAT = {}; TAG = {}       # Z: zone, MAT: 口の中=1, TAG: 固定する点・付ける値
+V = [v0[i].copy() for i in use]; Fc = [[re_[i] for i in f0[k]] for k in keep]; Z = {}; MAT = {}; TAG = {}       # Z: zone, MAT: 口の中=1, TAG: 固定する点・付ける値
 def add(p, z=0): V.append(np.array(p, float)); Z[len(V)-1] = z; return len(V)-1
 def hole(dist, thr, ok=lambda f: True):
     """dist(面の中心) < thr の面を外し、できた穴の縁を順に返す（皮膚から見て反時計回り）。中心線は縁に数えない。だめなら None"""
@@ -62,7 +62,6 @@ def zipcap(r, mat=0):
     """偶数の輪を、向かい合う点どうしの四角形で閉じる（三角形を作らない）"""
     n = len(r)
     for i in range(n//2-1): Fc.append([r[i], r[i+1], r[n-2-i], r[n-1-i]]); MAT[len(Fc)-1] = mat
-MATKEEP = []                                                          # dele で番号がずれるので、口の中の面は最後に張る
 # ============================================================ 目
 def e3(u, r): """開口面の位置 u=(u,v) を保って、眼球中心から半径 r の球の上へ"""; return EYE_C+EYE_U*u[0]+EYE_V*u[1]+EYE_AX*math.sqrt(max(r*r-u[0]**2-u[1]**2, 0))
 def eray(u): return ray(EYE_C+EYE_U*u[0]+EYE_V*u[1]+EYE_AX*.06, -EYE_AX)
@@ -76,7 +75,7 @@ def rim_pts(d):
     """縁から d だけ外（負なら内）の輪。目頭 → 下まぶた → 目尻 → 上まぶた（反時計回り）"""
     C = np.vstack([_even(_CL, n//2)[:-1], _even(_CU, n//2)[:0:-1]]); D = np.vstack([_even(_CL, n*4)[:-1], _even(_CU, n*4)[:0:-1]]); T = np.roll(D, -6, 0)-np.roll(D, 6, 0); N_ = np.stack([T[:, 1], -T[:, 0]], 1); N_ /= np.linalg.norm(N_, axis=1)[:, None]; N_ = N_[::8]; N_[0] = nrm(P0-P1)*.8; N_[n//2] = nrm(P1-P0)*.8; return C+N_*d
 from lm import _even, _CL, _CU
-R0 = rim_pts(0.); NR0 = (rim_pts(.001)-R0)/.001; out3 = np.array([V[i] for i in LP]); rows = [LP]; hs = np.array([np.linalg.norm(eray(u)-EYE_C)-EYE_R for u in rim_pts(.0003)])     # 縁のすぐ外の皮膚の高さ
+R0 = rim_pts(0.); NR0 = (rim_pts(.001)-R0)/.001; rows = [LP]; hs = np.array([np.linalg.norm(eray(u)-EYE_C)-EYE_R for u in rim_pts(.0003)])     # 縁のすぐ外の皮膚の高さ
 hs = np.clip(hs, .0017, .0078); hs = (np.roll(hs, 1)+4*hs+np.roll(hs, -1))/6
 for t in (.80, .60, .42, .27, .145, .045):                            # 皮膚の上の 6 列（外 → 内）
     e_ = rim_pts(.0008*(1-t)**2); q_ = float(ss(.05, .62, t)); DS = np.linalg.norm(BU-R0, axis=1)[:, None]; U = e_+((BU-R0)*q_+NR0*DS*(1-q_))*t; rows.append([add(eray(u)) for u in U])
@@ -228,7 +227,6 @@ if '--sym' not in sys.argv:                                           # ========
     for s in (1, -1): w *= ss(EYE_R*1.25, EYE_R*2.0, np.linalg.norm(PP-EYE_C*[s, 1, 1], axis=1))
     mr = lambda p: np.array(p)*[-1, 1, 1]; w = w[:, None]; eL, eR = (ss(.02, .9, ear_loc(np.abs(PP*[1, 0, 0])+PP*[0, 1, 1])[2])*ear_w(PP)*((PP[:, 0]*s) > 0) for s in (1, -1)); D_ = eL[:, None]*np.array([.0011, .0006, -.0004])+eR[:, None]*np.array([.0005, -.0007, .0003])
     ck = h2w([.052, -.425, .505]); D_ += w*(G(ck, .022)*np.array([.0008, .0002, .0003])+G(mr(ck), .024)*np.array([.0003, 0, -.0003])+G(MOUTH_CORNER, .012)*np.array([0, .0002, .0006])+G(mr(MOUTH_CORNER), .012)*np.array([-.0002, 0, -.0002])+G(h2w([.006, -.49, .468]), .012)*np.array([.0004, 0, .0002])+G(h2w([.022, -.45, .570]), .012)*np.array([0, 0, .0004])); PP = PP+D_; print('左右差 最大 %.2f mm' % (np.linalg.norm(D_, axis=1).max()*1e3))
-ASYM = '--sym' not in sys.argv
 body = mesh_obj('body', PP, FF); me = body.data
 for nm in ('CatSkin', 'CatMouth'): me.materials.append(bpy.data.materials.new(nm))
 me.polygons.foreach_set('material_index', MT)

@@ -1,13 +1,12 @@
 """クリップの数値検査（焼き込み済み npz と実メッシュで）。 python qa/check_clips.py [--proxy] [--dir build/clips] [名前...]
 体の作りから見た検査は check_anatomy.py。項目: 接地中の足滑り(mm/コマの最大と、1接地あたりの総ずれ)、床へのめり込み(メッシュの最低点)、ループのつながり(位置・速さの差)、関節の可動域超過、急な動き(躍度の突出)。結果は qa/clip_report.json。"""
-import sys,os,json,numpy as np; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); import check_anatomy as AN; B=os.path.join(HERE,'..','build'); av=sys.argv[1:]; PX='proxy_' if '--proxy' in av or not os.path.exists(os.path.join(B,'skin.npz')) else ''
+import sys,os,json,numpy as np; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); import check_anatomy as AN; from check_anatomy import ang; B=os.path.join(HERE,'..','build'); av=sys.argv[1:]; PX='proxy_' if '--proxy' in av or not os.path.exists(os.path.join(B,'skin.npz')) else ''
 if '--dir' in av: D=av[av.index('--dir')+1]; BD=os.path.dirname(os.path.abspath(D)); PX='proxy_' if os.path.basename(os.path.abspath(D)).startswith('proxy_') else ''
 else: BD=B; D=os.path.join(B,PX+'clips')
 SK=json.load(open(os.path.join(BD,PX+'skeleton.json'))); 
 # 関節の角度の限界（度・伸びきり180）。ネコの整形外科の計測値の目安（肩32-163, 肘22-163, 股33-164, 膝24-168, 飛節22-167）に、骨の軸と皮膚上の計測点の違いとして 4〜9 度の余裕を足したもの
 LIM=dict(elbow=(18,170),knee=(18,174),hock=(16,175),shoulder=(24,170),hip=(24,172))
 FLOOR=('','bowl','water','sand','rub','rubR')                                 # 床に立ったままの動き（壁や縁に掴まる物は、滑りと床を見ない）
-def ang(a,b,c): u=a-b; v=c-b; return np.degrees(np.arccos(np.clip((u*v).sum(-1)/np.linalg.norm(u,axis=-1)/np.linalg.norm(v,axis=-1),-1,1)))
 def run(nm):
     d=np.load(os.path.join(D,nm+'.npz')); names=[str(x) for x in d['names']]; P=d['P'].astype(float); R=d['R'].astype(float); n=len(P); ix={k:i for i,k in enumerate(names)}; loop=bool(d['loop']); H={k:np.array(v[1]) for k,v in SK.items()}; T={k:np.array(v[2]) for k,v in SK.items()}; out=dict(name=nm,frames=n-1,sec=round((n-1)/60,2),loop=loop,extra=bool(d['extra']),ja=str(d['ja'])); er=json.loads(str(d['err']))
     pl=d['plant']; vg=float(d['speed'])/60; prop=str(d['prop'])

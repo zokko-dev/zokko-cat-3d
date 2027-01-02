@@ -6,7 +6,7 @@ shade() はブラウザ版（TSL）と UE の材質へそのまま書き写す�
 import sys, os, json, math, glob, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 ss = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a), 0, 1)); dot = lambda a, b: (a*b).sum(-1, keepdims=True); unit = lambda a: a/np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9); mix = lambda a, b, w: a+(b-a)*w
-to_lin = lambda c: np.where(c <= .04045, c/12.92, ((np.maximum(c, 0)+.055)/1.055)**2.4); to_srgb = lambda c: np.where(c <= .0031308, c*12.92, 1.055*np.maximum(c, 1e-9)**(1/2.4)-.055)
+to_srgb = lambda c: np.where(c <= .0031308, c*12.92, 1.055*np.maximum(c, 1e-9)**(1/2.4)-.055)
 
 # ============================================================ 陰影の値（作業は全部リニア）
 STYLE = dict(

@@ -10,6 +10,15 @@ T0 = time.time(); log = lambda *a: print(f'[{time.time()-T0:4.1f}s]', *a, flush=
 def normals(v, f):
     c = np.cross(v[f[:, 1]]-v[f[:, 0]], v[f[:, 2]]-v[f[:, 0]]); n = np.stack([np.bincount(f.ravel(), np.repeat(c[:, i], 3), len(v)) for i in range(3)], 1); return unit(n), np.linalg.norm(c, axis=1)/2
 
+def raster(uv, S):
+    """uv（面の角ごと）を一辺 S の絵に置いたとき、各画素がどの三角形のどこか。(三角形番号, 重心座標)。外は -1"""
+    I = np.full((S, S), -1, 'i4'); W = np.zeros((S, S, 2), 'f4'); P = np.stack([uv[..., 0]*S-.5, (1-uv[..., 1])*S-.5], -1); lo, hi = np.floor(P.min(1)).astype(int).clip(0, S-1), np.ceil(P.max(1)).astype(int).clip(0, S-1)
+    for i in range(len(P)):
+        a, b, c = P[i]; x0, y0 = lo[i]; x1, y1 = hi[i]+1; de = (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1])
+        if abs(de) < 1e-9: continue
+        X, Y = np.arange(x0, x1)-a[0], (np.arange(y0, y1)-a[1])[:, None]; u = (X*(c[1]-a[1])-Y*(c[0]-a[0]))/de; w = (Y*(b[0]-a[0])-X*(b[1]-a[1]))/de; k = (u >= -.002)&(w >= -.002)&(u+w <= 1.002); s = I[y0:y1, x0:x1]; s[k] = i; W[y0:y1, x0:x1][k] = np.stack([u, w], -1)[k]
+    return I, W
+
 class Field:
     """毛の性質を代表点（約5万）で計算し、隣どうしでならしてから、任意の点へ補間する"""
     def __init__(s, v, n, m=52000, rng=np.random.default_rng(3)):

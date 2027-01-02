@@ -1,4 +1,4 @@
-"""型付き配列を並べた 1 つのファイル（.bin）と、その目次（.json）。読む側は src/cat/CatAssets.ts の Pack"""
+"""型付き配列を並べた 1 つのファイル（.bin）と、その目次（.json）。読む側は src/cat/unpack.ts の Pack"""
 import os, json
 import numpy as np
 

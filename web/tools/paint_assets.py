@@ -5,11 +5,12 @@ python paint_assets.py KIJI_DIR MESH_DIR OUT_DIR    KIJI_DIR には build/64_tuf
   paint_mask   R=縞  G=キジ白の白  B=毛色で変わらない所（鼻・肉球・目の縁・口・耳の中）
   paint_surface R=遮蔽 G=粗さ B=一筆ごとの乱数 ／ paint_normal 接空間 ／ paint_eye 虹彩
 paint.bin は毛束の網目。束は「どこで切っても体じゅうに散らばる」順に並べてあり、先頭から描く数を減らすだけで遠景用になる。"""
-import sys, os, json, re
+import sys, os, json
 import numpy as np
 SRC, MESH, OUT = map(os.path.abspath, sys.argv[1:4])
 sys.path[:0] = [SRC + '/scripts', os.path.dirname(os.path.abspath(__file__))]
-import face, lm
+import importlib, face, lm
+from lm import ss
 from pack import Pack, unpack
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
@@ -18,7 +19,6 @@ from scipy.spatial import cKDTree
 AX = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
 turn = lambda a: np.asarray(a, float) @ AX.T
 unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
-ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 z, surf = np.load(SRC + '/build/64_tufts.npz'), np.load(SRC + '/build/surf.npz')
 meta, body = unpack(MESH + '/mesh'); names = [b['name'] for b in json.load(open(MESH + '/skeleton.json'))['bones']]
 V0 = turn(surf['v']); S = lm.SCALE
@@ -81,9 +81,8 @@ def avif(name, a, q=88): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u
 im = lambda n: np.asarray(Image.open(f'{SRC}/textures/paint/T_KijiP_{n}.png').convert('RGB')) / 255.
 old = lambda n, i, s: np.asarray(Image.open(f'{MESH}/{n}.avif').convert('RGB').resize((s, s), Image.BICUBIC))[..., i] / 255.
 C, K, B, O = im('BaseColor'), im('Mask'), im('Brush'), im('ORM'); Z = len(C); live = C.max(-1) > .02
-# 絵の具の表を 63_paint.py から読み、一筆ごとの色を「どの絵の具の、どの濃さか」へ戻す
-src = open(SRC + '/scripts/63_paint.py').read(); PAL = {k: np.array(re.findall(r'rgb\((\d+), (\d+), (\d+)\)', re.search(rf'\b{k}=\[(.*?)\]', src).group(1)), float) / 255 for k in ('tan', 'pale', 'rust', 'dark', 'white', 'pink')}; assert all(len(a) == 4 for a in PAL.values()), '63_paint.py の PAL の形が変わった'
-def pal(k, t): x = np.clip(t, 0, 1) * 3; i = np.minimum(x.astype(int), 2); g = x - i; g = g + (ss(.15, .85, g) - g) * .7; return PAL[k][i] * (1 - g[:, None]) + PAL[k][i + 1] * g[:, None]
+# 63_paint.py の絵の具の表を引き、一筆ごとの色を「どの絵の具の、どの濃さか」へ戻す
+pal = importlib.import_module('63_paint').pal
 t = np.linspace(0, 1, 96); mix = lambda a, b, w: a + (b - a) * w; rows = []                                               # [色, 濃淡, 淡い, 赤茶, 種類(0 地 1 縞 2 白 3 耳の中)]
 for L in np.linspace(0, .85, 7):
     for R in np.linspace(0, .9, 7): rows.append((mix(mix(pal('tan', t), pal('pale', t), L), pal('rust', t), R), t, L, R, 0))

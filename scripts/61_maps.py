@@ -6,15 +6,7 @@ import sys, os, time; H = os.path.dirname(os.path.abspath(__file__)); sys.path.i
 from PIL import Image; from scipy.ndimage import distance_transform_edt as edt, map_coordinates, gaussian_filter as G; from scipy.spatial import cKDTree
 gr = importlib.import_module('70_groom'); unit, dot = gr.unit, gr.dot; S = int(sys.argv[1]) if len(sys.argv) > 1 else 4096; Q = S//2; B = os.environ.get('KB', H+'/../build/'); O = os.environ.get('KO', H+'/../textures/'); T0 = time.time(); log = lambda *a: print(f'[{time.time()-T0:4.1f}s]', *a, flush=True)
 d = np.load(B+'surf.npz'); v, n, f, uv, tan, mat = (d[k] for k in ('v', 'n', 'f', 'uv', 'tan', 'mat')); mats = [{'CatMouth': 'mouth', 'CatSkin': 'skin'}.get(str(x), str(x)) for x in d['mats']]
-def raster(S):
-    """各画素がどの三角形のどこか。(三角形番号, 重心座標)。外は -1"""
-    I = np.full((S, S), -1, 'i4'); W = np.zeros((S, S, 2), 'f4'); P = np.stack([uv[..., 0]*S-.5, (1-uv[..., 1])*S-.5], -1); lo, hi = np.floor(P.min(1)).astype(int).clip(0, S-1), np.ceil(P.max(1)).astype(int).clip(0, S-1)
-    for i in range(len(P)):
-        a, b, c = P[i]; x0, y0 = lo[i]; x1, y1 = hi[i]+1; de = (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1])
-        if abs(de) < 1e-9: continue
-        X, Y = np.arange(x0, x1)-a[0], (np.arange(y0, y1)-a[1])[:, None]; u = (X*(c[1]-a[1])-Y*(c[0]-a[0]))/de; w = (Y*(b[0]-a[0])-X*(b[1]-a[1]))/de; k = (u >= -.002)&(w >= -.002)&(u+w <= 1.002); s = I[y0:y1, x0:x1]; s[k] = i; W[y0:y1, x0:x1][k] = np.stack([u, w], -1)[k]
-    return I, W
-I, W = raster(Q); M = I >= 0; t = I[M]; w = W[M]; w = np.c_[1-w.sum(1), w]; at = lambda A: np.einsum('ij,ijk->ik', w, A[f[t]]); p, N = at(v).astype(float), unit(at(n).astype(float)); T = np.einsum('ij,ijk->ik', w, tan[t]); sg = np.sign(T[:, 3:]); T = unit(T[:, :3]-N*dot(T[:, :3], N)); Bt = np.cross(N, T)*sg; log('画素', M.sum(), '埋まり', round(M.mean(), 3))
+I, W = gr.raster(uv, Q); M = I >= 0; t = I[M]; w = W[M]; w = np.c_[1-w.sum(1), w]; at = lambda A: np.einsum('ij,ijk->ik', w, A[f[t]]); p, N = at(v).astype(float), unit(at(n).astype(float)); T = np.einsum('ij,ijk->ik', w, tan[t]); sg = np.sign(T[:, 3:]); T = unit(T[:, :3]-N*dot(T[:, :3], N)); Bt = np.cross(N, T)*sg; log('画素', M.sum(), '埋まり', round(M.mean(), 3))
 r = coat.regions(p, N); g = coat.pattern(p, N, r); F = gr.Field(v.astype(float), n.astype(float)); D, L, A = F(p, N); ei = r['earin']; name = np.array(mats)[mat[t]]; bare = np.clip(np.maximum.reduce([r['nose'], r['pad'], ss(.0016, .0004, r['eye']), ss(.0013, .0004, np.abs(r['mouth'])), d['ban'][f[t]].max(1)*1., np.isin(name, ['mouth'])*1.]), 0, 1); hairy = (1-bare)*(1-.75*ei); log('柄')
 img = lambda A, fill=0.: (lambda Z: (Z.__setitem__(M, A), Z)[1])(np.full((Q, Q)+A.shape[1:], fill, 'f4'))
 # ---- 毛筋: ランダムな点を毛の向きに引き延ばす

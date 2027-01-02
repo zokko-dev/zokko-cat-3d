@@ -83,7 +83,7 @@ def _(t):
     look=ss(.03,.40,u); c=ss(T1-.17,T2-.08,u); hy=m2q(q2m(W['hd_q'])@Rz(62*look*(1-c))@Rx(-6*look*(1-c))); follow_head(C,(.010*look*(1-b),0,-.006)); C['hd_q']=tw(hy,c,B['hd_q']); C['hd_p']=W['hd_p']+(C['hd_p']-W['hd_p'])*ss(0,.30,u); C['hd_p']=C['hd_p']+(B['hd_p']-C['hd_p'])*ss(T2-.06,T2+.08,u); hold_head(C)
     C['tail_e']=W['tail_e']+(B['tail_e']-W['tail_e'])*ss(T1-.05,T2,u); C['tail_a']=B['tail_a']*a; C['tail_q']=E(0,180*ss(T1,T2+.05,u)); C['ground']=0.; C['root_p'],C['root_q']=B['root_p'],B['root_q']; C['eye']=V(12*ss(0,.07,u)*(1-ss(.3,.5,u)),0); k=ss(0,.2,u); ears(C,-6*k,6*k); C['pup']+=.2*k; return blinks(C,u,[.10],.8)
 LED=V(0,WALL_Y,TOP)
-def hang(sw=0.):
+def hang():
     C=stand(); C['che_q']=E(-84); C['pel_q']=E(-88); C['che_p']=LED+V(0,.186,-.372); C['pel_p']=LED+V(0,.194,-.656); C['hd_q']=E(-40); C['hd_p']=LED+V(0,.140,-.210); hold_head(C)
     for s in S: C['fp'+s]=LED+V(.064*G[s],-.030,.020); C['f_q'+s]=E(0,-4*G[s]); C['hp'+s]=-58; C['fclaw'+s]=1.; C['splay'+s]=11; C['elb'+s]=14; C['bp'+s]=LED+V(.080*G[s],.024,-.750); C['b_q'+s]=E(-90); C['mp'+s]=-6; C['hclaw'+s]=.9; C['knee'+s]=6
     C['ground']=0.; return tail(C,HANGT)
@@ -110,7 +110,7 @@ def rear():
     C=std(); C['pel_p']=V(0,.050+PS,.250); C['pel_q']=E(-50); C['che_p']=V(0,-.112+PS,.468); C['che_q']=E(-58); follow_head(C,(0,-.010,-.002),.75); C['hd_q']=E(-12)
     for s in S: C['bp'+s]=V(.088*G[s],.052+PS,.022); C['b_q'+s]=E(0,8*G[s]); C['mp'+s]=-26; C['knee'+s]=12; C['hclaw'+s]=.4; C['fp'+s]=V(.050*G[s],POST_Y+.020,.680); C['f_q'+s]=E(-90); C['hp'+s]=-16; C['fclaw'+s]=1.; C['splay'+s]=9; C['elb'+s]=16
     return tail(C,[-26,-20,2,20,30,34,38,42])
-def rake(C,t,top,A,n,up,kf='fp'):
+def rake(C,t,A,n,up):
     """片方ずつ引っかく。n:面から離れる向き, up:爪を伸ばす向き"""
     for s,o in(('_l',0.),('_r',.5)):
         f=(t+o)%1
@@ -120,7 +120,7 @@ def rake(C,t,top,A,n,up,kf='fp'):
     return C
 @clip('Scratch_Post',24,True,prop='post',ja='爪とぎ（柱）',stiff=1.5)
 def _(t):
-    C=rear(); rake(C,t,0,.058,V(0,1,0),V(0,0,1)); d=cos(t-.05); add(C,che_p=(.010*d,.004*sin(2*t),-.007*cos(2*t-.2)),pel_p=(-.006*d,.004*sin(2*t),-.003*cos(2*t-.2))); C['che_q']=qmul(m2q(Ry(-7*d)),C['che_q']); follow_head(C,(.004*d,-.010,-.002),.75); C['hd_q']=E(-12+3*sin(2*t),4*d,0); wag(C,t,6,.07,5); C['blink_l']=C['blink_r']=.22; return ears(C,-10,-12)
+    C=rear(); rake(C,t,.058,V(0,1,0),V(0,0,1)); d=cos(t-.05); add(C,che_p=(.010*d,.004*sin(2*t),-.007*cos(2*t-.2)),pel_p=(-.006*d,.004*sin(2*t),-.003*cos(2*t-.2))); C['che_q']=qmul(m2q(Ry(-7*d)),C['che_q']); follow_head(C,(.004*d,-.010,-.002),.75); C['hd_q']=E(-12+3*sin(2*t),4*d,0); wag(C,t,6,.07,5); C['blink_l']=C['blink_r']=.22; return ears(C,-10,-12)
 def _rp0(): return CL['Scratch_Post']['fn'](0.)
 def _reach(u,T):
     """立ち姿から柱へ。体が先に起き、前足は体の前の低い所を通って片方ずつ掛かる。T=（起き始め, 起き終わり）"""
@@ -137,7 +137,7 @@ def _(t): u=t*1.2; C=_reach(1.22*(1-ss(0,.98,u)**.92),(.26,1.22)); add(C,che_p=(
 def _(t):
     C=std(); C['pel_p']=V(0,.112,.398); C['pel_q']=E(13); C['che_p']=V(0,-.140,.276); C['che_q']=E(17); C['hd_p']=V(0,-.330,.340); C['hd_q']=E(4); hold_head(C)
     for s in S: C['fp'+s]=V(.056*G[s],-.455,.021); C['hp'+s]=-34; C['splay'+s]=8; C['elb'+s]=10; C['mp'+s]=4; C['bp'+s]=mx(HB0,s)+V(0,.016,0); C['hclaw'+s]=.4
-    rake(C,t,0,.052,V(0,0,1),V(0,-1,0)); d=cos(t-.05); add(C,che_p=(.010*d,.007*sin(2*t),.003*cos(2*t)),pel_p=(-.006*d,.004*sin(2*t),0),hd_p=(.005*d,.006*sin(2*t),0)); C['che_q']=qmul(C['che_q'],E(0,5*d,3*d)); tail(C,[44,50,44,30,20,20,28,36]); wag(C,t,7,.07,4); C['blink_l']=C['blink_r']=.2; return ears(C,-6,-8)
+    rake(C,t,.052,V(0,0,1),V(0,-1,0)); d=cos(t-.05); add(C,che_p=(.010*d,.007*sin(2*t),.003*cos(2*t)),pel_p=(-.006*d,.004*sin(2*t),0),hd_p=(.005*d,.006*sin(2*t),0)); C['che_q']=qmul(C['che_q'],E(0,5*d,3*d)); tail(C,[44,50,44,30,20,20,28,36]); wag(C,t,7,.07,4); C['blink_l']=C['blink_r']=.2; return ears(C,-6,-8)
 # ============================================================ 毛づくろい
 def fdir(v): return m2q(align(T['foot_l']-H['foot_l'],np.asarray(v,float)))      # 甲を v の向きへ伸ばす
 def lick(C,ph,amp=1.,nod=7,curl=(30,-48)):

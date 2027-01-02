@@ -2,7 +2,7 @@
 import numpy as np; from catpose import *
 sin=lambda x:np.sin(2*np.pi*x); cos=lambda x:np.cos(2*np.pi*x)
 def ss(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
-def bump(x,c,w): u=np.clip(1-abs(x-c)/w,0,1); return u*u*(3-2*u)
+def bump(x,c,w): u=np.clip(1-abs(x-c)/w,0,1); return u*u*(3-2*u)        # c を中心とする山
 STAG={'fp_l':-.016,'fp_r':.014,'bp_l':.020,'bp_r':-.026}
 TAILG=np.array([-24,-44,-54,-46,-26,-2,18,32.])                            # 歩くときの尾の基準。立ち止まると std() の力の抜けた S 字に戻る
 FBK=.060                                                             # 立ち姿で前足を静止姿勢より後ろへ引く量
