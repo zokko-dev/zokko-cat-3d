@@ -1,5 +1,6 @@
 /** 絵画調のときの舞台。床・壁・置き物を、同じ形と同じ光のまま、少しだけ絵の具の塗りへ寄せる。初めて絵画調を選んだときに読み込む。 */
 import * as THREE from 'three/webgpu';
+import { precompile } from '../cat/CatGeometry';
 import { PaintMaterial } from '../cat/CatPaint';
 import { T, type N } from '../cat/tsl';
 import type { Light } from './Light';
@@ -52,7 +53,7 @@ export class StagePaint {
       copy.frustumCulled = false;
       group.add(copy);
     }
-    await renderer.compileAsync(group, camera, stage.scene);
+    await precompile(renderer, group, camera, stage.scene);
   }
   /** 時間帯に合わせて階調を決める */
   grade(light: Light): void {

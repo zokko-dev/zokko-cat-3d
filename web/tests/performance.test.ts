@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { BufferGeometry, InstancedBufferGeometry, MeshBasicMaterial, PerspectiveCamera, Skeleton } from 'three';
+import { BufferGeometry, Color, Group, InstancedBufferGeometry, MeshBasicMaterial, PerspectiveCamera, Scene, Skeleton } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { loadMotion } from '../src/cat/CatAnimation.ts';
 import { loadAssets, loadBody } from '../src/cat/CatAssets.ts';
-import { attr, setCorrections, skinFor } from '../src/cat/CatGeometry.ts';
+import { attr, precompile, setCorrections, skinFor } from '../src/cat/CatGeometry.ts';
 import { PausedFrame } from '../src/viewer/PausedFrame.ts';
 
 test('絵画調の体は写実専用の素材を読まず、写実に切り替えても読み直さない', async () => {
@@ -83,4 +84,14 @@ test('2 匹の動きはまとめて読み、失敗したときだけ取り直す
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('材質を先に作るときは背景を含めず、頼んだ後は元に戻す（含めると、WebGL 2 で読み込みが終わらないことがある）', async () => {
+  const scene = Object.assign(new Scene(), { backgroundNode: { isNode: true } }), color = (scene.background = new Color()), { backgroundNode } = scene, seen: unknown[] = [];
+  const renderer = { compileAsync: async () => void seen.push(scene.background, scene.backgroundNode) } as unknown as WebGPURenderer;
+  const job = precompile(renderer, new Group(), new PerspectiveCamera(), scene);
+  expect(seen).toEqual([null, null]);
+  expect(scene.background).toBe(color);
+  expect(scene.backgroundNode).toBe(backgroundNode);
+  await job;
 });

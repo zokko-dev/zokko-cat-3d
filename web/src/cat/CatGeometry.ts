@@ -1,5 +1,5 @@
 /** 素材の配列から描画の網目を作る。どの画風（CatModel, CatPaint, CatLite）も使う。 */
-import { BufferAttribute, BufferGeometry, DetachedBindMode, InstancedBufferGeometry, Matrix4, PerspectiveCamera, SkinnedMesh, Sphere, Vector3, type Material, type Object3D, type Scene, type Skeleton } from 'three';
+import { BufferAttribute, BufferGeometry, DetachedBindMode, InstancedBufferGeometry, Matrix4, PerspectiveCamera, SkinnedMesh, Sphere, Vector3, type Camera, type Material, type Object3D, type Scene, type Skeleton } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { BodyAssets } from './CatAssets';
 
@@ -168,13 +168,26 @@ export function eyeballs(rings = 14, around = 32): BufferGeometry {
   return g;
 }
 
+/**
+ * object の材質を、scene の光と霧の条件で先に作っておく。背景（奥の壁）は含めない。
+ * three は頼まれるたびに背景も一緒に作るが、背景の材質は、初めて組み立てた後にもう一度作り直しになる。続けて頼むと作りかけの物が捨てられ、
+ * WebGL 2 では、捨てた物が出来上がるのを永久に待ってしまう。
+ */
+export function precompile(renderer: WebGPURenderer, object: Object3D, camera: Camera, scene: Scene): Promise<void> {
+  const s = scene as Scene & { backgroundNode?: unknown }, { background, backgroundNode } = s;
+  s.background = s.backgroundNode = null;
+  const job = renderer.compileAsync(object, camera, scene);                                          // 描く物の一覧は、呼んだ時点で決まる
+  s.background = background;
+  s.backgroundNode = backgroundNode;
+  return job;
+}
 /** 描く物の材質を、1 つずつ先に作っておく。まとめて作ると画面が止まるので、間に 1 コマ以上はさむ。見えるかどうかは変えない */
 export async function warm(renderer: WebGPURenderer, group: Object3D, all: readonly Object3D[], scene: Scene): Promise<void> {
   const camera = new PerspectiveCamera(40, 1.5, 0.05, 50), seen = all.map((o) => o.visible), jobs: Promise<void>[] = [], shown = group.visible;
   for (const o of all) {
     all.forEach((x) => (x.visible = x === o));
     group.visible = true;
-    jobs.push(renderer.compileAsync(group, camera, scene));                                         // 描く物の一覧は、呼んだ時点で決まる
+    jobs.push(precompile(renderer, group, camera, scene));
     group.visible = shown;
     all.forEach((x, i) => (x.visible = seen[i]));
     await breath();
