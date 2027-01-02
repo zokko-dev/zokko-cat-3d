@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ease } from '../cat/CatMath';
 import { T, type N } from '../cat/tsl';
 import type { Ground, World } from '../cat/types';
-import { CARTON, DISHES, FILL, FOOT, HIGH, LANDING, LOW, PLATFORMS, POST, RAMP, SOLIDS, SPOTS, STAIRS, TRAY, blocked, collide, fitDishes, ground, type Solid } from './Solids';
+import { BLOCK_STEPS, CARTON, DISHES, FILL, FOOT, HIGH, LANDING, LOW, PLATFORMS, POST, PushBox, RAMP, SOLIDS, SPOTS, STAIRS, TRAY, blocked, collide, fitDishes, ground, type Solid } from './Solids';
 import { floorRadiance, type Light } from './Light';
 
 const { Fn, If, Loop, atan, float, fog, int, vec2, vec3, max, min, mix, rangeFogFactor, smoothstep, texture, time, transformNormalToView, uniform, uniformArray, uv, cameraPosition, positionWorld, positionWorldDirection, positionGeometry, normalWorld, normalLocal, mx_noise_float, mx_fractal_noise_float } = T;
@@ -33,6 +33,9 @@ export class Stage implements World {
 
   /** 置き物の網目。絵画調では StagePaint.ts が材質を取り替える */
   readonly props = new THREE.Group();
+  /** 当たり判定の実演用。床の段ボールと形・材質を共有する。 */
+  readonly box = new PushBox();
+  private carton!: THREE.Mesh;
   private readonly shown = uniform(1);
   /** 材質の名前 → それを使う置き物 */
   private readonly made = new Map<string, Solid[]>();
@@ -222,11 +225,16 @@ export class Stage implements World {
       mesh.castShadow = mesh.receiveShadow = true;
       this.props.add(mesh);
       this.made.set(material.name, [...(this.made.get(material.name) ?? []), s]);
+      return mesh;
     };
     const block = (s: Solid) => new RoundedBoxGeometry(s.hx * 2, s.y1, s.hz * 2, 3, Math.min(0.006, s.y1 * 0.2));
-    for (const s of [...STAIRS, LANDING, ...PLATFORMS]) add(s, block(s), wood, s.y1 / 2);
+    for (const s of [...STAIRS, LANDING, ...PLATFORMS, ...BLOCK_STEPS]) add(s, block(s), wood, s.y1 / 2);
     for (const s of [LOW, FOOT]) add(s, block(s), ply, s.y1 / 2);
-    add(CARTON, block(CARTON), carton, CARTON.y1 / 2);
+    this.carton = add(CARTON, block(CARTON), carton, CARTON.y1 / 2).clone();
+    this.carton.scale.setScalar(this.box.scale);
+    this.carton.rotation.y = 0;
+    this.carton.position.set(this.box.x, this.box.shelf.y1 + this.box.height / 2, this.box.shelf.z);
+    this.props.add(this.carton);
     // ご飯と水。器・中身とも、中心の床を原点に作る
     const china = this.prop('china', mix(vec3(0.74, 0.73, 0.7), vec3(0.2, 0.27, 0.34), marks().band), float(0.22));
     for (const [i, [body, stuff]] of ([[bowl(), [kibble(), this.kibble()]], [bowl(), [pond(), this.water()]]] as const).entries()) {
@@ -245,6 +253,7 @@ export class Stage implements World {
 
   /** 器を、猫の大きさに合わせる */
   fit(scale: number): void {
+    this.carton.position.x = this.box.x;
     if (this.dishSize.value === scale) return;
     this.dishSize.value = scale;
     fitDishes(scale);

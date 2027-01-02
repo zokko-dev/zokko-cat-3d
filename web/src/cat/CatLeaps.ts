@@ -1,6 +1,7 @@
 /** 跳び方ごとの違い。共通の流れは CatJump.ts の Flight にあり、ここでは、速さの決め方・重心の道筋・足の運びのうち、変わる所だけを書く。
  *
  *  Running    走りながら
+ *  Righting   逆さから空中で身を返して着地
  *  Descending 沈んで前へ出て、段の下へ跳び降りる
  *  Lowering   縁から前足を下ろし、胸から降りる
  *  Sprung     溜めた脚で蹴る（下の 6 つの土台）
@@ -13,13 +14,15 @@
 import { Quaternion, Vector3 } from 'three';
 import { KS, SCALE, SIGN, type Ctl } from './CatSkeleton.ts';
 import { type Body, CARRY, DOWN, Flight, GRAVITY, HOP, type JumpPlan, type Poses, type Spring, type Stepping, TAILS, herm } from './CatJump.ts';
-import { RAD, bump, clamp, euler, lerp, rotZ, smooth, track } from './CatMath.ts';
+import { RAD, bump, clamp, euler, lerp, rotY, rotZ, smooth, track } from './CatMath.ts';
+import { landingTail, twistForDrop } from './CatRighting.ts';
 
 /** 計画に合う跳び方を選んで始める */
 export function takeoff(body: Body, plan: JumpPlan): Flight {
   return choose(body, plan).begin();
 }
 function choose(body: Body, p: JumpPlan): Flight {
+  if (p.inverted || p.shove) return new Righting(body, p);
   switch (p.spring?.kind) {
     case undefined:
       return p.run ? new Running(body, p) : p.advance !== undefined ? new Lowering(body, p) : new Descending(body, p);
@@ -40,6 +43,83 @@ const _p = new Vector3(),
   _q = new Quaternion(),
   _o = new Vector3(),
   _r = new Quaternion();
+
+// ================================================================ 逆さからの着地
+/** 空中の姿勢は CatRighting。ここでは放す瞬間と、回り終えてからの四肢と胴を決める。 */
+class Righting extends Flight {
+  override get adjustable() {
+    return false;
+  }
+  protected override readonly grounded = [1, 0] as const;
+  protected aim() {
+    const { mid } = this.body.trunk;
+    this.far = 0;
+    this.t0 = this.t1 = this.plan.shove?.slide ?? 0.16;
+    this.tk.copy(mid);
+    this.ld.set(0, mid.y, this.plan.rise + mid.z + 0.018);
+    this.t2 = this.t1 + Math.sqrt((2 * (this.tk.z - this.ld.z)) / GRAVITY);
+    this.vl = -GRAVITY * (this.t2 - this.t1);
+    this.end = this.t2 + 0.8;
+  }
+  protected crouch() {
+    this.com.copy(this.tk);
+  }
+  protected push() {}
+  protected override root(u: number) {
+    const a = Math.max(0, u - this.t1), b = this.air - 0.05;
+    return a < b ? -0.5 * GRAVITY * a * a : herm(-0.5 * GRAVITY * b * b, -GRAVITY * b, this.plan.rise, 0, 0.07, a - b);
+  }
+  protected settle(u: number) {
+    const a = u - this.t2,
+      rest = this.plan.rise + this.stand,
+      low = rest - 0.123,
+      brake = (2.85 * (this.ld.z - low)) / -this.vl;
+    this.com.set(0, this.ld.y - 0.027 * smooth(0, 0.14, a) * (1 - smooth(0.14, 0.45, a)),
+      a < brake ? herm(this.ld.z, this.vl, low, 0, brake, a) : lerp(low, rest, smooth(0.12, 0.54, a)));
+  }
+  protected shape(): Poses {
+    const t = this.t2;
+    return {
+      phi: [0, 14, t - 0.018, 14, t + 0.095, -2, t + 0.36, 1],
+      kap: [0, 9, t, 9, t + 0.11, 27, t + 0.46, 0],
+      nose: [0, 17, t, 17, t + 0.09, 3, t + 0.28, -4, t + 0.55, 2],
+    };
+  }
+  protected override tail(u: number, i: number, rest: number) {
+    return landingTail(this, u, i, rest);
+  }
+  protected foreTimes(s: number) {
+    return [-0.2, this.t2 + 0.009 * s] as const;
+  }
+  protected hindTimes(s: number) {
+    return [-0.2, this.t2 + 0.07 + 0.012 * (1 - s)] as const;
+  }
+  protected override arrive(u: number, land: number, fore: boolean) {
+    // 真下へ落ちる前脚は、床が近づくまで肩からの長さを保つ。
+    return fore ? smooth(land - 0.075, land, u) : super.arrive(u, land, fore);
+  }
+  protected override foreAir(s: number, _u: number, _leave: number, _land: number, p: Vector3, q: Quaternion) {
+    this.body.shoulderAt(p, s);
+    p.y -= 0.045;
+    euler(q, 12);
+  }
+  protected override foreEnd(p: Vector3, _q: Quaternion, s: number, u: number, land: number) {
+    // 前足を床まで引き伸ばさず、肉球が着く直前に足先の落下を止めて肘に荷重を移す。
+    const reach = this.com.z - this.ld.z - 0.015 + 0.022 * s, width = 0.058;
+    if (u < land + 0.02) p.z = this.plan.rise + this.body.fore.z + (reach > width ? reach : Math.max(0, reach + width) ** 2 / (4 * width));
+  }
+  protected override hindAir(s: number, _u: number, _land: number, p: Vector3, q: Quaternion) {
+    this.body.hipAt(p, s, 0.04);
+    p.z -= 0.267;
+    euler(q, 10);
+  }
+  protected override stride() {
+    return 0;
+  }
+  protected override hindSpot(p: Vector3) {
+    p.y = this.body.hind.y;
+  }
+}
 
 // ================================================================ 走りながら
 /** 蹴る長さ（秒） */
@@ -294,7 +374,10 @@ class Lowering extends Descending {
   }
   protected override tail(u: number, i: number, rest: number) {
     const { t0, t2, end } = this;
-    return track(u, [0, rest, t0, TAILS[2][i] * 0.4, t2 + 0.16, LIFT[i], t2 + 0.33, LIFT[i], end, rest]);
+    const clear = twistForDrop(-this.plan.rise);
+    const high = track(u, [0, rest, t0, TAILS[2][i] * 0.4, lerp(t2 + 0.16, this.t1 + 0.12, smooth(0.63, 1, -this.plan.rise * SCALE)), LIFT[i], t2 + 0.33, LIFT[i], end, rest]);
+    // 腰が縁から十分に離れてから、着地の振りへ移る。
+    return lerp(high, landingTail(this, u, i, rest), clear * smooth(this.t1 + 0.09, this.mid + 0.015, u));
   }
   /** 指が角を回るまでは足裏を守る。離れたあとは腰や肩と一緒に下ろす */
   protected override overEdge(p: Vector3, sole: number, lift: number, tip: number) {
@@ -1105,6 +1188,14 @@ class Clawing extends Sprung {
 
 // ---------------------------------------------------------------- 手を離す
 class Falling extends Sprung {
+  /** 壁際では爪先が壁を避ける軌道を保ったまま、肩と腰を順に返す。 */
+  protected override brace(u: number) {
+    const t = u / this.t2, k = twistForDrop(this.tk.z - this.ld.z),
+      T = this.body.trunk;
+    T.qc.multiply(rotY(_q, 19 * k * bump(t, 0.4, 0.33)));
+    T.qp.multiply(rotY(_q, -25 * k * bump(t, 0.55, 0.38)));
+    T.arc(this.com);
+  }
   /** 壁を蹴って縁へ跳んだときの、脚の傾き。足の力が、そのときの形から抜けていく */ protected override lean = leaning(LOWEST);
   protected override readonly margin = 0.08;
   protected override readonly overTop = false;

@@ -11,6 +11,7 @@ import { Orbit, VIEWS, type FocusId, type ViewId } from './Orbit';
 import { AimMark } from './AimMark';
 import { PausedFrame } from './PausedFrame';
 import { Stage } from './Stage';
+import { BLOCK_STEPS } from './Solids';
 import type { StagePaint } from './StagePaint';
 
 /** 速さ (m/s)。走り続けて RUSH 秒たつと全力になる */
@@ -63,6 +64,7 @@ export class CatViewer {
   private widen = 0;
   /** 前足を高く上げている度合い 0-1 */
   private tall = 0;
+  private tailLift = 0;
   private readonly there = new THREE.Vector3();
   private lookLeft = 0;
   private last = 0;
@@ -200,7 +202,8 @@ export class CatViewer {
   frame(dt: number): void {
     this.steer(dt);
     this.advance(dt);
-    this.orbit.update(dt);
+    // 上空から始まる動きと急な降下では、追従の遅れで着地が画面の下へ外れるのを防ぐ。
+    this.orbit.update(dt, this.cat.debug.gait === 'jump');
     const revision = this.cat.model.visualVersion;
     if (!this.cat.debug.paused || this.marker.visible || this.aim.group.visible) this.pausedFrame.invalidate();
     else if (!this.pausedFrame.needsDraw(this.orbit.camera, revision + this.debug.version)) return;
@@ -238,10 +241,39 @@ export class CatViewer {
 
   private advance(dt: number): void {
     this.stage.viewer.copy(this.orbit.camera.position);
+    if (!this.cat.debug.paused) this.slideBox(dt * this.cat.debug.timeScale);
     this.cat.update(dt);
     this.meddle(dt);
     this.lean(dt);
     if (this.lookLeft > 0 && (this.lookLeft -= dt) <= 0) this.cat.lookAt(null);
+  }
+
+  /** 箱を置いた高台から試す。押されるまで移動やジャンプで避けられる。 */
+  boxDrop(stairs = false): void {
+    this.setProps(true);
+    const { shelf } = this.stage.box, bottom = BLOCK_STEPS[0];
+    this.stage.box.reset();
+    if (stairs) this.cat.place(bottom.x, 0, bottom.z + bottom.hz + 0.55, Math.PI);
+    else this.cat.place(bottom.x, shelf.y1, shelf.z - 0.065, 0);
+    this.orbit.set('whole');
+    this.orbit.aim(stairs ? { yaw: -113, pitch: 16, dist: 2.3 } : { yaw: 48, pitch: 10, dist: 1.65 });
+    this.orbit.snap();
+    this.pausedFrame.invalidate();
+  }
+  private slideBox(dt: number) {
+    if (!this.settings.props) return;
+    const b = this.stage.box, p = this.root().elements, d = this.cat.debug;
+    if (b.advance(dt, p[12], p[13], p[14], this.cat.model.scale, d.gait !== 'jump' && d.feet.every(f => f.planted))) this.cat.push(b.speed, 0);
+  }
+  step(): void {
+    this.cat.debug.paused = true;
+    this.slideBox(1 / 60);
+    this.cat.debug.step(2);
+    this.pausedFrame.invalidate();
+  }
+  reset(): void {
+    this.stage.box.reset();
+    this.cat.place(0, 0, 0, 0);
   }
 
   /** 猫がいじった置き物：掘った穴と、舐めた水面 */
@@ -260,9 +292,13 @@ export class CatViewer {
     this.widen += ((a ? 1 : 0) - this.widen) * ease(dt, a ? 0.25 : 0.5);
     if (this.widen < 1e-3) this.widen = 0;
     // 前足を頭より高く上げている間も、手先まで枠に収める
-    const reach = Math.max(this.height('hand_l'), this.height('hand_r')) - this.height('head');
+    const reach = this.cat.debug.action === 'Righting' ? 0 : Math.max(this.height('hand_l'), this.height('hand_r')) - this.height('head');
     this.tall += (THREE.MathUtils.clamp(reach / 0.1, 0, 1) - this.tall) * ease(dt, 0.12);
-    this.orbit.room = 1 + 0.5 * this.widen + 0.24 * this.tall;
+    // 台から降りるときに立てる尾の分、全身の視点を上げて少し引く。
+    const lift = this.cat.debug.gait === 'jump' && this.orbit.focus === 'body'
+      ? Math.max(0, Math.max(this.height('tail_06'), this.height('tail_08')) - Math.max(...BACK.map(this.height)) - 0.03 * this.cat.model.scale) : 0;
+    this.tailLift += (lift - this.tailLift) * ease(dt, lift > this.tailLift ? 0.025 : 0.18);
+    this.orbit.room = 1 + 0.5 * this.widen + 0.24 * this.tall + 2.3 * this.tailLift / this.cat.model.scale;
     this.aim.update(a, dt, this.orbit.camera);
   }
 
@@ -334,7 +370,7 @@ export class CatViewer {
   /** カメラの狙い */
   private watchPoint(id: FocusId, out: THREE.Vector3): void {
     this.focus(id, out);
-    if (id === 'body') out.y += 0.05 * this.tall;
+    if (id === 'body') out.y += 0.05 * this.tall + 0.54 * this.tailLift;
     if (this.widen) out.lerp(this.there, (this.widen * 0.2) / Math.max(0.6, out.distanceTo(this.there)));
   }
   /** 体の部分の場所 */
@@ -354,7 +390,10 @@ export class CatViewer {
     if (b) out.lerp(this.spotOf(b), 0.5);
     // 体は、足先と頭の間を狙う。立ち上がっても、登っても、丸まっても枠に収まる
     if (id !== 'body') return;
-    out.y = Math.min(...PAWS.map(this.height)) * 0.52 + Math.max(...BACK.map(this.height)) * 0.48 - 0.01;
+    const feet = PAWS.map(this.height), back = BACK.map(this.height);
+    // 逆さの間は頭と足の上下関係が入れ替わる。
+    if (this.cat.debug.action === 'Righting') out.y = (Math.min(...feet, ...back) + Math.max(...feet, ...back)) / 2;
+    else out.y = Math.min(...feet) * 0.52 + Math.max(...back) * 0.48 - 0.01;
   }
   private readonly height = (name: string): number => this.bone(name)?.matrixWorld.elements[13] ?? 0;
   private readonly boneAt = new THREE.Vector3();
@@ -371,6 +410,7 @@ export class CatViewer {
   }
 
   command(c: Command): void {
+    if (c === 'summit' || c === 'stairs') return this.boxDrop(c === 'stairs');
     const { cat } = this;
     if (c === 'view') return this.orbit.set(CYCLE[(CYCLE.indexOf(this.orbit.view) + 1) % CYCLE.length]);
     if (c === 'style') return void this.setStyle(this.nextStyle).catch((e: unknown) => console.error(e));
@@ -497,6 +537,7 @@ export class CatViewer {
     this.applyLight();
   }
   setProps(on: boolean): void {
+    if (!on) this.stage.box.reset();
     this.pausedFrame.invalidate();
     this.settings.props = on;
     this.stage.showProps(on);
@@ -551,9 +592,12 @@ export class CatViewer {
     if (this.manual) {
       await this.renderer.setAnimationLoop(null);
       cat.debug.paused = false;
+      this.widen = this.tall = this.tailLift = 0;
+      this.orbit.room = 1;
       this.time = 0;
     }
     if (this.manual || q.has('at')) {
+      this.stage.box.reset();
       const [x = 0, z = 0, yaw = 0] = (get('at') ?? '').split(',').filter(Boolean).map(Number);
       if ([x, z, yaw].every(Number.isFinite)) {
         const floor = { y: 0, nx: 0, ny: 1, nz: 0, surface: 'floor' };
@@ -568,7 +612,9 @@ export class CatViewer {
       return { x, y, z };
     };
     if (q.has('look')) this.lookAt(point('look'), 1e6);
-    if (clip && !cat.play(clip)) console.warn(`動作 ${clip} は再生できません`);
+    if (get('stairs') === '1') this.boxDrop(true);
+    else if (get('push') === '1') this.boxDrop();
+    else if (clip && !cat.play(clip)) console.warn(`動作 ${clip} は再生できません`);
     const sound = q.has('hear') ? point('hear') : null;
     if (sound) cat.hear(sound.x, sound.y, sound.z, 1);
     if (t !== undefined) {
@@ -608,7 +654,7 @@ export class CatViewer {
     for (let i = 0; i < frames + 10; i++) {
       const from = performance.now();
       this.advance(1 / 60);
-      this.orbit.update(1 / 60);
+      this.orbit.update(1 / 60, this.cat.debug.gait === 'jump');
       timer?.begin();
       this.draw(1 / 60);
       const result = timer?.end(), mid = performance.now();

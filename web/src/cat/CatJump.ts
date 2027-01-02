@@ -3,6 +3,7 @@
  *  ここには計画の形と、どの跳び方にも共通の流れ（Flight）を置く。台へ乗る・よじ登るなどの違いは CatLeaps.ts が受け持つ。 */
 import { Quaternion, Vector3 } from 'three';
 import { K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
+import { Flex, rightInAir, twistForDrop } from './CatRighting.ts';
 import { bump, clamp, euler, lerp, rotX, rotZ, smooth, track } from './CatMath.ts';
 
 export const GRAVITY = 9.8 / SCALE;
@@ -14,8 +15,6 @@ export class Trunk {
   readonly qc = new Quaternion();
   readonly mid: Vector3;
   private r: Vector3[];
-  private rt = new Quaternion();
-  private one = new Quaternion();
   private t = new Quaternion();
   private v = new Vector3();
   constructor(S: CatSolver) {
@@ -24,19 +23,16 @@ export class Trunk {
   }
   /** 腰と胸の中点を com に置く */
   set(phi: number, kap: number, com: Vector3) {
-    const { pel, che, qp, qc, rt, one, t, v, r } = this;
-    euler(qp, phi - kap * 0.56);
-    euler(rt, kap);
+    euler(this.qp, phi - kap * 0.56);
+    euler(this.qc, phi + kap * 0.44);
+    this.arc(com);
+  }
+  /** 腰と胸が別々の方向へ回っても、背骨の長さと重心を保つ。 */
+  arc(com: Vector3) {
+    const { pel, che, qp, qc, t, v, r } = this;
     pel.set(0, 0, 0);
     che.subVectors(r[1], r[0]).applyQuaternion(qp);
-    for (let i = 0; i < 3; i++)
-      che.add(
-        v
-          .subVectors(r[i + 2], r[i + 1])
-          .applyQuaternion(t.copy(one).slerp(rt, [0.23, 0.49, 0.77][i]))
-          .applyQuaternion(qp),
-      );
-    euler(qc, phi + kap * 0.44);
+    for (let i = 0; i < 3; i++) che.add(v.subVectors(r[i + 2], r[i + 1]).applyQuaternion(t.copy(qp).slerp(qc, [0.23, 0.49, 0.77][i])));
     v.addVectors(pel, che).multiplyScalar(-0.5).add(com);
     pel.add(v);
     che.add(v);
@@ -51,6 +47,9 @@ export class Trunk {
 }
 
 export interface JumpPlan {
+  /** 空中で背を下にして放す */ inverted?: boolean;
+  /** 外から押されたときの水平速度（作業座標）、縁までの秒数、体から見た横向きの成分 */
+  shove?: { vx: number; vy: number; slide: number; side: number };
   /** 重心の進む距離と着地面の高低差 */ dist: number;
   rise: number;
   /** 走りながら跳ぶときの速さ。0 なら止まってから */ run: number;
@@ -197,6 +196,11 @@ export type Stepping = readonly [at: number, time: number] | null;
 
 /** 1 回の跳躍。時刻と速さは aim が始めに決め、tick が毎刻みの制御値を作る。跳び方ごとに変わる所だけを、下のクラスが書き換える */
 export abstract class Flight {
+  private flex?: Flex;
+  get tailControl() {
+    const depth = this.plan.inverted || this.plan.shove ? 1 : twistForDrop(-this.plan.rise);
+    return depth * smooth(this.t1 - 0.12, this.t1 + 0.04, this.u) * (1 - smooth(this.t2 + 0.2, this.end, this.u));
+  }
   /** 経った秒数。溜めずに台や前へ跳ぶときは、沈んでいる間が負 */
   u = 0;
   /** 蹴り始め・踏み切り・着地・終わりの時刻、離れるときの速さ */
@@ -282,6 +286,11 @@ export abstract class Flight {
   /** 立ち位置から見た、終わりの立ち位置（前へ） */
   get travel() {
     return this.far + this.plan.dist;
+  }
+  /** 押された後の水平移動。衝突速度にこの秒数を掛ける。着地前の 0.12 秒で等減速する。 */
+  slideTime(at: number) {
+    const t = Math.min(at, this.t2), brake = 0.12;
+    return t - Math.max(0, t - this.t2 + brake) ** 2 / (2 * brake);
   }
   /** すでに t 秒しゃがんでいたことにして、その先から始める */
   skip(t: number) {
@@ -654,6 +663,8 @@ export abstract class Flight {
     c[K.root_p + 1] = com.y - m.y;
     c[K.root_p + 2] = this.root(u);
     c[K.ground] = u < t1 - this.grounded[0] || u > t2 + this.grounded[1] ? 1 : 0;
+    if (u < t2 && (this.plan.inverted || this.plan.shove || (u > t1 && twistForDrop(-this.plan.rise))))
+      rightInAir(this, body, com, c, this.flex ??= new Flex(), h);
     return u < end;
   }
 }

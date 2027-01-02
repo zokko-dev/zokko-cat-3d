@@ -97,7 +97,7 @@ export interface World {
   /** 体の球を押し戻す。position を書き換え、当たったら true */
   collide(position: { x: number; y: number; z: number }, radius: number): boolean;
   /** 飛び乗れる・爪をとげる・登れる場所と、ご飯・水の器、トイレ。器は x, z が中心、nx, nz が猫の立つ側。radius は柱と器の半径 */
-  spots: ReadonlyArray<{ kind: 'perch' | 'scratch' | 'climb' | 'food' | 'water' | 'toilet'; x: number; y: number; z: number; nx: number; nz: number; height: number; radius?: number; /** 溜めないと届かない台。普通のジャンプでは狙わない */ charge?: boolean }>;
+  spots: ReadonlyArray<{ kind: 'perch' | 'scratch' | 'climb' | 'food' | 'water' | 'toilet'; x: number; y: number; z: number; nx: number; nz: number; height: number; radius?: number; /** 溜めないと届かない台。普通のジャンプでは狙わない */ charge?: boolean; /** 階段の一つ下の踏み面の高さ (m) */ stepFrom?: number }>;
   /** 目元の明るさ (lux)。瞳孔に使う */
   lux(x: number, y: number, z: number): number;
   /** 見ている人の目（カメラ）の位置。毎フレーム書き換わる。待機中にときどき目を合わせるのに使える */
@@ -123,6 +123,10 @@ export interface CatApi {
   readonly model: CatModelApi;
   move(dirX: number, dirZ: number, speed: number): void;
   jump(targetX?: number, targetY?: number, targetZ?: number): boolean;
+  /** 今いる場所の上空で逆さに構え、身をひねって四つ足で着地する */
+  righting(): boolean;
+  /** 衝突で受ける水平速度 (世界の X, Z、m/s)。勢いで高い縁を越え、下に着地できるときだけ true */
+  push(vx: number, vz: number): boolean;
   /** 押している間（true）は体を沈めて溜め、離す（false）と、溜めた分だけ高く跳ぶ。0.18 秒より短ければ jump() と同じ。届かない高さでも、前足が縁に掛かればよじ登る。溜めている間の move() は、狙う向きだけを変える */
   charge(on: boolean): void;
   /** 溜めるのをやめて立つ */

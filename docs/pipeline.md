@@ -72,6 +72,9 @@ uv run --python 3.12 --with numpy python qa/check_clips.py Walk Sit
 | `Jump_Climb_100` | 100 cm | 前方66 cm |
 | `Jump_Climb_140`, `Jump_Climb_175` | 140、175 cm | 前方66 cm |
 | `Jump_Down_100`, `Jump_Down_175` | 100、175 cm の台から下へ | 前方24 cm |
+| `Jump_Righting_150` | 平地の上空150 cm で逆さから開始 | 台なし |
+
+`Jump_Righting_150` は `cat.righting()` を呼び、頭・胸・腰の順に体を返して着地する動きを記録する。`root` は高さ1.5 m から0 m へ移動する。台がないので `rise_m` と `edge_m` はともに0。
 
 開始時の床を高さ0とし、前進と上下移動を `root` に記録する。台の奥行きは48 cm。高さの差と縁までの距離は実寸 m で、Blender の Action、GLB の animation.extras、FBX に付属する `kiji.json` の各動作に `rise_m` と `edge_m` として入る。降りるときの高さの差は負。
 

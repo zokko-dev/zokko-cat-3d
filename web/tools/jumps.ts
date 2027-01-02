@@ -15,6 +15,7 @@ export const jumps = [
   ['Jump_Climb_175', 175, 1.1],
   ['Jump_Down_100', -100, 0.1],
   ['Jump_Down_175', -175, 0.1],
+  ['Jump_Righting_150', 0, null], // 平地の上空から始める。ジャンプキーは押さない
 ] as const;
 
 export function capture(motion: Motion, [name, cm, hold]: (typeof jumps)[number]) {
@@ -24,6 +25,7 @@ export function capture(motion: Motion, [name, cm, hold]: (typeof jumps)[number]
   const { P, Q, id } = cat.solver;
   cat.place(0, floor, 0, 0);
   cat.debug.step(0.3 / TICK);
+  if (hold === null) assert(cat.righting());
   const frames = [];
   let settled = 0;
   for (let i = 0; i <= 5 * FPS; i++) {
@@ -34,14 +36,16 @@ export function capture(motion: Motion, [name, cm, hold]: (typeof jumps)[number]
       action, planted: feet.map(f => f.planted), breathe, pupil_dilate, puff,
       p: P.map(v => [v.x, v.y, v.z - floor / SCALE]), q: Q.map(q => q.toArray()),
     });
-    if (i > hold * FPS && action === 'Idle' && feet.every(f => f.planted)) {
+    if (i > (hold ?? 0) * FPS && action === 'Idle' && feet.every(f => f.planted)) {
       if (++settled >= 31) break;
     } else settled = 0;
-    if (i === 0) cat.charge(true);
-    if (i === Math.round(hold * FPS)) cat.charge(false);
+    if (hold !== null) {
+      if (i === 0) cat.charge(true);
+      if (i === Math.round(hold * FPS)) cat.charge(false);
+    }
     cat.debug.step();
   }
-  assert(settled >= 31 && frames.some(f => f.action === 'Jump'), name + ' 着地できなかった');
+  assert(settled >= 31 && frames.some(f => f.action === (hold === null ? 'Righting' : 'Jump')), name + ' 着地できなかった');
   assert.equal(frames.some(f => f.action === 'PullUp'), cm >= 100, name);
   assert(Math.abs(P[id.root].z * SCALE - floor - rise) < 0.002, name + ' 着地の高さ');
   return { name, rise, edge, frames };

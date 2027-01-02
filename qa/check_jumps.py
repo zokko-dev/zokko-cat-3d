@@ -11,14 +11,20 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 
-def check_pose(clip, rise, edge):
+def check_pose(clip, rise, edge, name):
     """地面から縁までの接地順、壁での一蹴りと上を向く姿勢を確認する。"""
     names = clip['names'].tolist()
     root = clip['P'][:, names.index('root')] * 0.58
-    np.testing.assert_allclose(root[[0, -1], 2], [0, rise], atol=0.002)
+    inverted = name == 'Jump_Righting_150'
+    np.testing.assert_allclose(root[[0, -1], 2], [1.5 if inverted else 0, rise], atol=0.002)
     pads = clip['plant'] * 0.58
     front, hind = pads[:, :2], pads[:, 2:]
-    if rise < 0:
+    if inverted:
+        up = clip['R'][:, [names.index(k) for k in ('head', 'chest', 'pelvis')], 2, 2]
+        assert np.all(up[0] < -0.9) and np.all(up[-1] > 0.9)
+        head, chest, pelvis = (up > 0).argmax(axis=0)
+        assert head < chest < pelvis, '立ち直る順番'
+    if rise < 0 or inverted:
         landing = np.flatnonzero(front[:, :, 2].min(axis=1) < rise + 0.02)[0]
         assert hind[landing, :, 2].min() > rise + 0.03, '前足より先に着地'
     if rise < 1:
@@ -81,7 +87,7 @@ def check_glb(build, path):
             anim = anims[name]
             rise, edge = clip['jump']
             assert (rise, edge) == (anim['extras']['rise_m'], anim['extras']['edge_m'])
-            check_pose(clip, rise, edge)
+            check_pose(clip, rise, edge, name)
             ref = clip['P'][:, :, [0, 2, 1]] * [0.58, 0.58, -0.58]
             n = len(ref)
             P = np.tile([b['translation'] for b in bones], (n, 1, 1))
@@ -118,6 +124,7 @@ def check_glb(build, path):
         'Jump_Climb_175',
         'Jump_Down_100',
         'Jump_Down_175',
+        'Jump_Righting_150',
     } <= checked
     print(f'GLB 跳躍 {len(checked)} 本、{len(names)} 骨、最大位置誤差 {worst:.3f} mm')
 

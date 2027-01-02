@@ -43,7 +43,53 @@ export function fitDishes(scale: number): void {
 export const TRAY = box(-0.95, -0.95, 0.27, 0.38, 0.035, 0.1, 'sand');
 /** 溜めて跳ぶための高い家具。正面は -z。1.0m の棚は一気に乗れ、1.4m の棚と 1.75m のたんすはよじ登り、2.35m の棚には届かない */
 export const HIGH = [box(-0.85, 3.2, 0.4, 0.24, 1), box(0, 3.2, 0.45, 0.24, 1.75), box(0.8, 3.2, 0.35, 0.24, 1.4), box(2.5, 3.2, 0.4, 0.24, 2.35)];
-export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH, TRAY, ...DISHES];
+/** 最高段の棚の裏に階段を並べ、正面と横の落下先は空ける。 */
+const summit = HIGH[3], run = 0.68, count = 4;
+export const BLOCK_STEPS = Array.from({ length: count }, (_, i) =>
+  box(summit.x + 0.23, summit.z + summit.hz + (count - i - 0.5) * run, 0.32, run / 2, summit.y1 * (i + 1) / (count + 1)));
+export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH, ...BLOCK_STEPS, TRAY, ...DISHES];
+
+/** 高台の上を +X へ滑る箱。底は棚の上、前面が猫の脇に届いたときだけ衝突を返す。 */
+export class PushBox {
+  readonly shelf = summit;
+  readonly scale = 0.64;
+  readonly hx = CARTON.hx * this.scale;
+  readonly hz = CARTON.hz * this.scale;
+  readonly height = CARTON.y1 * this.scale;
+  readonly speed = 1.05;
+  readonly start = this.shelf.x - this.shelf.hx + this.hx;
+  readonly end = this.shelf.x + this.shelf.hx - this.hx - 0.105;
+  x = this.start;
+  private time = 0;
+  private hit = false;
+
+  reset() {
+    this.time = 0;
+    this.hit = false;
+    this.x = this.start;
+  }
+
+  advance(dt: number, x: number, y: number, z: number, size: number, grounded: boolean): boolean {
+    // 最後のジャンプが終わるまで待つ。猫が棚から離れたら次の登頂に備えて戻る。
+    if (this.time === 0 && (!grounded || Math.abs(y - summit.y1) > 0.02 ||
+        Math.abs(z - summit.z) > summit.hz || Math.abs(x - summit.x) > summit.hx)) return false;
+    if (y < summit.y1 - 0.55) {
+      this.x = Math.max(this.start, this.x - dt * this.speed);
+      if (this.x === this.start) this.reset();
+      return false;
+    }
+    if (this.x >= this.end) return false;
+    this.time += dt;
+    if (this.time <= 0.55) return false;
+    const last = this.x;
+    this.x = Math.min(this.end, this.start + (this.time - 0.55) * this.speed);
+    const radius = 0.08 * size;
+    if (this.hit || y + 0.18 * size < this.shelf.y1 || y + 0.07 * size > this.shelf.y1 + this.height ||
+        Math.abs(z - this.shelf.z) > this.hz + radius || x + radius < last + this.hx || x - radius > this.x + this.hx) return false;
+    this.hit = true;
+    return true;
+  }
+}
 
 /** 局所の x が lx の所の、上面の高さ */
 export const topAt = (s: Solid, lx: number): number => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1 - s.y2) * (lx + s.hx)) / (2 * s.hx));
@@ -148,3 +194,5 @@ function perch(s: Solid, side: number): Spot {
 const bark = (kind: 'scratch' | 'climb', y: number): Spot => ({ kind, x: POST.x, y, z: POST.z + POST.hx, nx: 0, nz: 1, height: y, radius: POST.hx });
 const place = (kind: 'food' | 'water' | 'toilet', s: Solid): Spot => ({ kind, x: s.x, y: s.y1, z: s.z, nx: Math.sin(s.yaw), nz: Math.cos(s.yaw), height: s.y1, radius: s.round ? s.hx : undefined });
 export const SPOTS: Spot[] = [perch(LOW, -Math.PI / 2), perch(PLATFORMS[0], -Math.PI / 2), perch(PLATFORMS[1], -Math.PI / 2), perch(CARTON, Math.PI / 2), perch(LANDING, 0), bark('scratch', 0.36), bark('climb', 0.5), ...HIGH.slice(0, 3).map((s) => ({ ...perch(s, Math.PI), charge: true })), place('food', DISHES[0]), place('water', DISHES[1]), place('toilet', TRAY)];
+for (const [i, s] of [...BLOCK_STEPS, summit].entries())
+  SPOTS.push({ ...perch(s, 0), x: BLOCK_STEPS[0].x, stepFrom: BLOCK_STEPS[i - 1]?.y1 ?? 0 });

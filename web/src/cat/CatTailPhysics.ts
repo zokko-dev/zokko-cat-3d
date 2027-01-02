@@ -104,7 +104,7 @@ export class Tail {
   }
 
   /** 解いた骨の尾だけを、慣性をもつ鎖で置き換える。stiff は動きの速さに合わせた硬さ。resting = 座るか伏せるかして、尾の力を抜いている */
-  tick(h: number, stiff: number, own: number, resting: boolean) {
+  tick(h: number, stiff: number, own: number, resting: boolean, control = 0) {
     const { S, X, V, aim, old, bend, floor } = this,
       n = S.tail.length,
       root = S.P[S.tail[0]];
@@ -153,8 +153,9 @@ export class Tail {
         uz = vb.z;
       for (let i = 0; i < n; i++) {
         const L = S.tailLen[i],
-          w = 2 * Math.PI * lerp(4.8, 2.0, i / 7) * stiff,
-          z = lerp(0.8, 0.5, i / 7),
+          // 落下中は付け根から能動的に立て、接地時の反動が先まで何度も往復するのを抑える。
+          w = 2 * Math.PI * lerp(4.8, 2.0, i / 7) * stiff * (1 + 0.64 * control),
+          z = lerp(0.8, 0.5, i / 7) + 0.27 * control,
           t = _d.copy(old[i]).lerp(aim[i], k).normalize(),
           x = X[i],
           v = V[i];

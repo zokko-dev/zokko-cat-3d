@@ -11,10 +11,10 @@ export const words: Words = {
   autoPupil: '瞳孔を明るさに合わせる', pupil: '黒目',
   motion: '動き', action: '動作',
   actions: {
-    Idle: '気ままに', Walk: '歩く', Trot: '速歩', Run: '走る', Sprint: '全力で走る', Stalk: '忍び歩き', TurnLeft: '左へ向く', TurnRight: '右へ向く', Jump: 'ジャンプ', RunJump: '走ってジャンプ', Land: '着地', Sit: '座る', Loaf: '香箱', LieDown: '横になる', BellyUp: 'お腹を見せる', BellyRub: 'お腹を撫でる（手を払う）', Sleep: '眠る', Stretch: '伸び', Yawn: 'あくび', Groom: '毛づくろい', WashFace: '顔を洗う', ScratchEar: '耳をかく', ScratchWall: '爪とぎ', Knead: 'ふみふみ', Meow: '鳴く', Purr: 'ゴロゴロ', Hiss: '威嚇', Sniff: '嗅ぐ', LookAround: '見回す', RollOver: '転がる', Pounce: '飛びかかる', PawTap: '猫パンチ', PawSlap: '大きな猫パンチ', Rear: '立ち上がる', ShakeBody: '体を振る', Climb: '登る', Eat: 'ご飯を食べる', Drink: '水を飲む', Toilet: 'トイレ', Rub: '頬をこすりつける', TailQuiver: '尾を震わせる（挨拶）', HeadShake: '頭を振る', PawShake: '足先を振る', Sneeze: 'くしゃみ', Hairball: '毛玉でえずく', Flehmen: 'フレーメン', Chatter: 'カカカと鳴く（鳥を見て）',
+    Idle: '気ままに', Walk: '歩く', Trot: '速歩', Run: '走る', Sprint: '全力で走る', Stalk: '忍び歩き', TurnLeft: '左へ向く', TurnRight: '右へ向く', Jump: 'ジャンプ', RunJump: '走ってジャンプ', Righting: '逆さから身をひねって着地', Land: '着地', Sit: '座る', Loaf: '香箱', LieDown: '横になる', BellyUp: 'お腹を見せる', BellyRub: 'お腹を撫でる（手を払う）', Sleep: '眠る', Stretch: '伸び', Yawn: 'あくび', Groom: '毛づくろい', WashFace: '顔を洗う', ScratchEar: '耳をかく', ScratchWall: '爪とぎ', Knead: 'ふみふみ', Meow: '鳴く', Purr: 'ゴロゴロ', Hiss: '威嚇', Sniff: '嗅ぐ', LookAround: '見回す', RollOver: '転がる', Pounce: '飛びかかる', PawTap: '猫パンチ', PawSlap: '大きな猫パンチ', Rear: '立ち上がる', ShakeBody: '体を振る', Climb: '登る', Eat: 'ご飯を食べる', Drink: '水を飲む', Toilet: 'トイレ', Rub: '頬をこすりつける', TailQuiver: '尾を震わせる（挨拶）', HeadShake: '頭を振る', PawShake: '足先を振る', Sneeze: 'くしゃみ', Hairball: '毛玉でえずく', Flehmen: 'フレーメン', Chatter: 'カカカと鳴く（鳥を見て）',
   },
   speed: '速度', tail: '尾', tailAuto: '感情に合わせる', emotion: '感情', emotions: { calm: 'おだやか', happy: 'うれしい', curious: '興味', alert: '警戒', irritated: '不機嫌', hunting: '狩り', startled: '驚き', sleepy: '眠い' },
-  reset: '始めの場所に戻す',
+  reset: '始めの場所に戻す', stairs: '階段の下へ', summit: '最上段へ',
   lighting: '光と描画', time: '時間帯', times: { studio: 'スタジオ', morning: '朝', noon: '昼', evening: '夕方', night: '夜' },
   light: '光', rigs: { soft: 'やわらかい主光', side: '横から', back: '逆光', flat: '曇り', sun: '日なた' },
   turn: '光の向き', brightness: '明るさ', quality: '描画品質', qualities: { ultra: '撮影用', high: '高（標準）', medium: '中', low: '低' }, props: '置き物を出す',
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '骨', joints: '関節', wire: 'ワイヤー', contacts: '接地点', ik: 'IK 目標', colliders: '当たり判定' },
   stats: { triangles: 'ポリゴン', strands: '毛', ratio: '画素比', phase: '位相', pupil: '瞳孔', down: '接地', up: '空中', load: '荷重', slip: '滑り', feet: ['左後', '右後', '左前', '右前'] },
   keys: [
-    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['F 長押し', '片手を大きく振りかぶり、離すとはたく。続けて押すと、もう一度'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['H', 'お腹を見せる。胸をなぞると目を細め、お腹に触れるかもう一度 H を押すと手を払う'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['1', '器へ行って、ご飯を食べる'], ['2', '器へ行って、水を飲む'], ['3', 'トイレ（掘る・しゃがむ・砂をかける）'], ['4', '柱に頬をこすりつける'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調 / 軽量）'],
+    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['J', '逆さから身をひねり、四つ足で着地する'], ['K', '階段の下へ移動。Space を短く押して一段ずつ登る'], ['L', '最上段に移動。待つと段ボール箱に押される'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['F 長押し', '片手を大きく振りかぶり、離すとはたく。続けて押すと、もう一度'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['H', 'お腹を見せる。胸をなぞると目を細め、お腹に触れるかもう一度 H を押すと手を払う'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['1', '器へ行って、ご飯を食べる'], ['2', '器へ行って、水を飲む'], ['3', 'トイレ（掘る・しゃがむ・砂をかける）'], ['4', '柱に頬をこすりつける'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調 / 軽量）'],
     ['ドラッグ', '回す'], ['ホイール', '寄る・離れる'], ['右ドラッグ', 'ずらす'], ['クリック', 'そこを見させる'], ['右クリック', 'そこで音を鳴らす'],
   ],
   gamepad: 'ゲームパッドにも対応しています。左スティックで移動、右スティックで視点、A でジャンプ（長押しで溜める）、RT で走ります。',

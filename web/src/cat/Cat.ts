@@ -219,6 +219,59 @@ export class Cat implements CatApi {
     this.rise();
     return true;
   }
+  private standingAt() {
+    const s = this.drive.s;
+    return this.started ? this.player.at : { x: s[0], y: s[1], z: this.loco.ground, yaw: s[2] };
+  }
+  /** 真上で逆さに構え、四つ足で今いる場所に降りる。台の縁など、足場が足りない所では始めない。 */
+  righting(): boolean {
+    if (this.mode || this.player.act?.lock) return false;
+    const unit = this.unit, { x, y, z, yaw } = this.standingAt();
+    if (!this.terrain.room(x, y, z, yaw, 0.012)) return false;
+    this.spawn(x * unit, z * unit, -y * unit, yaw * RAD, true);
+    return true;
+  }
+  /** 衝突時の速度で縁まで滑り、そこからは水平の勢いを保って落ちる。床や進路が読めなければ始めない。 */
+  push(vx: number, vz: number): boolean {
+    if (this.mode || this.holding || this.player.act?.lock || this.stance !== 'stand') return false;
+    const speed = Math.hypot(vx, vz), unit = this.unit;
+    if (!Number.isFinite(speed) || speed < 0.35 * this.model.scale) return false;
+    const { x, y, z, yaw } = this.standingAt();
+    const v = Math.min(speed / unit, 3.5), dx = vx / speed, dy = -vz / speed;
+    // 体勢を立て直せる距離より先にある縁は越えない。
+    const range = Math.min(0.62, v * v / 5), f = FOOTING;
+    let edge = 0, floor = z;
+    for (let d = 0.02; d <= range; d += 0.02) {
+      if (!this.terrain.probe(x + dx * d, y + dy * d, z + 0.04, f)) return false;
+      if (f.z < z - 0.05) {
+        edge = d - 0.01;
+        floor = f.z;
+        break;
+      }
+    }
+    if (!edge || z - floor < 0.8 / SCALE) return false;
+    // 斜めや後ろへ押されると、根元が縁を越えた後も前後の足で少し長く支えられる。
+    const side = dx * Math.cos(yaw * RAD) + dy * Math.sin(yaw * RAD),
+      forward = dx * Math.sin(yaw * RAD) - dy * Math.cos(yaw * RAD),
+      support = Math.max(0.21 * forward, -0.34 * forward, 0.04),
+      shove = { vx: dx * v, vy: dy * v, slide: (edge + support) / v, side },
+      flight = takeoff(this.body, { rise: floor - z, dist: 0, run: 0, shove }),
+      reach = v * flight.slideTime(flight.t2);
+    for (let d = edge + 0.04; d < reach; d += 0.05) {
+      if (!this.terrain.probe(x + dx * d, y + dy * d, z + 0.04, f) || Math.abs(f.z - floor) > 0.035) return false;
+    }
+    if (!this.terrain.room(x + dx * reach, y + dy * reach, floor, yaw)) return false;
+    this.pilot.clear();
+    this.player.reset();
+    this.started = this.failed = false;
+    this.mind.told(5);
+    Object.assign(this.origin, { x, y, z, yaw });
+    this.from = [x, y];
+    this.jumper = flight;
+    this.jumping = true;
+    this.entering = 0.055;
+    return true;
+  }
   sit() {
     this.play('Sit');
   }
@@ -344,6 +397,7 @@ export class Cat implements CatApi {
     const n = action.replace(/_/g, '').toLowerCase(),
       p = this.player;
     if (this.holding || this.coil.on) this.cancelCharge();
+    if (n === 'righting') return this.righting();
     if (p.act?.lock || this.jumping || this.ledge.on) {
       this.wish = action;
       return true;
@@ -411,6 +465,9 @@ export class Cat implements CatApi {
   }
 
   place(x: number, y: number, z: number, yaw: number) {
+    this.spawn(x, y, z, yaw, false);
+  }
+  private spawn(x: number, y: number, z: number, yaw: number, inverted: boolean) {
     const u = (this.terrain.unit = SCALE * this.model.scale);
     this.dice.seed();
     this.drive.reset(x / u, -z / u, yaw / RAD);
@@ -439,6 +496,15 @@ export class Cat implements CatApi {
     Object.assign(this.fidget, { x: 0, y: 0, r: 0, next: 3 });
     this.loco.reset(y / u);
     this.solver.commit(false);
+    if (inverted) {
+      // 置き直した最初のコマから逆さの姿勢にする。床にいたときの足止めや尾の慣性を持ち越さない。
+      const height = 1.5 / SCALE;
+      Object.assign(this.origin, { x: x / u, y: -z / u, z: y / u + height, yaw: yaw / RAD });
+      this.jumper = takeoff(this.body, { inverted: true, dist: 0, rise: -height, run: 0 });
+      this.jumping = true;
+      this.turn = this.own = 0;
+      this.mind.told(6);
+    }
     this.tick();
     this.a.local.set(this.b.local);
     this.a.root.set(this.b.root);
@@ -993,7 +1059,7 @@ export class Cat implements CatApi {
     this.wide += (keen - this.wide) * chase(h, keen > this.wide ? 0.12 : 0.5);
     c[K.pup] = clamp(c[K.pup] + 0.42 * this.wide);
     this.close(h, c);
-    this.tail.tick(h, stiff, this.own, p.active && p.stance !== 'stand' && !this.jumping);
+    this.tail.tick(h, stiff, this.own, p.active && p.stance !== 'stand' && !this.jumping, this.jumping ? this.jumper.tailControl : 0);
     this.jiggle.tick(h, this.jumping ? -9 : p.active ? p.at.z : this.loco.ground);
 
     const puff = Math.max(this.startled, c[K.puff]);
@@ -1138,7 +1204,11 @@ export class Cat implements CatApi {
       on = j.tick(h, c),
       dy = c[K.root_p + 1],
       drift = j.plan.spring?.side ?? 0;
-    if (drift) {
+    if (j.plan.shove) {
+      const k = j.slideTime(j.u);
+      o.x = this.from[0] + j.plan.shove.vx * k;
+      o.y = this.from[1] + j.plan.shove.vy * k;
+    } else if (drift) {
       // 宙にいる間に、跳ぶ向きからの横のずれを埋める
       const k = drift * smooth(j.t1, j.t2, j.u);
       o.x = this.from[0] + Math.cos(o.yaw * RAD) * k;
@@ -1332,7 +1402,7 @@ export class Cat implements CatApi {
       act = p.act ?? this.overlay.act;
     if (mode === 'charge') return 'Charge';
     if (mode === 'ledge') return this.ledge.haul ? 'PullUp' : 'Hang';
-    if (mode === 'jump') return 'Jump';
+    if (mode === 'jump') return this.jumper.plan.inverted || this.jumper.plan.shove ? 'Righting' : 'Jump';
     if (act) return act.name;
     if (this.face.surveying && s[3] < 0.05) return 'LookAround';
     if (p.active) return p.stance === 'belly' ? 'BellyUp' : p.stance;

@@ -126,7 +126,7 @@ export class Orbit {
     this.speed.set(0, 0, 0);
     this.apply(1, 1);
   }
-  update(dt: number): void {
+  update(dt: number, followHeight = false): void {
     if (this.auto) this.want.yaw += dt * 0.35;
     const t = this.tmp, v = this.speed, last = this.seen;
     this.focusOf(this.focus, t);
@@ -141,7 +141,7 @@ export class Orbit {
     const xz = ease(dt, 0.16), y = ease(dt, 0.28 / (1 + 14 * Math.abs(t.y - this.anchor.y)));
     this.anchor.x += v.x * dt + (t.x - this.anchor.x - v.x * dt) * xz;
     this.anchor.z += v.z * dt + (t.z - this.anchor.z - v.z * dt) * xz;
-    this.anchor.y += (t.y - this.anchor.y) * y;
+    this.anchor.y += (t.y - this.anchor.y) * (followHeight ? 1 : y);
     this.apply(ease(dt, 0.09), ease(dt, 0.16));
   }
 

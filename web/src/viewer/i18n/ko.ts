@@ -11,10 +11,10 @@ export const words: Words = {
   autoPupil: '밝기에 따라 동공 조절', pupil: '동공 크기',
   motion: '움직임', action: '동작',
   actions: {
-    Idle: '자유 행동', Walk: '걷기', Trot: '빠른 걸음', Run: '달리기', Sprint: '전력 질주', Stalk: '살금살금 걷기', TurnLeft: '왼쪽으로 돌기', TurnRight: '오른쪽으로 돌기', Jump: '점프', RunJump: '달려서 점프', Land: '착지', Sit: '앉기', Loaf: '식빵 굽기', LieDown: '눕기', BellyUp: '배 보이기', BellyRub: '배를 만지면 앞발로 치기', Sleep: '잠자기', Stretch: '기지개', Yawn: '하품', Groom: '그루밍', WashFace: '세수', ScratchEar: '귀 긁기', ScratchWall: '스크래칭', Knead: '꾹꾹이', Meow: '야옹', Purr: '골골송', Hiss: '하악질', Sniff: '냄새 맡기', LookAround: '두리번거리기', RollOver: '뒹굴기', Pounce: '덮치기', PawTap: '냥펀치', PawSlap: '큰 냥펀치', Rear: '일어서기', ShakeBody: '몸 털기', Climb: '기어오르기', Eat: '밥 먹기', Drink: '물 마시기', Toilet: '화장실', Rub: '볼 비비기', TailQuiver: '꼬리 떨기 (인사)', HeadShake: '머리 털기', PawShake: '앞발 털기', Sneeze: '재채기', Hairball: '헤어볼 토하기', Flehmen: '플레멘 반응', Chatter: '채터링 (새를 보며)',
+    Idle: '자유 행동', Walk: '걷기', Trot: '빠른 걸음', Run: '달리기', Sprint: '전력 질주', Stalk: '살금살금 걷기', TurnLeft: '왼쪽으로 돌기', TurnRight: '오른쪽으로 돌기', Jump: '점프', RunJump: '달려서 점프', Righting: '공중에서 몸 뒤집기', Land: '착지', Sit: '앉기', Loaf: '식빵 굽기', LieDown: '눕기', BellyUp: '배 보이기', BellyRub: '배를 만지면 앞발로 치기', Sleep: '잠자기', Stretch: '기지개', Yawn: '하품', Groom: '그루밍', WashFace: '세수', ScratchEar: '귀 긁기', ScratchWall: '스크래칭', Knead: '꾹꾹이', Meow: '야옹', Purr: '골골송', Hiss: '하악질', Sniff: '냄새 맡기', LookAround: '두리번거리기', RollOver: '뒹굴기', Pounce: '덮치기', PawTap: '냥펀치', PawSlap: '큰 냥펀치', Rear: '일어서기', ShakeBody: '몸 털기', Climb: '기어오르기', Eat: '밥 먹기', Drink: '물 마시기', Toilet: '화장실', Rub: '볼 비비기', TailQuiver: '꼬리 떨기 (인사)', HeadShake: '머리 털기', PawShake: '앞발 털기', Sneeze: '재채기', Hairball: '헤어볼 토하기', Flehmen: '플레멘 반응', Chatter: '채터링 (새를 보며)',
   },
   speed: '속도', tail: '꼬리', tailAuto: '기분에 맞춤', emotion: '기분', emotions: { calm: '편안함', happy: '기쁨', curious: '호기심', alert: '경계', irritated: '짜증', hunting: '사냥 모드', startled: '놀람', sleepy: '졸림' },
-  reset: '처음 위치로 돌아가기',
+  reset: '처음 위치로 돌아가기', stairs: '계단 아래로', summit: '맨 위로',
   lighting: '조명과 렌더링', time: '시간대', times: { studio: '스튜디오', morning: '아침', noon: '한낮', evening: '저녁', night: '밤' },
   light: '조명', rigs: { soft: '부드러운 조명', side: '측면광', back: '역광', flat: '흐린 날', sun: '직사광' },
   turn: '조명 각도', brightness: '밝기', quality: '화질', qualities: { ultra: '최고 (촬영용)', high: '높음 (기본)', medium: '보통', low: '낮음' }, props: '가구 표시',
@@ -22,7 +22,7 @@ export const words: Words = {
   layers: { bones: '뼈대', joints: '관절', wire: '와이어프레임', contacts: '접지점', ik: 'IK 타깃', colliders: '콜라이더' },
   stats: { triangles: '폴리곤', strands: '털', ratio: '픽셀 비율', phase: '위상', pupil: '동공', down: '접지', up: '공중', load: '하중', slip: '미끄럼', feet: ['뒷발(좌)', '뒷발(우)', '앞발(좌)', '앞발(우)'] },
   keys: [
-    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['F 길게', '한쪽 앞발을 높이 치켜들었다가, 떼면 내리쳐요. 다시 누르면 계속 때려요'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['H', '배 보이기. 가슴을 쓰다듬으면 눈을 가늘게 뜨고 배를 만지거나 H를 다시 누르면 앞발로 쳐요.'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['1', '그릇으로 가서 밥 먹기'], ['2', '그릇으로 가서 물 마시기'], ['3', '화장실 (파기, 앉기, 모래 덮기)'], ['4', '기둥에 볼 비비기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
+    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['J', '거꾸로 떨어지면서 몸을 비틀어 네 발로 착지하기'], ['K', '계단 아래로 이동. 스페이스바를 짧게 눌러 한 칸씩 올라가요'], ['L', '맨 위로 이동. 기다리면 상자가 고양이를 밀어요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['F 길게', '한쪽 앞발을 높이 치켜들었다가, 떼면 내리쳐요. 다시 누르면 계속 때려요'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['H', '배 보이기. 가슴을 쓰다듬으면 눈을 가늘게 뜨고 배를 만지거나 H를 다시 누르면 앞발로 쳐요.'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['1', '그릇으로 가서 밥 먹기'], ['2', '그릇으로 가서 물 마시기'], ['3', '화장실 (파기, 앉기, 모래 덮기)'], ['4', '기둥에 볼 비비기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
     ['드래그', '시점 회전'], ['휠', '확대/축소'], ['우클릭 드래그', '화면 이동'], ['클릭', '고양이가 그곳을 바라보게 하기'], ['우클릭', '그곳에서 소리 내기'],
   ],
   gamepad: '게임패드도 쓸 수 있어요. 왼쪽 스틱으로 이동하고 오른쪽 스틱으로 시점을 돌려요. A는 점프(길게 누르면 힘을 모아요), RT는 달리기예요.',

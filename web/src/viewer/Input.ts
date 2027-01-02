@@ -1,9 +1,12 @@
 /** キーボード・ゲームパッド・マウスと指。何が押されたかだけを決め、猫には触らない。 */
 import type { CatInput } from '../cat/types';
 
-export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'bellyUp' | 'bellyRub' | 'rubChest' | 'hiss' | 'loaf' | 'eat' | 'drink' | 'toilet' | 'rub' | 'view' | 'style';
+export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'bellyUp' | 'bellyRub' | 'rubChest' | 'righting' | 'stairs' | 'summit' | 'hiss' | 'loaf' | 'eat' | 'drink' | 'toilet' | 'rub' | 'view' | 'style';
 
 const COMMAND: Record<string, Command> = {
+  KeyJ: 'righting',
+  KeyK: 'stairs',
+  KeyL: 'summit',
   KeyH: 'bellyUp',
   KeyE: 'sit', KeyQ: 'meow', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', Digit1: 'eat', Digit2: 'drink', Digit3: 'toilet', Digit4: 'rub', KeyV: 'view', KeyB: 'style',
 };

@@ -202,7 +202,8 @@ export class Panel {
       this.slider(t.speed, [0.1, 2, 0.05], () => d.timeScale, (s) => (d.timeScale = s)),
       this.select(t.tail, { auto: t.tailAuto, ...t.emotions }, () => this.tail, (x) => { this.tail = x; v.cat.setTail(x === 'auto' ? null : x); }),
       this.select(t.emotion, t.emotions, () => d.emotion, (e) => v.cat.setEmotion(e)),
-      el('div', { className: 'steps' }, this.button(t.reset, () => v.cat.place(0, 0, 0, 0))),
+      el('div', { className: 'steps' }, this.button(t.stairs, () => v.command('stairs')), this.button(t.summit, () => v.command('summit'))),
+      el('div', { className: 'steps' }, this.button(t.reset, () => v.reset())),
     );
   }
 
@@ -224,7 +225,7 @@ export class Panel {
     const slow = this.button(t.slow, () => { d.timeScale = d.timeScale === 0.25 ? 1 : 0.25; this.refresh(); });
     this.sync.push(() => pressed(pause, d.paused), () => pressed(slow, d.timeScale === 0.25));
     return this.section(t.inspect, false,
-      el('div', { className: 'steps' }, pause, this.button(t.step, () => { d.paused = true; d.step(2); this.refresh(); }), slow),
+      el('div', { className: 'steps' }, pause, this.button(t.step, () => { v.step(); this.refresh(); }), slow),
       el('div', { className: 'checks' },
         ...LAYERS.map((k) => this.check(t.layers[k], () => v.debug.on[k], (on) => v.debug.set(k, on))),
         this.check(t.numbers, () => !this.numbers.hidden, (on) => (this.numbers.hidden = !on))),

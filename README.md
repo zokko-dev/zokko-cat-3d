@@ -26,6 +26,7 @@ Python and Blender scripts generate the fur, textures, rig and animations for bo
 - Switch between individual strands of fur, a painted coat and a lightweight textured model. All three styles share a skeleton and animations.
 - The cat adjusts its gait to its speed and plants its paws on slopes and stairs.
 - Hold the jump key to leap higher. The cat catches ledges with its front paws and pulls itself up.
+- On a long drop, the cat twists its shoulders and hips and lands on its front paws first. Press J to see it right itself from an upside-down start.
 - Swat, wind up a slap or stand on two legs and box. Left alone, the cat grooms, kneads or curls up to sleep.
 - In the browser, the cat finds its food and water, uses the litter box and rubs against a post.
 - Choose from eight coats, including a long-haired one, or switch to a kitten in the browser.
@@ -48,6 +49,9 @@ npm run dev        # http://127.0.0.1:5293/
 | W A S D | Walk |
 | Shift / Ctrl | Run / stalk |
 | Space | Jump. Hold to jump higher |
+| J | Start upside down, twist in midair and land on all fours |
+| K | Go to the foot of the steps. Tap Space once per step to reach the top in five jumps |
+| L | Go to the top platform. Wait for the box to push the cat off and watch it right itself |
 | E / C / Z | Sit / loaf / sleep |
 | H | Roll onto the back. Stroke the chest for a squint. Touch the belly or press H again for a swat. |
 | F / G / R / T | Swat / groom / stretch / scratch |

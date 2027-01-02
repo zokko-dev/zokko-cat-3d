@@ -315,6 +315,8 @@ export class Pilot {
       out: Leap | null = null;
     for (const k of this.world.spots)
       if (k.kind === 'perch' && !k.charge) {
+        if (k.stepFrom !== undefined && (Math.abs(k.stepFrom - this.loco.ground * u) > 0.04 ||
+            (s[0] * u - k.x) * k.nx + (-s[1] * u - k.z) * k.nz < 0)) continue;
         const x = k.x / u,
           y = -k.z / u,
           d = Math.hypot(x - s[0], y - s[1]),

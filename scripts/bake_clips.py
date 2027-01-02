@@ -71,6 +71,8 @@ def bake_jumps(motion_dir=None, *, only=None):
         ground = planted.any(axis=1)
         prop = 'drop' if rise < 0 else 'platform' if rise > 0 else ''
         ja = '前へ跳ぶ' if not rise else f'{abs(rise)*100:.0f}cm の台' + ('から降りる' if rise < 0 else 'に登る')
+        if nm == 'Jump_Righting_150':
+            ja = '逆さから空中で身をひねって着地（高さ150cm）'
         desc = dict(ja=ja, loop=False, rm=True, prop=prop, speed=0., extra=True)
         print(save_clip(nm, desc, P, R, br, pup, puff, ground, {}, jump=np.array([rise, edge])))
 
