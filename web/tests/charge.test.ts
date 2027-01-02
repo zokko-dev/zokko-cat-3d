@@ -218,6 +218,68 @@ describe('一気に乗る', () => {
 });
 
 describe('よじ登る', () => {
+  test('壁に着いた両手で下へ掻き、胸が手を追い越してから縁へ伸ばす', () => {
+    for (const [wall, yaw] of [[TALLER, 0], [CHEST, 0], [CHEST, -20], [CHEST, 20]] as const) {
+      const { P, Q, id } = cat().solver,
+        hands = [0, 1].map(() => ({ at: 0, down: 0, below: false, reached: false }));
+      let braced = false;
+      play('壁を掻く', wall.x - yaw / 80, FRONT, yaw, 1.1, 2.3, () => {
+        const { feet, action } = cat().debug;
+        if (action !== 'Jump') return;
+        const chest = P[id.chest].z * SCALE;
+        const [a, b, l, r] = feet;
+        // 後足を引きつけた瞬間。手はその内側を通り、首から鼻先まで上を向く。
+        if (wall.z - wall.hz - Math.min(a.z, b.z) < 0.03 && Math.abs(a.y - l.y) < 0.09) {
+          braced = true;
+          expect(Math.abs(a.x - b.x) - Math.abs(l.x - r.x)).toBeGreaterThan(0.03);
+          expect(new Vector3(0, -1, 0).applyQuaternion(Q[id.head]).z).toBeGreaterThan(0.93);
+          expect(P[id.head].z - P[id.neck_01].z).toBeGreaterThan(0.09);
+        }
+        hands.forEach((hand, i) => {
+          const f = feet[i + 2];
+          // 縁に向けて手を伸ばし直すときは、最初に手を着いた高さを更新しない。
+          if (!hand.below && wall.z - wall.hz - f.z < 0.036 && f.y < wall.y1 - 0.25) {
+            if (f.y > chest + 0.08) hand.at = Math.max(hand.at, f.y);
+            hand.down = Math.max(hand.down, hand.at - f.y);
+            if (hand.down > 0.02 && f.y < chest - 0.015) hand.below = true;
+          }
+          if (hand.below && f.y >= wall.y1 - 0.01) hand.reached = true;
+        });
+      });
+      expect(braced).toBe(true);
+      for (const hand of hands) {
+        expect(hand.at).toBeLessThan(wall.y1 * 0.57);
+        expect(hand.down).toBeLessThan(0.055);
+        expect(hand.reached).toBe(true);
+      }
+    }
+  });
+
+  test('高い壁だけ、縁を掴む前に後足を引き寄せて一度蹴り下ろす', () => {
+    for (const [s, hold] of [[SHELF, 0.4], [TALLER, 1.1], [CHEST, 1.1]] as const) {
+      const { P, id } = cat().solver,
+        legs = [0, 1].map(() => ({ braced: false, kicks: 0 }));
+      const r = play(`${s.y1}m の壁`, s.x, FRONT, 0, hold, 4.4, () => {
+        const { feet, action } = cat().debug;
+        if (action !== 'Jump' || feet.some((f) => f.planted)) return;
+        const hip = P[id.pelvis].z * SCALE;
+        legs.forEach((leg, i) => {
+          const d = s.z - s.hz - feet[i].z,
+            down = hip - feet[i].y;
+          // 膝を引きつけて壁に足裏を当て、足先を下へ伸ばしながら壁を離れる。
+          if (d < 0.035 && down < 0.075) leg.braced = true;
+          if (leg.braced && d > 0.1 && down > 0.13) {
+            leg.kicks++;
+            leg.braced = false;
+          }
+        });
+      });
+      expect(legs.map((leg) => leg.kicks)).toEqual(s === SHELF ? [0, 0] : [1, 1]);
+      expect(did(r, 'Hang')).toBe(true);
+      standing(s.y1);
+    }
+  });
+
   for (const [name, s, hold, x] of [
     ['1.75m', CHEST, 1.1, 0],
     ['1.75m 端の近く', CHEST, 1.1, 0.33],

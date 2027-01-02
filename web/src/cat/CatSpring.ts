@@ -472,8 +472,9 @@ export function launch(coil: Coil, a: Aim, q: number, o: Anchor): JumpPlan {
     p.apex = 0.4 + clamp(0.24 * d, 0.08 + 0.5 * q, 0.7);
   } else if (a.kind === 'climb') {
     const turn = wrap(a.yaw - yaw);
-    p.wall = -fore(a.x, a.y);
     p.skew = skew(a.yaw);
+    // 斜めに跳ぶと掴む点は進行軸から横へずれる。壁と進行軸の交点を足の接触に使う。
+    p.wall = -fore(a.x, a.y) + side(a.x, a.y) * p.skew;
     p.yaw[1] = turn;
     p.hold = [0, 1].map((k) => {
       const sx = HOLD.x * SIGN[k],

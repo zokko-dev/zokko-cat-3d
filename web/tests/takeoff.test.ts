@@ -119,6 +119,60 @@ describe('縁へ歩き続けると、立ち止まらずに降りる', () => {
   });
 });
 
+describe('台へは縁のすぐ奥に手を着き、前脚で支えながら腰を引き上げる', () => {
+  for (const [height, yaw, charged] of [[0.34, 0, false], [0.64, -0.2, false], [1, 0, true]] as const) {
+    test(`${height}m の台`, () => {
+      const box = { x: 0, z: 0.32, hx: 0.4, hz: 0.32, y1: height, yaw, surface: 'wood' },
+        lab = new Lab(new StageWorld([box])),
+        { cat } = lab,
+        { P, id } = cat.solver,
+        inset = (x: number, z: number) => x * Math.sin(yaw) + (z - box.z) * Math.cos(yaw) + box.hz;
+      lab.place(0, -0.45, 0);
+      lab.run(0.3);
+      if (charged) {
+        cat.charge(true);
+        lab.run(1);
+        cat.charge(false);
+      } else cat.jump(0, height, 0.23);
+      let off = 0, front = 0, back = 0, hips = 0;
+      const paws = new Set<string>();
+      lab.run(2.4, (t) => {
+        if (cat.debug.action !== 'Jump' || back) return;
+        const [a, b, l, r] = cat.debug.feet,
+          pelvis = P[id.pelvis].z * SCALE;
+        if (!off && cat.debug.feet.every((f) => !f.planted)) off = t;
+        if (!off) return;
+        for (const f of [l, r]) {
+          if (!f.planted || paws.has(f.name)) continue;
+          expect(Math.abs(f.y - height)).toBeLessThan(0.003);
+          expect(inset(f.x, f.z)).toBeGreaterThan(0.025);
+          expect(inset(f.x, f.z)).toBeLessThan(0.11);
+          paws.add(f.name);
+          if (!front) {
+            front = t;
+            hips = pelvis;
+            expect(P[id.chest].z * SCALE - hips).toBeGreaterThan(0.07);
+            if (height >= 0.64) expect(hips).toBeLessThan(height);
+          }
+        }
+        if (!front) return;
+        expect(l.planted || r.planted).toBe(true);
+        if (a.planted || b.planted) {
+          back = t;
+          expect(pelvis - hips).toBeGreaterThan(0.055);
+        }
+      });
+      expect(paws.size).toBe(2);
+      expect(front - off).toBeLessThan(0.3);
+      expect(back - front).toBeGreaterThan(0.14);
+      expect(back - front).toBeLessThan(0.26);
+      expect(lab.peak.slip.value, lab.peak.slip.at).toBeLessThan(1.5);
+      expect(lab.peak.pen.value, lab.peak.pen.at).toBeLessThan(8);
+      expect(lab.where[1]).toBeCloseTo(height, 2);
+    });
+  }
+});
+
 describe('台から手を先に下ろし、前脚で受けてから腰を下ろす', () => {
   for (const height of [0.34, 0.44, 0.64, 1]) test(`${height}m の台`, () => {
     const lab = new Lab(new StageWorld([{ x: 0, z: -0.37, hx: 0.29, hz: 0.37, y1: height, yaw: 0, surface: 'wood' }])),
