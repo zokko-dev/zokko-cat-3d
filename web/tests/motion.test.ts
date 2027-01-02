@@ -118,6 +118,33 @@ describe('歩容', () => {
       expect(r.float).toBeLessThan(2);
       expect(r.jerk * SCALE).toBeLessThan(0.6);
     });
+  test('歩き出しや走り出しでキーを離すと、その刻みから減速する', () => {
+    for (const [speed, ticks] of [[0.48, 12], [3.2, 30]]) {
+      const { cat } = makeCat();
+      cat.move(0, 1, speed);
+      cat.debug.step(ticks);
+      const before = cat.debug.speed;
+      expect(before).toBeGreaterThan(0.12);
+      expect(before).toBeLessThan(speed);
+      cat.move(0, 0, 0);
+      cat.debug.step(1);
+      expect(cat.debug.speed).toBeLessThan(before);
+      expect(cat.debug.speed).toBeGreaterThan(0);
+    }
+  });
+  test('歩きからキーを離すと、少し進んで足を止める', () => {
+    const { cat, model } = makeCat();
+    cat.move(0, 1, 0.48);
+    cat.debug.step(120);
+    expect(cat.debug.speed).toBeCloseTo(0.48, 2);
+    const z = model.b.root[2];
+    cat.move(0, 0, 0);
+    cat.debug.step(120);
+    const distance = model.b.root[2] - z;
+    expect(distance).toBeGreaterThan(0.03);
+    expect(distance).toBeLessThan(0.07);
+    expect(cat.debug.speed).toBeLessThan(0.01);
+  });
   test('急な方向転換と後ろへの入力', () => {
     const w = new Ground3(),
       { cat } = makeCat(w);

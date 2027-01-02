@@ -365,9 +365,11 @@ export class Locomotion {
     const { D, feet, W, gaits, v } = this,
       s = D.s,
       speed = s[3],
+      coiled = D.crouchLeft > 0,
       turn = (this.turn += (s[4] - this.turn) * chase(h, 0.025));
     // 歩容は境目で行き来しないよう幅を持たせて選び、1 歩ほどかけて移る
-    if (D.launch >= 0 && D.launch < 0.19) this.spring = true;
+    // 蹴り出す 1 刻み前に走りの構えへ切り替えておく
+    if (D.crouchLeft > h) this.spring = true;
     else if (this.spring && D.cmd.speed > 2.4 && speed < 3) {
       // 沈みきったら、小走りを挟まず、両方の後足で同時に蹴って走りの 1 歩目へ入る
       if (this.gait < 2) {
@@ -387,9 +389,8 @@ export class Locomotion {
       W[i] += h * this.Wv[i];
     }
     this.stalk += ((D.cmd.stalk && speed < 1.2 ? 1 : 0) - this.stalk) * chase(h, 0.16);
-    const st = this.stalk,
-      launch = D.launch;
-    this.coil[0] += (+(launch >= 0 && launch < 0.2) - this.coil[0]) * chase(h, launch >= 0 && launch < 0.2 ? 0.03 : 0.07);
+    const st = this.stalk;
+    this.coil[0] += (+coiled - this.coil[0]) * chase(h, coiled ? 0.03 : 0.07);
     this.coil[1] += (this.coil[0] - this.coil[1]) * chase(h, 0.03);
     for (let i = 0; i < 3; i++) this.held[i] += (this.posture[i] - this.held[i]) * chase(h, 0.35);
     this.low = Math.max(0.074 * this.coil[1], 0.092 * st, this.held[0]);
@@ -463,7 +464,7 @@ export class Locomotion {
           mate = feet[i ^ 1],
           strain = this.S.reach[((i ^ 1) + 2) % 4],
           yields = W[0] > 0.9 && mate.planted && Math.abs(turn) > 25 && strain > 0.95 && strain > far_,
-          coiled = launch >= 0 && launch < 0.2, // 沈んでためている間は、四つ足を踏んだまま
+          // 沈んでためている間は、四つ足を踏んだまま
           others = !yields && !coiled && (this.alone(i) || (far_ > 1 && mate.u > 0.4)),
           away = Math.hypot(v[0].x - f.p.x, v[0].y - f.p.y) > 0.012 || Math.abs(yaw - f.yaw) > 4;
         // 相方の脚のほうが伸びきりそうなら、先に相方を運ばせる（片足だけ引きずられない）
