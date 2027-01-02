@@ -41,7 +41,7 @@ export function skinned(assets: CatAssets, indexName: string, morphs: boolean): 
   g.boundingSphere = new Sphere(new Vector3(), 1);
   return g;
 }
-export function small(assets: CatAssets, name: 'parts' | 'eye' | 'tear', extra: 1 | 4): BufferGeometry {
+export function small(assets: CatAssets, name: 'parts' | 'eye', extra: 1 | 4): BufferGeometry {
   const m = assets.mesh, g = new BufferGeometry(), get = <A extends Float32Array | Uint8Array | Int16Array | Uint16Array>(k: string) => m.get<A>(`${name}.${k}`);
   g.setIndex(new BufferAttribute(m.get<Uint32Array>(`${name}.index`), 1));
   g.setAttribute('position', attr(get('pos'), 3)).setAttribute('normal', attr(Float32Array.from(get<Int16Array>('normal'), (v) => v / 32767), 3)).setAttribute('uv', attr(get('uv'), 2, true));

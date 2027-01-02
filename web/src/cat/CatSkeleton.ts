@@ -2,7 +2,7 @@
  *  体の置き方を表す制御値（腰・胸・頭・足先・尾・顔）から、全部の骨の位置と向きを解く。制御値は 1 本の数値列 Ctl に並べる。 */
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Pose } from './types.ts';
-import { RAD, clamp, lerp, rotX, rotY, rotZ, wrap } from './CatMath.ts';
+import { RAD, clamp, lerp, rotX, rotY, rotZ, smooth, wrap } from './CatMath.ts';
 
 export interface Rig {
   names: string[];
@@ -536,7 +536,7 @@ export class CatSolver {
   private che = new Vector3();
   private hd = new Vector3();
 
-  solve(c: Ctl, footing: readonly Footing[]) {
+  solve(c: Ctl, footing: readonly Footing[], lickNose = false) {
     const { P, Q, H, T, id, v, q, che, hd } = this;
     const Rp = Q[id.pelvis].fromArray(c, K.pel_q),
       Rc = Q[id.chest].fromArray(c, K.che_q),
@@ -564,13 +564,18 @@ export class CatSolver {
     Q[id.jaw].copy(Rh).multiply(rotX(q[0], c[K.jaw]));
     if (id.belly !== undefined && c[K.abd]) P[id.belly].add(v[0].set(0, 0, 0.015 * c[K.abd]).applyQuaternion(Q[id.belly]));
     const Rj = Q[id.jaw],
-      tg = c[K.tong];
-    this.hang(id.tongue_01).add(v[0].set(0, -tg, 0.0025 * Math.min(1, tg / 0.01)).applyQuaternion(Rj));
-    Q[id.tongue_01].copy(Rj);
+      tg = c[K.tong],
+      curl = c[K.tcurl];
+    // 鼻を舐める動作にだけ、短くなった口先に合わせて舌を持ち上げる補正を加える。
+    const out = lickNose ? smooth(0.003, 0.025, tg) : 0, lick = out * smooth(-14, -74, curl);
+    const lift = 0.0025 * Math.min(1, tg / 0.01) + 0.00395 * out;
+    this.hang(id.tongue_01).add(v[0].set(0, -tg - 0.0016 * lick, lift).applyQuaternion(Rj));
+    Q[id.tongue_01].copy(Rj).multiply(rotX(q[0], -14 * lick));
     this.hang(id.tongue_02);
-    Q[id.tongue_02].copy(Rj).multiply(rotZ(q[0], 0.5 * c[K.tside])).multiply(rotX(q[0], c[K.tcurl] * lerp(0.4, 0.78, clamp((-c[K.tcurl] - 40) / 60))));
-    this.hang(id.tongue_03);
-    Q[id.tongue_03].copy(Rj).multiply(rotZ(q[0], c[K.tside])).multiply(rotX(q[0], c[K.tcurl]));
+    const mid = curl * lerp(0.4, 0.78, clamp((-curl - 40) / 60));
+    Q[id.tongue_02].copy(Rj).multiply(rotZ(q[0], 0.5 * c[K.tside])).multiply(rotX(q[0], mid - 28 * lick));
+    this.hang(id.tongue_03).add(v[0].set(0, -0.0045 * lick, 0).applyQuaternion(Q[id.tongue_02]));
+    Q[id.tongue_03].copy(Rj).multiply(rotZ(q[0], c[K.tside])).multiply(rotX(q[0], curl - 50 * lick));
     for (const [f, b] of this.fur) {
       P[f].copy(P[b]);
       Q[f].copy(Q[b]);

@@ -47,10 +47,10 @@ export const COATS: Record<CoatId, Coat> = {
 /** 虹彩の色: 瞳孔のまわり → 中ほど → 外周。null は素材の絵の色 */
 export const EYES: Record<CatLook['eye'], { ja: string; ramp: readonly [RGB, RGB, RGB] | null }> = {
   amber: { ja: '琥珀', ramp: null },
-  green: { ja: '緑', ramp: [srgb(176, 178, 96), srgb(134, 162, 88), srgb(84, 116, 62)] },
+  green: { ja: '緑', ramp: [srgb(190, 182, 111), srgb(155, 166, 106), srgb(95, 119, 82)] },
   copper: { ja: '銅', ramp: [srgb(206, 138, 58), srgb(184, 98, 34), srgb(128, 60, 22)] },
   blue: { ja: '青', ramp: [srgb(170, 200, 214), srgb(112, 160, 198), srgb(58, 98, 146)] },
-  yellow: { ja: '黄', ramp: [srgb(220, 204, 112), srgb(214, 182, 70), srgb(158, 126, 44)] },
+  yellow: { ja: '黄', ramp: [srgb(198, 180, 113), srgb(187, 164, 93), srgb(135, 119, 71)] },
 };
 
 /** 素材の「長毛での伸びやすさ」1 にあたる倍率（tools/coats.py の LONG と同じ値）。1 を超える所（えり巻き・頬）は、胴より長く、外へ立つ */

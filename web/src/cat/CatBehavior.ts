@@ -18,8 +18,8 @@ const SLAP = { pause: 0.35, again: [0.585, 0.805] } as const;
 export const ACTS: Act[] = [
   act('LookUp', 'stand', 'Look_Up', { tail: 0.4, over: true }),
   act('Sniff', 'stand', 'Sniff', { tail: 0.5 }),
-  act('LickNose', 'stand', 'Lick_Nose', { life: 0.5, tail: 1, over: true }),
-  act('Meow', 'stand', 'Meow', { life: 0.4, tail: 0.8, over: true, mild: 0.55 }),
+  act('LickNose', 'stand', 'Lick_Nose', { life: 0.5, tail: 1, over: 'always' }),
+  act('Meow', 'stand', 'Meow', { life: 0.4, tail: 0.8, over: 'always' }),
   act('Hiss', 'stand', 'Hiss', { life: 0, puff: 1 }),
   act('Startle', 'stand', 'Startle', { life: 0, blend: 0.09, puff: 1 }),
   act('Stretch', 'stand', 'Stretch'),

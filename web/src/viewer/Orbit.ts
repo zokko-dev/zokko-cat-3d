@@ -75,7 +75,7 @@ export class Orbit {
     w.yaw = this.yaw + Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
     w.pitch = v.pitch * RAD;
     // 縦長の画面では、横幅に体が収まるまで下がる
-    w.dist = v.dist * Math.max(1, (v.focus === 'body' ? 1.25 : 0.8) / this.aspect);
+    w.dist = v.dist * this.fit;
     w.fov = v.fov;
     w.pan.set(0, 0, 0);
   }
@@ -84,7 +84,8 @@ export class Orbit {
     const w = this.want;
     if (o.yaw !== undefined) w.yaw = this.headingOf() + o.yaw * RAD;
     if (o.pitch !== undefined) w.pitch = o.pitch * RAD;
-    if (o.dist !== undefined) w.dist = o.dist;
+    // 顔へのリンクからも、縦長の画面では両耳が収まるようにする。
+    if (o.dist !== undefined) w.dist = o.dist * (this.focus === 'head' ? this.fit : 1);
     if (o.fov !== undefined) w.fov = o.fov;
     this.under = w.pitch < 0;
   }
@@ -110,13 +111,14 @@ export class Orbit {
   }
 
   resize(width: number, height: number): void {
-    const before = this.aspect;
+    const before = this.fit;
     this.width = width;
     this.height = height;
-    if (Math.max(1, 1.25 / before) !== Math.max(1, 1.25 / this.aspect) && this.focus === 'body') this.want.dist *= Math.max(1, 1.25 / this.aspect) / Math.max(1, 1.25 / before);
+    if (this.focus !== 'paw') this.want.dist *= this.fit / before;
   }
-  private get aspect(): number {
-    return (this.width - this.insetRight) / Math.max(1, this.height - this.insetBottom);
+  private get fit(): number {
+    const aspect = Math.max(1, this.width - this.insetRight) / Math.max(1, this.height - this.insetBottom);
+    return Math.max(1, (this.focus === 'body' ? 1.25 : 0.8) / aspect);
   }
 
   /** すぐに目標へ移る */

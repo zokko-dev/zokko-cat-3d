@@ -207,6 +207,23 @@ const thickness = (cat: ReturnType<typeof perCat>) => {
 /** 毛 1 本ずつを描かない段階の色。毛どうしで散った光のぶん、彩度が下がり、黒もわずかに明るい */
 const settled = (c: N): N => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.86).add(0.006);
 
+/** 接写で皮膚の絵の画素より細く見える短毛と鼻鏡の粒。
+ * 変形前の座標を使い、口が開いても毛の位置が皮膚からずれないようにする。 */
+const muzzleDetail = Fn(([hairy]: N[]) => {
+  const p = T.positionGeometry.sub(vec3(0, 0.265, 0.275)).mul(1000).toVar();
+  const face = ss(30, 17, p.x.abs()).mul(ss(-21, -6, p.z)).mul(ss(16, 6, p.y)).mul(ss(-29, -18, p.y));
+  const weight = face.mul(ss(0.55, 0.085, T.fwidth(p).length())).toVar();
+  const detail = float(1).toVar();
+  T.If(weight.greaterThan(0.001), () => {
+    const q = vec2(p.x, p.y.negate().add(5)).toVar();
+    const flow = vec2(T.atan(q.x, q.y).mul(138), q.length().mul(1.25).sub(p.z.mul(0.3)));
+    const fuzz = T.mx_noise_float(flow).mul(0.48).add(T.mx_noise_float(flow.mul(1.81).add(15)).mul(0.29));
+    const grain = T.mx_noise_float(p.mul(7)).mul(0.17);
+    detail.addAssign(mix(grain, fuzz, hairy).mul(weight));
+  });
+  return detail;
+});
+
 /** 体の表面。毛の生えている所は、上に毛があるとき(under)は根元の暗い色、ないとき(遠景)は毛並みの平均の色にする。lift は毛並みの厚みのどこまで持ち上げるか。fine は、間引いていない細かい網目に使うとき */
 export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 1, fine = false): SkinMaterial {
   const cat = perCat(), surface = texture(tex.surface), mask = texture(tex.mask), hairy = mask.z, a = cat.a(), b = cat.b();
@@ -215,15 +232,17 @@ export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 
   const band = a.xyz.mul(a.xyz), dark = b.xyz.mul(b.xyz), coat = under ? mix(dark, band, a.w.mul(0.45)).mul(band.y.mul(0.22).add(0.42)) : settled(mix(dark, band, a.w.mul(0.62)));
   // 耳の中は、奥ほど暗いくぼみで、細いうぶ毛に覆われて白っぽくくすむ
   const skin = texture(tex.skin).rgb, grey = dot(skin, vec3(0.2126, 0.7152, 0.0722)), down = ss(0.42, 0.72, mask.x).mul(0.5), ear = mix(mix(vec3(grey), skin, 0.62).mul(surface.x.pow(1.5).mul(0.62).add(0.16)), vec3(0.42, 0.36, 0.31).mul(surface.x.mul(0.6).add(0.4)), down);
-  m.colorNode = mix(mix(skin, ear, ss(0.01, 0.2, surface.z)).mul(mix(vec3(1), cat.skin, mix(float(0.93), float(0.62), surface.z))), coat.mul(mask.x.mul(2).pow(under ? 2.4 : 1.4)), ss(0.15, 0.6, hairy));
+  const color = mix(mix(skin, ear, ss(0.01, 0.2, surface.z)).mul(mix(vec3(1), cat.skin, mix(float(0.93), float(0.62), surface.z))), coat.mul(mask.x.mul(2).pow(under ? 2.4 : 1.4)), ss(0.15, 0.6, hairy));
+  m.colorNode = fine ? color.mul(muzzleDetail(hairy)) : color;
   m.roughnessNode = mix(surface.y, float(0.85), hairy);
   m.aoNode = surface.x.mul(belowBody(normalLocal, positionLocal.y));
   if (tex.normal) {                                                                                                                    // 軽量版は、面の向きのまま描く
     const bump = normalMap(texture(tex.normal), vec2(1, -1));
     m.normalNode = under ? bump : mix(bump, normalView, hairy.mul(0.4)).normalize();
   }
-  const wet = ss(0.3, 0.42, surface.y).mul(0.7).add(0.25);                                                                              // まぶたの縁は濡れて暗い
-  m.specularIntensityNode = mix(fine ? wet : wet.mul(ss(0.35, 0.8, surface.x)), float(0.1), hairy);                                  // 間引いた網目では、喉の奥の広い面がそろって光るので、くぼみのつやを消す
+  // 涙の縁は瞬きに追従する皮膚の粗さと光沢で表す。眼球には重ねない。
+  const wet = ss(0.3, 0.42, surface.y).mul(0.7).add(0.25);
+  m.specularIntensityNode = mix(wet.mul(fine ? ss(0.15, 0.57, surface.x) : ss(0.35, 0.8, surface.x)), float(0.1), hairy);
   const { fat, high } = thickness(cat);
   m.positionNode = positionLocal.add(normalLocal.mul(fat.add(high.mul(lift))));
   return m;
@@ -270,14 +289,19 @@ export function whisker(on: N, bold = 1): { position: N; alpha: N } {
 /** 爪・ひげ・歯・歯ぐき・舌を 1 つの網目で描く。材質は kind で選ぶ */
 export function partsMaterial(kinds: Record<string, number>, mask: boolean): SkinMaterial {
   const cat = perCat(), v = uv().y.oneMinus(), { is } = partsTable(kinds);
+  // 奥歯や舌の根元には、口の入り口からの光が届きにくい。閉口時の位置で奥行きを測る。
+  const depth = T.positionGeometry.z, mouth = is('teeth').add(is('gums')).add(is('tongue'));
+  const light = ss(0.254, 0.27, depth).mul(0.77).add(0.23);
+  const tongue = mix(vec3(0.24, 0.038, 0.036), vec3(0.54, 0.135, 0.13), ss(0.5, 0.95, v));
   const table: [string, N, number][] = [
-    ['claws', mix(vec3(0.42, 0.24, 0.19), vec3(0.72, 0.62, 0.52), ss(0.05, 0.35, v)), 0.28], ['whiskers', vec3(0.6, 0.585, 0.55), 0.4],
-    ['teeth', vec3(0.62, 0.55, 0.42), 0.25], ['gums', vec3(0.3, 0.085, 0.08).mul(cat.skin), 0.3], ['tongue', vec3(0.44, 0.13, 0.13), 0.45],
+    ['claws', mix(vec3(0.42, 0.24, 0.19), vec3(0.72, 0.62, 0.52), ss(0.05, 0.35, v)), 0.28], ['whiskers', vec3(0.88, 0.86, 0.8), 0.34],
+    ['teeth', vec3(0.59, 0.51, 0.39), 0.29], ['gums', vec3(0.32, 0.078, 0.07).mul(cat.skin), 0.4], ['tongue', tongue, 0.47],
   ];
   const m = new SkinMaterial(is('whiskers').mul(0.6).add(is('claws').mul(0.35)));
-  m.colorNode = table.reduce((s, [k, c]) => s.add(c.mul(is(k))), vec3(0) as N);
+  m.colorNode = table.reduce((s, [k, c]) => s.add(c.mul(is(k))), vec3(0) as N).mul(mix(float(1), light, is('teeth').add(is('gums'))));
+  m.aoNode = mix(float(1), light, mouth.mul(0.5));
   m.roughnessNode = table.reduce((s, [k, , r]) => s.add(is(k).mul(r)), float(0) as N);
-  const w = whisker(is('whiskers'));
+  const w = whisker(is('whiskers'), 1.42);
   m.positionNode = w.position;
   if (mask) {
     const color = m.colorNode;
@@ -302,7 +326,7 @@ export function eyeSurface(frame: EyeFrame): { B: N; C: N; eyeP: N; position: N;
 }
 /** 瞳孔の形。P=0 で上下のとがった細い縦長、1 で大きな丸。inside は 1 より小さければ瞳孔の中、edge はその向きでの瞳孔の縁の半径（輪部=1） */
 export function pupilEdge(e: N, r: N, P: N): { inside: N; edge: N } {
-  const a = mix(float(0.062), float(0.8), P), b = mix(float(0.727), float(0.8), P), pow = float(2).div(P.oneMinus().mul(0.35).add(1));
+  const mid = P.mul(P.oneMinus()), a = mix(float(0.062), float(0.8), P).add(mid.mul(0.115)), b = mix(float(0.727), float(0.8), P).sub(mid.mul(0.145)), pow = float(2).div(P.oneMinus().mul(0.35).add(1));
   const inside = e.x.abs().div(a).max(1e-4).pow(pow).add(e.y.div(b).pow(2)).toVar();
   return { inside, edge: float(1).div(sqrt(e.x.div(r.max(1e-3)).div(a).pow(2).add(e.y.div(r.max(1e-3)).div(b).pow(2)))) };
 }
@@ -322,21 +346,29 @@ export function eyeMaterial(tex: CatAssets['textures'], look: LookUniforms, fram
     return vec3(eyeP.xy.add(eyeP.xy.div(r.max(1e-4)).mul(slope).mul(eyeP.z)), eyeP.z).normalize();
   })().toVar('eyeN');
   m.normalNode = toView(n).normalize();
+  // 眼窩は外向き。虹彩の面は鼻側へ起こし、左右の瞳が同じ方を向くようにする。
+  const angleIn = 6 * Math.PI / 180, cs = Math.cos(angleIn), sn = Math.sin(angleIn);
+  const up = 2.6 * Math.PI / 180, cu = Math.cos(up), su = Math.sin(up);
+  const toIris = (v: N) => {
+    const z = v.z.mul(cs).sub(v.x.mul(sn));
+    return vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y.mul(cu).sub(z.mul(su)), z.mul(cu).add(v.y.mul(su)));
+  };
   const iris = Fn(() => {
-    const d = refract(eyeP.sub(cam).normalize(), n, 1 / 1.376).toVar();
+    const d = toIris(refract(eyeP.sub(cam).normalize(), n, 1 / 1.376)).toVar();
     // くぼんだ虹彩の面 z = z0 + k r^2 との交点（3 回の繰り返しで足りる）
-    const z0 = float(zl - 0.1), k = float(0.085 / (limbus * limbus)), q = eyeP.toVar();
+    const z0 = float(zl - 0.1), k = float(0.085 / (limbus * limbus)), q = toIris(eyeP).toVar();
     for (let i = 0; i < 3; i++) q.addAssign(d.mul(z0.add(k.mul(q.xy.dot(q.xy))).sub(q.z).div(d.z.min(-0.05))));
     const e = q.xy.div(limbus), r = e.length().toVar();
     const { inside, edge } = pupilEdge(e, r, look.pupil), rr = r.sub(edge).div(edge.oneMinus().max(0.05)).clamp(0, 1);
     const angle = T.atan(e.y, e.x).div(Math.PI * 2), detail = texture(tex.iris, vec2(angle, rr.mul(0.96).add(0.02)));
     const s = rr.mul(11), i0 = s.floor().min(10), ramp = mix(look.iris.element(T.int(i0)), look.iris.element(T.int(i0.add(1))), s.sub(i0));
     const aa = T.fwidth(inside).clamp(1e-3, 0.5);
-    // 瞳孔のまわりは緑がかり、外へ向かって鈍い金色になる。絵の彩度は強すぎるので引く
-    const shade = ramp.mul(detail.x.mul(2).pow(1.35)).mul(mix(vec3(0.42, 0.66, 0.6), vec3(0.6, 0.64, 0.62), ss(0.0, 0.5, rr))), color = mix(vec3(dot(shade, vec3(0.2126, 0.7152, 0.0722))), shade, 0.86).toVar();
+    // 瞳孔のすぐ外に淡い黄みを残し、虹彩の繊維に沿って少しずつ外縁の色へ。
+    const shade = ramp.mul(detail.x.mul(2).pow(2.2)).mul(mix(vec3(0.565, 0.69, 0.65), vec3(0.58, 0.69, 0.68), ss(0, 0.55, rr))), color = mix(vec3(dot(shade, vec3(0.2126, 0.7152, 0.0722))), shade, 0.8).toVar();
     // 輪部の暗い輪と、その外の白目
-    color.mulAssign(ss(1.0, 0.6, r).mul(0.95).add(0.05));
-    const sclera = vec3(0.2, 0.135, 0.11).mul(ss(0.98, 1.15, r).mul(0.8).add(0.12));
+    color.mulAssign(ss(0.985, 0.78, r).mul(0.95).add(0.05));
+    color.mulAssign(mix(vec3(1), vec3(1.07, 1.05, 1), ss(0.05, -0.7, e.y)));
+    const sclera = vec3(0.021, 0.017, 0.014).mul(ss(0.98, 1.18, r).mul(0.65).add(0.27));
     color.assign(mix(color, sclera, ss(0.985, 1.03, r)));
     color.assign(mix(vec3(0.0015), color, ss(float(1).sub(aa), float(1).add(aa), inside)));
     m.look.at = vec3(e, r);
@@ -345,8 +377,10 @@ export function eyeMaterial(tex: CatAssets['textures'], look: LookUniforms, fram
   });
   m.colorNode = iris();
   // 上まぶたの落とす影（まつげと毛の厚み）
-  m.look.lid = ss(limbus * 0.85, limbus * -0.05, eyeP.y).mul(0.78).add(0.22).mul(ss(1.02, 0.62, eyeP.x.abs()).mul(0.5).add(0.5)).mul(ss(-limbus, -limbus * 0.45, eyeP.y).mul(0.35).add(0.65));
-  m.look.toEye = (v: N) => v.mul(mat(B, modelWorldMatrix));
+  const lid = ss(limbus * 0.85, limbus * -0.05, eyeP.y).mul(0.73).add(0.27);
+  const corner = ss(-0.46, -0.89, eyeP.x).mul(ss(0.1, -0.32, eyeP.y));  // 目頭の陰
+  m.look.lid = lid.mul(ss(1.02, 0.62, eyeP.x.abs()).mul(0.5).add(0.5)).mul(ss(-limbus, -limbus * 0.45, eyeP.y).mul(0.35).add(0.65)).mul(corner.mul(-0.92).add(1));
+  m.look.toEye = (v: N) => toIris(v.mul(mat(B, modelWorldMatrix)));
   return m;
 }
 const mat = (B: N, world: N) => T.mat3(cameraViewMatrix).mul(T.mat3(world)).mul(B);
@@ -363,28 +397,19 @@ class EyeLighting extends LightingModel {
     const d = dot(g, inner).clamp(0, 1).mul(gather.add(0.75)).mul(ss(-0.15, 0.35, l.z));
     reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb).mul(d).mul(lid).mul(1 / Math.PI));
     // 主光は点ではなく面光源なので、目に映る光もその大きさに広げる
-    reflectedLight.directSpecular.addAssign(lightColor.mul(nl).mul(BRDF_GGX({ lightDirection: L, f0: vec3(0.025), f90: float(1), roughness: float(0.2) })).mul(lid.mul(0.5).add(0.5)));
+    reflectedLight.directSpecular.addAssign(lightColor.mul(nl).mul(BRDF_GGX({ lightDirection: L, f0: vec3(0.025), f90: float(1), roughness: float(0.165) })).mul(lid.mul(0.5).add(0.5)));
   }
   override indirect(builder: N): void {
     const { irradiance, radiance, reflectedLight } = builder.context, { lid } = this.m.look;
-    const f = dot(normalView, positionViewDirection).clamp(0, 1).oneMinus().pow(5).mul(0.5).add(0.018);
-    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseColor.rgb).mul(lid).mul(1.1 / Math.PI));
-    reflectedLight.indirectSpecular.addAssign(radiance.mul(f).mul(lid.mul(0.75).add(0.25)));
+    const f = dot(normalView, positionViewDirection).clamp(0, 1).oneMinus().pow(5).mul(0.56).add(0.017);
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseColor.rgb).mul(lid).mul(1.32 / Math.PI));
+    // 角膜はまぶたより手前に出るので、上側にも窓の映り込みを残す
+    reflectedLight.indirectSpecular.addAssign(radiance.mul(f).mul(lid.mul(0.42).add(0.58)).mul(mix(float(1), float(3.1), ss(1.05, 3.6, radiance.g))));
   }
 }
 export class EyeMaterial extends MeshStandardNodeMaterial {
   readonly look: { at: N; bump: N; lid: N; toEye: (v: N) => N } = { at: null, bump: null, lid: null, toEye: (v) => v };
   static override get type(): string { return 'CatEyeMaterial'; }
-  override setupVariants(): void { roughness.assign(0.06); }
+  override setupVariants(): void { roughness.assign(0.085); }
   override setupLightingModel(): N { return new EyeLighting(this); }
-}
-
-/** 涙の縁。まぶたの縁に沿う細い濡れた帯 */
-export function tearMaterial(frame: EyeFrame): MeshPhysicalNodeMaterial {
-  const m = new MeshPhysicalNodeMaterial(), e = attribute('extra', 'vec4'), i = select(e.w.lessThan(0), 1, 0);
-  m.positionNode = frame.center.element(i).add(frame.basis.element(i).mul(e.xyz));
-  m.colorNode = vec3(0.022, 0.011, 0.009);
-  m.roughnessNode = float(0.12);
-  m.specularIntensityNode = float(0.55);
-  return m;
 }

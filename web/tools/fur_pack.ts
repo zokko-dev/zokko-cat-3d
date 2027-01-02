@@ -1,7 +1,8 @@
 /**
- * fur.bin の圧縮（npm run assets の中で使う）。node tools/fur_pack.ts CAT_DIR HINTS.bin OUT [embed]
+ * fur.bin の圧縮（npm run assets の中で使う）。node tools/fur_pack.ts CAT_DIR HINTS.bin OUT [embed [GROOM_POS.bin]]
  * CAT_DIR には fur.bin fur.json mesh.bin mesh.json がある。HINTS.bin は groom_hints.py が書く（乱数の種の状態と、頂点ごとの毛流れ）。
  * embed を付けると面（mesh.bin の body.pos と body.tri）もファイルに含め、decode(bytes) だけで復号できる。付けなければ decode(bytes, 面)。
+ * 顔の形を仕上げる前の面に毛を植えたときは、予測に使う元の座標を GROOM_POS.bin で渡す。
  * 書く前に必ず復号して確かめ、元と 1 バイトでも違えば圧縮せずに包む。
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -59,6 +60,12 @@ export function pack(fur: Uint8Array, ...a: Parameters<typeof prepare> extends [
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [dir, hints, to, embed] = process.argv.slice(2), json = (n: string) => JSON.parse(readFileSync(`${dir}/${n}.json`, 'utf8')), fur = readFileSync(`${dir}/fur.bin`), t = performance.now();
-  const out = pack(fur, json('fur'), surfaceOf(readFileSync(`${dir}/mesh.bin`), json('mesh').arrays), hintsOf(readFileSync(hints)), embed ? 2 ** 21 : 0); writeFileSync(to, out); console.log(`${fur.length} → ${out.length} バイト  ${(performance.now() - t).toFixed(0)} ms`);
+  const [dir, hints, to, embed, groom] = process.argv.slice(2), json = (n: string) => JSON.parse(readFileSync(`${dir}/${n}.json`, 'utf8')), fur = readFileSync(`${dir}/fur.bin`), t = performance.now();
+  const surface = surfaceOf(readFileSync(`${dir}/mesh.bin`), json('mesh').arrays);
+  if (groom) {
+    const pos = new Float32Array(new Uint8Array(readFileSync(groom)).buffer);
+    if (!embed || pos.length !== surface.pos.length) throw new Error('毛を植えた面の頂点数または embed 指定を確認してください');
+    surface.pos = pos;
+  }
+  const out = pack(fur, json('fur'), surface, hintsOf(readFileSync(hints)), embed ? 2 ** 21 : 0); writeFileSync(to, out); console.log(`${fur.length} → ${out.length} バイト  ${(performance.now() - t).toFixed(0)} ms`);
 }

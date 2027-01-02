@@ -6,9 +6,9 @@ import { Dice, Follow, RAD, chase, clamp, frac, lerp, rotX, rotZ, sin, smooth, t
 
 /** 感情ごとの顔: 耳 [前へ, 外へ, 寝かせる]、ひげ、眉、下まぶた、瞳孔の足し分、目の細め方 */
 const FACE: Record<Emotion, { ear: [number, number, number]; wsk: number; brow: number; lid: number; pupil: number; squint: number }> = {
-  calm: { ear: [0, 0, 0], wsk: 0, brow: 0, lid: 0, pupil: 0, squint: 0 },
+  calm: { ear: [0, 0, 0], wsk: 0, brow: 0, lid: -0.12, pupil: 0, squint: 0 },
   happy: { ear: [2, 4, 0], wsk: 3, brow: 0.15, lid: 0.55, pupil: 0.02, squint: 0.05 },
-  curious: { ear: [6, -10, 0], wsk: 15, brow: 0.3, lid: -0.08, pupil: 0.12, squint: 0 },
+  curious: { ear: [6, -10, 0], wsk: 15, brow: 0.3, lid: -0.16, pupil: 0.12, squint: 0 },
   alert: { ear: [4, -6, 2], wsk: 8, brow: 0.3, lid: -0.1, pupil: 0.16, squint: 0 },
   irritated: { ear: [-18, 34, 26], wsk: -11, brow: -0.5, lid: 0.2, pupil: 0.1, squint: 0.14 },
   hunting: { ear: [9, -12, 0], wsk: 19, brow: 0.2, lid: 0.05, pupil: 0.38, squint: 0 },
@@ -76,6 +76,7 @@ export class Face {
   private lift = new Follow();
   private m = { ear: [0, 0, 0], wsk: 0, brow: 0, lid: 0, pupil: 0, squint: 0 };
   private lastYaw = 0;
+  private tiltSide = -1;
   private droop = 0;
   private droopNext = 3;
   private droopWant = 0;
@@ -138,6 +139,7 @@ export class Face {
     this.nextEar = [1.5, 2.5];
     this.nextFlick = 5;
     this.gaze = [0, 0];
+    this.tiltSide = -1;
     this.want = [0, 0];
     this.goal = [0, 0];
     Object.assign(this.glance, { next: 2, from: -9, end: -9, spot: null, last: null });
@@ -354,14 +356,18 @@ export class Face {
     // 視線を大きく移すときに合わせて瞬く。次の瞬きが近ければ、それを早める
     if (Math.hypot(this.want[0] - was0, this.want[1] - was1) > 15 && t > this.blinkAt + 3 && (t > this.nextBlink - 4 || dice.chance(0.06))) this.blink(false);
     reach *= life;
+    // 足を止めて近くのものを見つめるとき、視線に少し遅れて首をかしげる。
+    const curious = fixed && !moving && this.mood === 'curious';
+    if (curious && Math.abs(this.goal[0]) > 5) this.tiltSide = -Math.sign(this.goal[0]);
+    const tilt = curious ? this.tiltSide * (10 + 2 * sin(t * 0.35)) * reach * (1 - smooth(18, 50, Math.abs(this.goal[0]))) : 0;
     const drift = fixed ? 0.7 : 0.4,
       hx = this.head[0].step((this.goal[0] + drift * sin(t * 0.13) + 0.5 * drift * sin(t * 0.31 + 0.2)) * reach, h, 1.7, 0.9, 0.25),
       hy = this.head[1].step((this.goal[1] + 0.6 * drift * sin(t * 0.17 + 0.4)) * reach, h, 1.8, 0.9, 0.25),
-      roll = this.head[2].step(clamp(-hx * 0.08, -5, 5), h, 1.1, 0.8, 0),
+      roll = this.head[2].step(clamp(-hx * 0.08, -5, 5) + tilt, h, 1.1, 0.8, 0),
       jump = chase(h, 0.011);
     this.gaze[0] += (this.want[0] + this.jot[0] - this.gaze[0]) * jump;
     this.gaze[1] += (this.want[1] + this.jot[1] - this.gaze[1]) * jump;
-    if (reach > 0.001 && (Math.abs(hx) > 0.01 || Math.abs(hy) > 0.01)) this.turnHead(c, hx, hy, roll);
+    if (reach > 0.001 && (Math.abs(hx) > 0.01 || Math.abs(hy) > 0.01 || Math.abs(roll) > 0.01)) this.turnHead(c, hx, hy, roll);
     const ex = clamp((this.gaze[0] - hx) * awake, -22, 22) * life,
       ey = clamp((this.gaze[1] - hy) * awake, -13, 15) * life;
     c[K.eye] = c[K.eye] * (1 - life) + ex;

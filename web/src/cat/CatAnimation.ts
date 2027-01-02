@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, QUATS, SCALARS, channel, type Ctl, type Rig } from './CatSkeleton.ts';
 import { type Gait, GAITS } from './CatLocomotion.ts';
 import { unpack, type Squeezed } from './unpack.ts';
-import { RAD, clamp, fromRotVec, rotZ, toRotVec } from './CatMath.ts';
+import { RAD, clamp, fromRotVec, rotZ, smooth, toRotVec } from './CatMath.ts';
 
 interface ClipFile {
   frames: number;
@@ -334,8 +334,7 @@ export interface Act {
   tail?: number;
   blend?: number;
   rate?: number;
-  /** ほかの姿勢や歩いている間でも、顔と頭だけで出せる */ over?: boolean;
-  /** 口の開け方と唇の上げ方を、クリップの何割にするか */ mild?: number;
+  /** ほかの姿勢や歩いている間でも、顔と頭だけで出せる。always は立ち止まったときも同じように重ねる */ over?: boolean | 'always';
   /** 途中で止めない */ lock?: boolean;
   /** 途中でやめるとき、クリップのこの時刻から後の「戻り」の部分を使う（仰向けからの起き上がりなど） */ exit?: number;
   /** 毛を逆立てる */ puff?: number;
@@ -599,8 +598,22 @@ export class Overlay {
     this.w = clamp(this.w + h / 0.12);
     clip.sample(this.t, now);
     const w = this.w * clamp((clip.seconds - this.t) / 0.12);
-    const mild = this.act?.mild ?? 1;
-    for (const o of FACE_ONLY) c[o] += (now[o] - zero[o]) * w * (MOUTH.has(o) ? mild : 1);
+    if (this.act?.name === 'Meow') {
+      // 唇の開きはあごに連動する。鳴くときは口角をあまり引かず、舌先を前へ。
+      now[K.jaw] *= 11 / 14;
+      now[K.tong] *= 3;
+      for (const o of KS.lip) {
+        now[o] *= 0.08;
+        now[o + 1] *= 0.08;
+      }
+    } else if (this.act?.name === 'LickNose') {
+      // 先に口を開けておき、鼻をなでた舌先を引っ込めてから閉じる。
+      const reach = now[K.tong] / 0.038, slide = smooth(0.15, 0.79, reach);
+      now[K.jaw] = 10 * smooth(0.04, 0.40, reach);
+      now[K.tong] = 0.038 * slide;
+      now[K.tcurl] *= smooth(0.63, 1, slide) / Math.max(0.1, reach);
+    }
+    for (const o of FACE_ONLY) c[o] += (now[o] - zero[o]) * w;
     rotZ(_r, this.yaw(c, K.root_q) / RAD);
     _v.set(now[K.hd_p] - zero[K.hd_p], now[K.hd_p + 1] - zero[K.hd_p + 1], now[K.hd_p + 2] - zero[K.hd_p + 2])
       .multiplyScalar(w * 0.6)
@@ -617,7 +630,6 @@ export class Overlay {
     return 2 * Math.atan2(c[o + 2], c[o + 3]);
   }
 }
-const MOUTH = new Set([K.jaw, ...[0, 1].flatMap((s) => [KS.lip[s], KS.lip[s] + 1])]);
 const FACE_ONLY = [
   K.jaw,
   K.tong,

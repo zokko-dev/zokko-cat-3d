@@ -28,10 +28,10 @@ node tools/lod.ts $OUT
 node tools/lite.ts $OUT; P tools/lite_textures.py $OUT                       # 軽量版。これだけを直したときは npm run assets:lite（約 3 秒）
 P tools/glb.py $W $W $OUT $OUT/kijishiro.glb
 node tools/validate.ts $OUT/kijishiro.glb
-# 毛は 14 MB あるので、乱数と毛流れから生え方を再現できる形にまとめる（約 0.8 MB。戻すのは src/cat/FurCodec.ts）
-P tools/groom_hints.py $W $W/hints.bin; node tools/fur_pack.ts $OUT $W/hints.bin $W/fur.pack; mv $W/fur.pack $OUT/fur.bin
+# 毛を植えたときの面と乱数、毛流れをまとめる（約 1.2 MB。戻すのは src/cat/FurCodec.ts）
+P tools/groom_hints.py $W $W/hints.bin; node tools/fur_pack.ts $OUT $W/hints.bin $W/fur.pack embed $W/groom_pos.bin; mv $W/fur.pack $OUT/fur.bin
 cp $OUT/* public/cat/                                                  # 全部できてから差し替える
 cp $W/clips.json $W/clips.bin dev/                                    # dev/render.html が使う、焼いた動き
 [[ -f tools/clips.py ]] && uv run --quiet --python 3.12 --with numpy python tools/clips.py
-rm -rf $W/{scripts,build,textures,out} $W/parts.npz $W/clips.* $W/hints.bin                  # 写しは残さない（coat_check.bin だけ残る）
+rm -rf $W/{scripts,build,textures,out} $W/parts.npz $W/clips.* $W/hints.bin $W/groom_pos.bin  # 写しは残さない（coat_check.bin だけ残る）
 du -ch public/cat/* | tail -1; echo "素材 完了 ${SECONDS}s"

@@ -182,3 +182,39 @@ test('黒目の大きさは、明るい所での瞳孔の下限になり、暗�
   expect(settle(dark, { pupilBase: 0.45, pupil: null })).toBeGreaterThan(0.95);
   expect(settle(dark, { pupilBase: 0.45, pupil: 0.6 })).toBe(0.6);
 });
+
+test('興味を示して首をかしげても、注視をやめると傾きが戻る', () => {
+  const { cat } = makeCat(), { P, id } = cat.solver;
+  const tilt = () => {
+    for (let i = 0; i < 60; i++) cat.update(1 / 60);
+    return P[id.eye_l].clone().sub(P[id.eye_r]).normalize().z;
+  };
+  for (const side of [-1, 1]) {
+    cat.place(0, 0, 0, 0);
+    cat.setEmotion('curious');
+    cat.lookAt({ x: side * 0.2, y: 0.27, z: 0.81 });
+    expect(side * tilt()).toBeGreaterThan(0.1);
+    cat.lookAt(null);
+    expect(Math.abs(tilt())).toBeLessThan(0.05);
+  }
+});
+
+test('鳴くときは軽く開口し、鼻を舐めるときは舌を上に返す。どちらも最後は口を閉じる', () => {
+  const { cat } = makeCat(), { Q, id } = cat.solver;
+  const jaw = () => Q[id.head].angleTo(Q[id.jaw]) * 180 / Math.PI;
+  for (const name of ['Meow', 'LickNose'] as const) {
+    cat.place(0, 0, 0, 0);
+    expect(cat.play(name)).toBe(true);
+    let peak = 0, curl = 0;
+    for (let i = 0; i < 120; i++) {
+      cat.update(1 / 60);
+      peak = Math.max(peak, jaw());
+      curl = Math.max(curl, Q[id.jaw].angleTo(Q[id.tongue_03]));
+    }
+    expect(peak).toBeGreaterThan(9);
+    expect(peak).toBeLessThan(12);
+    expect(jaw()).toBeLessThan(0.5);
+    if (name === 'LickNose') expect(curl).toBeGreaterThan(Math.PI / 2);
+    else expect(curl).toBeLessThan(Math.PI / 4);
+  }
+});

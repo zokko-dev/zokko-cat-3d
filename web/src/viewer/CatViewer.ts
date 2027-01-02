@@ -319,6 +319,15 @@ export class CatViewer {
   }
   /** 体の部分の場所 */
   private focus(id: FocusId, out: THREE.Vector3): void {
+    // 顔を一周しても耳とあごが収まるよう、両目の中点から耳の根元へ少し寄せる。
+    if (id === 'head') {
+      const left = this.bone('eye_l'), right = this.bone('eye_r'), earL = this.bone('ear_01_l'), earR = this.bone('ear_01_r');
+      if (left && right && earL && earR) {
+        out.copy(this.spotOf(left)).lerp(this.spotOf(right), 0.5);
+        out.multiplyScalar(0.7).addScaledVector(this.spotOf(earL), 0.15).addScaledVector(this.spotOf(earR), 0.15);
+        return;
+      }
+    }
     const a = this.bone(id === 'head' ? 'head' : id === 'paw' ? 'hand_l' : 'pelvis'), b = this.bone(id === 'head' ? 'jaw' : id === 'paw' ? 'finger_02_l' : 'chest');
     if (!a) return void out.set(0, 0.15, 0);
     out.setFromMatrixPosition(a.matrixWorld);
@@ -476,7 +485,7 @@ export class CatViewer {
   /**
    * URL の問い合わせと同じ書き方で場面を作る。t があれば、その秒で止まった 1 枚になる。
    * style=real|paint|lite clip view t quality coat pattern fur density build kitten eye pupil=auto|0-1 pupilbase emotion tail time light turn bright props speed
-   * yaw pitch dist fov debug look=x,y,z hear=x,y,z at=x,z,向き
+   * yaw pitch dist fov orbit=0|1 debug look=x,y,z hear=x,y,z at=x,z,向き
    */
   async apply(q: URLSearchParams): Promise<void> {
     const get = (k: string) => q.get(k) ?? undefined, num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
@@ -535,6 +544,7 @@ export class CatViewer {
     }
     const view = pick('view', VIEWS);
     if (view) this.orbit.set(view);
+    if (q.has('orbit')) this.orbit.auto = get('orbit') === '1';
     if (['yaw', 'pitch', 'dist', 'fov'].some((k) => q.has(k))) this.orbit.aim({ yaw: num('yaw'), pitch: num('pitch'), dist: num('dist'), fov: num('fov') });
     this.orbit.snap();
     if (this.manual) await this.shot();

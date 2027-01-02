@@ -6,7 +6,7 @@ import { COATS, DEFAULT_LOOK, LOD_PIXELS, ORDER, PAINT_EYE, PAINT_HEAD, TIERS, d
 import { CatFur, type FurLevel, type FurState } from './CatFur';
 import { skinned, small, warm } from './CatGeometry';
 import { CatLite } from './CatLite';
-import { CoatBake, EyeFrame, LookUniforms, bodyMaterial, eyeMaterial, partsMaterial, shellMaterial, tearMaterial, type PerCat } from './CatMaterials';
+import { CoatBake, EyeFrame, LookUniforms, bodyMaterial, eyeMaterial, partsMaterial, shellMaterial, type PerCat } from './CatMaterials';
 import type { CatPaint } from './CatPaint';
 import type { CatLook, CatModelApi, Pose, Quality, Style } from './types';
 
@@ -15,7 +15,7 @@ class CatSkeleton extends Skeleton { override update(): void {} }
 
 /** 何匹でも共有する網目と材質 */
 interface Shared {
-  geometry: Record<'near' | 'far' | 'parts' | 'eye' | 'tear', BufferGeometry> & { shells: InstancedBufferGeometry };
+  geometry: Record<'near' | 'far' | 'parts' | 'eye', BufferGeometry> & { shells: InstancedBufferGeometry };
   material: Record<'far' | 'bed' | 'shells' | 'parts', Material>;
 }
 const sharedOf = new WeakMap<CatAssets, Shared>();
@@ -32,7 +32,7 @@ function share(assets: CatAssets, webgpu: boolean): Shared {
     shells.boundingSphere = near.boundingSphere;
     shells.instanceCount = layers;
     s = {
-      geometry: { near, far: skinned(assets, 'body.index2', true), shells, parts: small(assets, 'parts', 1), eye: small(assets, 'eye', 4), tear: small(assets, 'tear', 4) },
+      geometry: { near, far: skinned(assets, 'body.index2', true), shells, parts: small(assets, 'parts', 1), eye: small(assets, 'eye', 4) },
       material: { far: bodyMaterial(assets.textures, false), bed: bodyMaterial(assets.textures, true, 0.12), shells: shellMaterial(assets.textures, layers, webgpu), parts: partsMaterial(assets.mesh.meta.kinds, webgpu) },
     };
     sharedOf.set(assets, s);
@@ -41,7 +41,7 @@ function share(assets: CatAssets, webgpu: boolean): Shared {
 }
 
 /** 写実の版が描く物 */
-type Meshes = Record<'near' | 'far' | 'shells' | 'parts', SkinnedMesh> & Record<'eye' | 'tear', Mesh>;
+type Meshes = Record<'near' | 'far' | 'shells' | 'parts', SkinnedMesh> & { eye: Mesh };
 interface Fix { slot: number; bones: { bone: number; axis: Vector3; full: number }[]; total: number; power: number; fall: number; rise: number; product: boolean }
 const DEG = 180 / Math.PI, clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
@@ -164,7 +164,7 @@ export class CatModel implements CatModelApi {
     this.bake = this.perCat.bake = new CoatBake(assets.textures, this.look_);
     const skin = (g: BufferGeometry, m: Material) => { const o = new SkinnedMesh(g, m); o.bindMode = DetachedBindMode; o.bind(this.skeleton, this.m.identity()); if (g.morphAttributes.position) o.morphTargetInfluences = this.weights; return o; };
     const { geometry: g, material: m } = s;
-    this.meshes = { near: skin(g.near, m.bed), far: skin(g.far, m.far), shells: skin(g.shells, m.shells), parts: skin(g.parts, m.parts), eye: new Mesh(g.eye, eyeMaterial(assets.textures, this.look_, this.eyes, e.limbus)), tear: new Mesh(g.tear, tearMaterial(this.eyes)) };
+    this.meshes = { near: skin(g.near, m.bed), far: skin(g.far, m.far), shells: skin(g.shells, m.shells), parts: skin(g.parts, m.parts), eye: new Mesh(g.eye, eyeMaterial(assets.textures, this.look_, this.eyes, e.limbus)) };
     for (const o of Object.values(this.meshes)) {
       o.userData.cat = this.perCat;
       o.frustumCulled = false;
@@ -415,7 +415,7 @@ export class CatModel implements CatModelApi {
     if (before < 0 || kind === 'baked' || !this.strands) this.hairs = strands ? 1 : 0;
     this.mix(0);
     m.far.visible = kind === 'baked';
-    m.parts.visible = m.tear.visible = kind !== 'baked';
+    m.parts.visible = kind !== 'baked';
   }
 
   /** 毛 1 本ずつと毛の層を、短い間だけ重ねて入れ替える */
@@ -495,6 +495,6 @@ export class CatModel implements CatModelApi {
     this.paint = this.lite = this.other = null;
     this.bake?.dispose();
     this.skeleton.dispose();
-    if (this.meshes) for (const o of [this.meshes.eye, this.meshes.tear]) (o.material as NodeMaterial).dispose();
+    if (this.meshes) (this.meshes.eye.material as NodeMaterial).dispose();
   }
 }

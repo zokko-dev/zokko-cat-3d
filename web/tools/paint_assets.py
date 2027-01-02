@@ -8,7 +8,8 @@ paint.bin は毛束の網目。束は「どこで切っても体じゅうに散�
 import sys, os, json, re
 import numpy as np
 SRC, MESH, OUT = map(os.path.abspath, sys.argv[1:4])
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [SRC + '/scripts', os.path.dirname(os.path.abspath(__file__))]
+import face, lm
 from pack import Pack, unpack
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
@@ -20,15 +21,22 @@ unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 z, surf = np.load(SRC + '/build/64_tufts.npz'), np.load(SRC + '/build/surf.npz')
 meta, body = unpack(MESH + '/mesh'); names = [b['name'] for b in json.load(open(MESH + '/skeleton.json'))['bones']]
-V0 = turn(surf['v']); S = float((body['body.pos'] * V0).sum() / (V0 * V0).sum())
-assert np.abs(body['body.pos'] - V0 * S).max() < 2e-4, '体の形が mesh.bin と違う。npm run assets を先に流してください'
+V0 = turn(surf['v']); S = lm.SCALE
 assert z['tri'].max() < len(surf['f']), '64_tufts.npz が古い。scripts/64_tufts.py を実行し直してください'
 
 # ---------------------------------------------------------------- 毛束
 v, f, T, m = turn(z['v']) * S, z['f'], z['tuft'], len(z['L'])
 tf, tb = surf['f'][z['tri']], z['bary'].astype(float); on = lambda a: np.einsum('ij,ijk->ik', tb, np.asarray(a, float)[tf])
+# 仕上げた鼻孔の内側には毛がない。毛束と根元に使う面で網目の一致を確かめる。
+attached = np.unique(np.concatenate([tf, surf['f'][z['root_tri']]]))
+rest = V0[attached] * S
+assert np.abs(body['body.pos'][attached] - face.shape(rest) - face.lids(rest)).max() < 2e-4, '体の形が mesh.bin と違う。npm run assets を先に流してください'
 under = on(V0 * S); far = np.linalg.norm(v - under, axis=1).max(); assert far < .03, f'毛束が体から {far*1e3:.0f}mm 離れている。形を変えたら 63_paint.py と 64_tufts.py を流し直す'
 root = (V0[surf['f'][z['root_tri']]] * S * z['root_bary'][..., None]).sum(1)
+# 毛束の根元を仕上げた顔へ移し、筆の幅と長さを保つ
+finished = (body['body.pos'][surf['f'][z['root_tri']]] * z['root_bary'][..., None]).sum(1)
+v += (finished - root)[T]
+root = finished
 # 並べる順: いちばん離れた所から順に選ぶ。先頭から何束とっても、体じゅうに均等に残る
 order = np.nonzero(z['part'] == list(z['parts']).index('ear'))[0].tolist() or [int(np.argmax(z['L']))]; d = np.linalg.norm(root[:, None] - root[order], axis=-1).min(1); d[order] = -1      # 耳の中の毛は数が少なく目立つので、最後まで残す
 for _ in range(m - len(order)): i = int(np.argmax(d * (.7 + .3 * z['L'] / z['L'].max()))); order.append(i); d = np.minimum(d, np.linalg.norm(root - root[i], axis=1)); d[i] = -1
@@ -51,7 +59,18 @@ add('joint', bi.astype('u1'), 4); add('weight', q.astype('u1'), 4)
 add('info', np.round(np.c_[z['t'], (rank[T] + .5) / m, z['rnd'], lat / 4 + .5] * 65535).astype('u2'), 4)                     # 根元 0→先 1, 並べた順 0-1, 乱数, 横の位置（lat/4 + .5）
 add('coat', np.c_[on(body['body.fat']), on(body['body.high']), on(body['body.long'])].astype('f4'), 3)
 ks = [str(k) for k in z['keys']]; assert set(ks) <= set(meta['morphs']), set(ks) - set(meta['morphs'])
-D = np.stack([turn(a[keep]) * S for a in z['D']]); hit = np.linalg.norm(D, axis=2) > 1.2e-5; mv, mk = np.nonzero(hit.T); dl = D[mk, mv]; ds = float(np.abs(dl).max()); slot = np.array([meta['morphs'].index(k) for k in ks])
+# ブラウザで加えたあごの補正も、頬とあごの毛束の根元に伝える。
+poses = [turn(a[keep]) * S for a in z['D']]
+packed = body['body.morph']
+vertices = np.repeat(np.arange(len(V0)), np.diff(body['body.morphStart'].ravel()))
+for k in ('lip_part', 'lip_wide'):
+    rows = packed[:, 0] == meta['morphs'].index(k)
+    delta = np.zeros_like(V0)
+    delta[vertices[rows]] = packed[rows, 1:] * (meta['morphScale'] / 32767)
+    offsets = (delta[surf['f'][z['root_tri']]] * z['root_bary'][..., None]).sum(1)
+    poses.append(offsets[T[keep]])
+    ks.append(k)
+D = np.stack(poses); hit = np.linalg.norm(D, axis=2) > 1.2e-5; mv, mk = np.nonzero(hit.T); dl = D[mk, mv]; ds = float(np.abs(dl).max()); slot = np.array([meta['morphs'].index(k) for k in ks])
 p.add('morphStart', np.searchsorted(mv, np.arange(len(keep) + 1)).astype('u4')); p.add('morph', np.c_[slot[mk], np.round(dl / ds * 32767)].astype('i2').ravel(), 4)
 p.save(OUT + '/paint', morphScale=ds, growScale=gs, tufts=m)
 

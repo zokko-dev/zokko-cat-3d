@@ -56,3 +56,26 @@ test('間引いた網目にも、口の中が残っている（無いと、あ�
   expect(inside(u4('body.index1'))).toBeGreaterThan(200);
   expect(inside(u4('body.index2'))).toBeGreaterThan(40);
 });
+
+test('あごの角度に連動する唇の補正が、体・毛束・軽量版で同じ番号を使う', () => {
+  const mesh = json('mesh.json'), rig = json('skeleton.json'), lite = json('lite.json');
+  const jaw = rig.bones.findIndex((b: { name: string }) => b.name === 'jaw');
+  const [, , n, offset] = lite.arrays['body.morphCount'];
+  const counts = new Uint16Array(file('lite.bin').buffer, offset, n);
+  const slots = (name: string, key: string) => {
+    const [, width, count, at] = json(name + '.json').arrays[key];
+    const data = new Int16Array(file(name + '.bin').buffer, at, count * width);
+    const used = new Set<number>();
+    for (let i = 0; i < data.length; i += width) used.add(data[i]);
+    return used;
+  };
+  const body = slots('mesh', 'body.morph'), paint = slots('paint', 'morph');
+  for (const name of ['lip_part', 'lip_wide']) {
+    const index = mesh.morphs.indexOf(name);
+    const fix = rig.correctives.find((c: { morph: string }) => c.morph === name);
+    expect(fix.bones[0][0]).toBe(jaw);
+    expect(rig.morphs[index]).toBe(name);
+    expect(body.has(index) && paint.has(index)).toBe(true);
+    expect(counts[index]).toBeGreaterThan(0);
+  }
+});

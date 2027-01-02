@@ -10,6 +10,8 @@
 
 毛・テクスチャ・骨組み・動きは Python と Blender のスクリプトで作っている。ブラウザ版（Three.js、WebGPU）と Unreal Engine 5.9 版は、同じ元データから書き出したもの。
 
+[![キジ白の正面、首をかしげるキジトラ、キジ白の横顔](docs/images/faces.jpg)](https://zokko-dev.github.io/zokko-cat-3d/?lang=ja&style=real&view=face&dist=0.42&props=0&orbit=1)
+
 | | |
 |---|---|
 | ![歩く、走る](docs/images/walk.jpg) | ![猫パンチ](docs/images/swat.jpg) |

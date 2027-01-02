@@ -464,7 +464,7 @@ export class Cat implements CatApi {
     const a = this.mind.find(name);
     if (!a) return false;
     const busy = this.drive.s[3] > 0.12 || this.pilot.user.speed > 0;
-    if (a.over && (busy || this.stance !== a.stance || a.name === 'Meow')) {
+    if (a.over && (busy || this.stance !== a.stance || a.over === 'always')) {
       this.mind.did(a);
       return this.overlay.start(a, this.M.clips.get(a.clips[0])!);
     }
@@ -1231,7 +1231,7 @@ export class Cat implements CatApi {
       c[o + 1] += p.y;
       c[o + 2] += p.z;
     });
-    S.solve(c, this.footing);
+    S.solve(c, this.footing, this.overlay.act?.name === 'LickNose');
     S.commit();
     // 溜めから蹴る間は、深く折り畳むのが狙いなので持ち上げない
     const bear = this.jumping && !(this.jumper.plan.spring && this.jumper.u < this.jumper.t1);
