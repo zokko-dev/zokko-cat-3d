@@ -167,19 +167,53 @@ def _(t):
     ears(C,l=V(0,38*tr(u,[(1.3,0),(1.5,1),(2.0,1),(2.4,0)])),r=V(0,11*flick(u,5.0,.045)+26*tr(u,[(7.0,0),(7.3,1),(7.8,1),(8.2,0)]))); [C.__setitem__('wsk'+s,V(-6,-3)) for s in S]; breath(C,u,2.25,.9); return C
 @clip('Lie_Up',1.6,ja='伏せから立つ')
 def _(t): u=t*1.6; C=seq(t,[(0,lie()),(.08,lie()),(.52,lie_mid()),(1,std())],.018,-1,dict(hd=-.10,che=-.06,tail=.08)); add(C,pel_p=(0,0,.026*bump(t,.30,.20))); C['eye']=V(0,-4*bump(t,.25,.25)); breath(C,u,1.6,.8); return blinks(C,u,[.18])
-@clip('Curl_In',1.55,ja='腰から丸まり、前足にあごを預けて尾を巻く',stiff=1.35)
+def sleep_breath(C,t,cycles):
+    """寝息。吸うと胸から脇腹へふくらみが移り、肩、腰の順に沈む。頬と足先は動かさない。"""
+    phase=cycles*t+.04*sin(t)+.018*sin(2*t)
+    depth=.91+.08*sin(t)
+    def air(lag):
+        p=(phase-lag)%1
+        return depth*(ss(0,.38,p)-ss(.38,.91,p))
+    chest,flank,hip=air(0),air(.032),air(.06)
+    C['br']=chest
+    C['abd']-=.36*flank
+    C['che_p'][2]+=.005*chest
+    C['pel_p'][2]+=.0019*hip
+    C['che_q']=qmul(C['che_q'],E(0,0,1.2*flank))
+    C['pel_q']=qmul(C['pel_q'],E(0,0,.55*hip))
+    C['scap_l']-=1.1*flank
+    C['elb_l']+=1.4*hip
+    return C
+
+@clip('Curl_In',1.55,ja='腰から丸まり、頬を床に預けて尾を巻く',stiff=1.35)
 def _(t):
     # 腰の回転が止まる前に鼻先を足へ向け、体を預けたあとに尾先が追いつく。
-    C=curlk(ss(0,.61,t),ss(.075,.71,t),ss(.24,.91,t),e=ss(.35,.98,t))
+    C=curlk(ss(0,.66,t),ss(.055,.76,t),ss(.18,.9,t),e=ss(.32,.99,t))
     C['eye']=V(11,9)*bump(t,.3,.30)
-    C['tail_a'][4:]-=V(4,13,23,31)*bump(t,.62,.33)
-    C['fcurl_l']+=10*bump(t,.62,.17)
-    add(C,hd_p=(0,0,.012*bump(t,.52,.28)-.003*bump(t,.91,.085)))
+    C['tail_a'][4:]-=V(3,8,15,20)*bump(t,.61,.34)
+    # 上の手を一度胸元へ引き、頬が着くころに指の力を抜く。
+    C['fp_l']+=V(.003,.016,.009)*bump(t,.63,.24)
+    C['fcurl_l']+=13*bump(t,.69,.22)
+    C['scap_l']-=4*bump(t,.73,.23)
+    C['tcu_l']+=7*bump(t,.55,.21)
+    add(C,hd_p=(0,0,.009*bump(t,.5,.27)-.0016*bump(t,.9,.1)))
+    # 肩を倒しながら細めた目を、そのまま閉じる。
+    for s in S: C['blink'+s]=.43*ss(.04,.3,t)+.57*ss(.32,.78,t)
     ears(C,l=V(0,13*flick(t,.29,.035)))
-    return blinks(breath(C,t,1,.85),t,[.23],.55)
-@clip('Curl',12,True,ja='丸まって眠る（前足にあごを預け、尾を巻く）')
+    return breath(C,t,1,.85)
+@clip('Curl',16,True,ja='丸まって眠る（頬を横たえ、鼻先に前足を添える）')
 def _(t):
-    u=t*12; C=curl(); breath(C,u,3.0,1.,.0012); add(C,hd_p=(0,0,.0008*sin(t*4-.1))); C['tail_e'][6:]+=np.array([5,12])*tr(u,[(6.9,0),(7.1,1),(7.4,.2),(7.6,.7),(8.1,0)]); q=bump(u,9.6,.12)+.7*bump(u,9.85,.10); C['fcurl_l']+=14*q; [C.__setitem__('wsk'+s,V(-8+7*q,-4)) for s in S]; return ears(C,l=V(-3*flick(u,4.2),20*flick(u,4.2,.05)),r=V(0,0))
+    u=t*16
+    C=sleep_breath(curl(),t,4)
+    # 寝入ったまま白い手をそっと握る。少し遅れて尾先が後ろ足に触れ、またほどける。
+    pull=tr(u,[(11.62,0),(11.97,1),(12.18,.85),(13.1,0)])
+    C['fp_l']+=V(-.004,.011,.004)*pull
+    C['hp_l']+=6*pull
+    C['fcurl_l']+=13*bump(u,11.96,.32)+4*pull
+    tip=tr(u,[(11.97,0),(12.28,1),(12.85,0)])
+    C['tail_e'][5:]+=V(2,11,35)*tip
+    C['tail_a'][6:]+=V(4,12)*tip
+    return ears(C,l=V(-2,12)*flick(u,4.2,.065),r=V(0,0))
 @clip('Curl_Out',1.65,ja='丸まりから頭を上げて伏せへ',stiff=1.3)
 def _(t):
     C=curlk(1-ss(.29,.98,t),1-ss(.19,.89,t),1-ss(0,.58,t),shut=1-ss(.01,.24,t),e=1-ss(.1,.65,t))

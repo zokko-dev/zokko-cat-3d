@@ -78,20 +78,73 @@ test('お腹に触れると目だけ先に動き、白い手で払ってから�
   expect(cat.debug.clip).toBe('Lie');
 });
 
-test('眠る姿勢は約2秒で決まり、頭を低く保ったまま寝息が続く', () => {
+test('立ち姿と座り姿から、伏せで止まらず片肩を下ろしてそのまま寝入る', () => {
+  for (const seated of [false, true]) {
+    for (const clip of ['Curl', 'Sleep_Side']) {
+      const { cat } = makeCat();
+      const { id, P, Q } = cat.solver;
+      if (seated) {
+        cat.sit();
+        cat.debug.step(228);
+      }
+      cat.play(clip);
+      cat.debug.step(30);
+      const entry = clip + (seated ? '_From_Sit' : '_Down');
+      let last = P[id.head].z;
+      // 0.25〜0.9秒。胸が落ちきる前に横へ傾き、頬が床に近づくまで頭は下がり続ける。
+      for (let i = 1; i <= 13; i++) {
+        cat.debug.step(6);
+        expect(cat.debug.clip).toBe(entry);
+        expect(last - P[id.head].z).toBeGreaterThan(0.002);
+        last = P[id.head].z;
+        if (i === 5) expect(new Vector3(1, 0, 0).applyQuaternion(Q[id.chest]).z).toBeGreaterThan(0.45);
+      }
+      cat.debug.step(72);
+      expect(cat.debug.clip).toBe(clip);
+      expect(P[id.head].z).toBeLessThan(0.085);
+    }
+  }
+});
+
+test('眠っている間は頬をつけたまま胸と腰が寝息に合わせて動く', () => {
   for (const clip of ['Curl', 'Sleep_Side']) {
     const { cat, model } = makeCat();
     const { id, P, Q } = cat.solver;
     cat.play(clip);
     cat.debug.step(300);
     expect(cat.debug.clip).toBe(clip);
-    const breath = [];
+    const head = P[id.head].clone();
+    const breaths = [];
     for (let i = 0; i < 40; i++) {
       cat.debug.step(12);
-      breath.push(model.b.morphs.breathe);
-      expect(P[id.head].z).toBeLessThan(0.15);
+      breaths.push({ air: model.b.morphs.breathe, chest: P[id.chest].z, hip: P[id.pelvis].z });
+      expect(P[id.head].z).toBeLessThan(0.085);
+      expect(P[id.head].distanceTo(head)).toBeLessThan(0.003);
+      expect(new Vector3(1, 0, 0).applyQuaternion(Q[id.head]).z).toBeGreaterThan(0.9);
       expect(Q[id.head].angleTo(Q[id.lid_up_l])).toBeGreaterThan(0.85);
     }
-    expect(Math.max(...breath) - Math.min(...breath)).toBeGreaterThan(0.7);
+    breaths.sort((a, b) => a.air - b.air);
+    const low = breaths[0], high = breaths[breaths.length - 1];
+    expect(high.air - low.air).toBeGreaterThan(0.7);
+    expect(high.chest - low.chest).toBeGreaterThan(0.003);
+    expect(high.hip - low.hip).toBeGreaterThan(0.001);
   }
+});
+
+test('丸まったまま白い手を引き、遅れて尾先が動き、元の寝姿に戻る', () => {
+  const { cat } = makeCat();
+  const { id, P } = cat.solver;
+  cat.play('Curl');
+  cat.debug.step(300);
+  const paw = P[id.hand_l].clone(), tail = P[id.tail_08].z;
+  let pull = -1, flick = -1;
+  for (let i = 0; i < 160; i++) {
+    cat.debug.step(12);
+    if (pull < 0 && P[id.hand_l].distanceTo(paw) > 0.008) pull = i;
+    if (flick < 0 && P[id.tail_08].z > tail + 0.007) flick = i;
+  }
+  expect(pull).toBeGreaterThan(0);
+  expect(flick).toBeGreaterThan(pull);
+  expect(P[id.hand_l].distanceTo(paw)).toBeLessThan(0.002);
+  expect(P[id.tail_08].z).toBeCloseTo(tail, 3);
 });

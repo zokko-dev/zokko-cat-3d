@@ -956,7 +956,8 @@ export class Cat implements CatApi {
           own = a.tail ?? 0;
           stiff *= a.taut ?? 1;
         } else if (k.hold) {
-          life = p.stance === 'belly' ? 0.25 : 1;
+          // 眠っている間は、胸や腰と同じクリップの寝息を使う。音に気づいたら耳を向ける。
+          life = REST[p.stance].asleep && !face.listening ? 0 : p.stance === 'belly' ? 0.25 : 1;
           turn = REST[p.stance].turn;
           own = 0;
         } else {

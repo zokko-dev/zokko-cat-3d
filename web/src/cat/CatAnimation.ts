@@ -329,8 +329,8 @@ export const REST: Record<Stance, Rest> = {
   sit: { clip: 'Sit', turn: 1, sway: 1, shift: 1 },
   lie: { clip: 'Lie', turn: 1, sway: 0.9, shift: 1 },
   loaf: { clip: 'Loaf', turn: 0.7, sway: 0.6, shift: 0.5 },
-  curl: { clip: 'Curl', turn: 0, sway: 0.35, shift: 0.5, asleep: true, alive: true },
-  side: { clip: 'Sleep_Side', turn: 0, sway: 0.35, shift: 0.5, asleep: true, alive: true },
+  curl: { clip: 'Curl', turn: 0, sway: 0.12, shift: 0.15, asleep: true, alive: true },
+  side: { clip: 'Sleep_Side', turn: 0, sway: 0.12, shift: 0.15, asleep: true, alive: true },
   belly: { clip: 'Belly_Up', turn: 0, sway: 0.3, shift: 0.2, alive: true },
   rear: { clip: 'Rear', turn: 1, sway: 0.8, shift: 0.5, alive: true },
 };
@@ -344,6 +344,10 @@ const EDGES: [Stance, Stance, string, number?][] = [
   ['lie', 'sit', '', 1.1],
   ['lie', 'loaf', 'Loaf_In'],
   ['loaf', 'lie', 'Loaf_Out'],
+  ['sit', 'curl', 'Curl_From_Sit'],
+  ['sit', 'side', 'Sleep_Side_From_Sit'],
+  ['stand', 'curl', 'Curl_Down'],
+  ['stand', 'side', 'Sleep_Side_Down'],
   ['lie', 'curl', 'Curl_In'],
   ['curl', 'lie', 'Curl_Out'],
   ['lie', 'side', 'Sleep_Side_In'],
@@ -354,6 +358,10 @@ const EDGES: [Stance, Stance, string, number?][] = [
   ['stand', 'rear', 'Rear_Up'],
   ['rear', 'stand', 'Rear_Down'],
 ];
+
+function isDrop(from: Stance, to: Stance) {
+  return (from === 'stand' || from === 'sit') && (REST[to].asleep || to === 'belly');
+}
 
 /** 1 つの動作。life = 顔を自分の判断で動かす度合い, turn = 頭を自由に向けてよい度合い, tail = 尾を感情で動かす度合い */
 export interface Act {
@@ -437,7 +445,7 @@ export class Player {
     for (const s of list)
       for (const [from, to, clip, secs] of EDGES)
         if (from === s && !seen.has(to) && this.has(to) && (clip === '' || this.M.clips.has(clip))) {
-          if (clip === 'Belly_Flop' && a !== 'stand') continue; // 座った猫はいったん立ち上がらない
+          if (isDrop(from, to) && a !== from) continue; // 寝るためにいったん立ったり座ったりしない
           seen.set(to, { from, clip, secs });
           list.push(to);
         }
@@ -456,7 +464,7 @@ export class Player {
       const on = this.route(s.to, to),
         back = this.route(s.from, to);
       // 肩が床へ落ちたら、逆再生で跳ね起きず、転がり切ってから起きる。
-      const falling = s.clip.name === 'Belly_Flop' && this.u > 0.46;
+      const falling = isDrop(s.from, s.to) && this.u > 0.46;
       if (!falling && s.rate > 0 && s.from !== s.to && !s.clip.loop && back && (!on || this.u + this.seconds(back) < s.range[1] - this.u + this.seconds(on))) {
         s.rate = -Math.max(1.2, hurry);
         s.to = s.from;

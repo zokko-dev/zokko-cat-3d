@@ -2,7 +2,7 @@
 立ちで始まり終わるものは足を立ち姿の位置に置いたまま動かすので、立ち待機とそのまま混ぜられる。"""
 from poses import *
 from clipbase import clip as _clip
-from clips import alert
+from clips import alert,sleep_breath
 from clips_extra import lick,washkeys,inhead,onhead,swipe
 D60=1/60
 def clip(name,sec,loop=False,ja='',**k): return _clip(name,sec,loop,ja=ja,**k)
@@ -128,7 +128,14 @@ def lie_side(t):
 
 @clip('Sleep_Side',12,True,ja='横になって眠る（脚と耳がときどき動く）')
 def _(t):
-    u=t*12; C=side(); breath(C,u,3.,1.,.0016); q=bump(u,7.2,.14)+.7*bump(u,7.5,.10)+.8*bump(u,7.85,.12); R=q2m(C['che_q']); C['fp_l']=C['fp_l']+R@V(0,-.012*q,.006*q); C['fcurl_l']=12*q; C['fcurl_r']=9*bump(u,7.6,.16); C['tcu_l']=10*(bump(u,8.1,.12)+.6*bump(u,8.4,.1)); C['tail_a'][6:]+=np.array([8,16])*tr(u,[(3.2,0),(3.4,1),(3.7,.2),(3.95,.6),(4.4,0)])
+    u=t*12
+    C=sleep_breath(side(),t,3)
+    q=bump(u,7.2,.19)+.6*bump(u,7.56,.15)
+    C['fp_l']+=V(-.009,-.006,.004)*q
+    C['fcurl_l']+=12*q
+    C['fcurl_r']+=6*bump(u,7.68,.18)
+    C['tcu_l']+=8*bump(u,8.1,.24)
+    C['tail_a'][6:]+=V(8,16)*tr(u,[(3.2,0),(3.5,1),(4.4,0)])
     for s in S: C['wsk'+s]=V(-8+8*q,-4)
     return ears(C,l=V(-3*flick(u,5.1),18*flick(u,5.1,.05)),r=V(0,0))
 @clip('Sleep_Side_Out',1.05,ja='横倒しから起きて伏せへ（頭、胸、腰の順）',stiff=1.4)
@@ -174,7 +181,7 @@ def open_belly(a,b,c):
     C=turnover(side(),belly(),a,b,c)
     # 転がる勢いで上側の脚が先に伸び、腰を追い越してから落ち着く。
     C['bp_l']+=q2m(C['pel_q'])@V(.018,0,-.067)*np.sin(pi*a)
-    add(C,pel_p=(0,0,-.026*np.sin(pi*a)),che_p=(0,0,-.007*np.sin(pi*b)),hd_p=(0,0,.037*np.sin(pi*c)))
+    add(C,pel_p=(0,0,-.009*np.sin(pi*a)),che_p=(0,0,-.007*np.sin(pi*b)),hd_p=(0,0,.037*np.sin(pi*c)))
     return C
 
 @clip('Belly_In',.65,ja='横向きからあごを上げ、前足をたたんでお腹を見せる',stiff=1.6)
@@ -277,6 +284,91 @@ def belly_swat(t):
     C['tail_a'][2:]+=V(5,13,22,31,40,48)*tr(u,[(0,0),(.36,-1),(.93,.45),(1.55,0),(2.17,-.7),(2.87,0)])
     return blinks(breath(C,u,1.7,.82),u,[2.73],.68)
 
+def drop_shoulder(C,D,u):
+    """立ち姿 D から片肩で体重を受ける。倒れ込みの途中から、転がる先の姿勢 C に合流する。"""
+    # 右の肘を先に抜く。残った足で床を押す間は腰が胸より高い。
+    chest,hip=ss(.06,.49,u),ss(.19,.555,u)
+    dip=chest-hip
+    for part,w in (('pel',hip),('che',chest),('hd',ss(.11,.535,u))):
+        p,q=part+'_p',part+'_q'
+        C[p]=D[p]+(C[p]-D[p])*w
+        C[q]=slerp(D[q],C[q],w)
+    rot(C,'pel_q',25*dip)
+    rot(C,'che_q',25*dip)
+    for s,lag in (('_r',0.),('_l',.067)):
+        for p,q,start,end in (('fp','f_q',.185,.422),('bp','b_q',.255,.492)):
+            w=ss(start+lag,end+lag,u)
+            C[q+s]=slerp(D[q+s],C[q+s],w)
+            if s=='_r': C[p+s]=D[p+s]+(C[p+s]-D[p+s])*w+V(0,0,.018*np.sin(pi*w))
+        for k in ('hp','elb','mp','knee'):
+            C[k+s]=D[k+s]+(C[k+s]-D[k+s])*(chest if k in ('hp','elb') else hip)
+    return dip
+
+def push_off(C,D,u):
+    # 左の足で最後のひと押し。右前足を引きながら、左前足はもう少し先まで残す。
+    for key,at,start,end in (('bp_l',V(.128,-.015,.025),.405,.563),('fp_l',V(.122,-.411,.023),.37,.55)):
+        q=ss(start,end,u)
+        pre=ss(.052,.246,u) if key=='fp_l' else ss(.223,.386,u)
+        f=D[key]+(at-D[key])*pre
+        f[2]+=.023*np.sin(pi*pre)
+        C[key]=f+(C[key]-f)*q
+
+SLEEP_DOWN=1.4
+def fall_asleep(t,curled,seated=False):
+    """肩を抜き、腰が下りる間に背を巻く。頬が着くまで首は少し支える。"""
+    u=t*SLEEP_DOWN
+    D=sit() if seated else std()
+    end=curl() if curled else side()
+    a,b,c=ss(.21,.95,u),ss(.10,.86,u),ss(.27,1.1,u)
+    C=curlk(a,b,c) if curled else sidek(a,b,c)
+    if seated:
+        # 座っているときは腰を支点にして、前足を片方ずつ前へ出す。
+        dip=0.
+        target=C
+        C=mix(D,target,ss(.055,.59,u))
+        C['pel_p'][2]+=.029*bump(u,.365,.3)
+        for s,lag in (('_l',0.),('_r',.11)):
+            for p,q,start,finish,h in (('fp','f_q',.03,.36,.022),('bp','b_q',.16,.44,.01)):
+                w=ss(start+lag,finish+lag,u)
+                C[p+s]=D[p+s]+(target[p+s]-D[p+s])*w+V(0,0,h*np.sin(pi*w))
+                C[q+s]=slerp(D[q+s],target[q+s],w)
+    else:
+        dip=drop_shoulder(C,D,u)
+        push_off(C,D,u)
+    shift=.023*bump(u,.4,.37)
+    add(C,che_p=(shift,.007*dip,0),pel_p=(.68*shift,0,0),
+        hd_p=(1.15*shift,.012*dip,.018*bump(u,.41,.26)+.008*bump(u,.76,.27)))
+    rot(C,'hd_q',-5*dip,15*bump(u,.36,.34),-9*bump(u,.32,.3))
+    # 肩を支点に首を寄せ、頬が着いたところで寝姿の位置に戻す。
+    C['hd_p']+=(hold_head(dict(C))['hd_p']-C['hd_p'])*hold(u,0,.18,.8,1.1)
+    # 右の肘を先に畳み、胸の正面に両手が並ぶ前に体を傾ける。
+    C['fp_r']+=V(-.027,.026,-.016)*bump(u,.465,.21)
+    if curled: C['fp_r']+=V(.005,-.023,.007)*bump(u,.66,.24)
+    C['fp_l']+=V(.004,.014,.008)*bump(u,.81,.27)
+    C['fcurl_l']+=12*bump(u,.91,.27)
+    for key in ('fp_l','fp_r','bp_l','bp_r'): C[key]+=(end[key]-C[key])*ss(.83,1.,u)
+    C['eye']=V(9,6)*bump(u,.26,.26)
+    for s in S: C['blink'+s]=.42*ss(.12,.51,u)+.58*ss(.5,1.02,u)
+    # 尾の付け根から順に腰を追わせ、最後に先端を床へ下ろす。
+    lag=np.arange(8)*.038
+    wrap=ss(.04+.5*lag,.78+lag,u) if seated else ss(.21+lag,1.04+lag,u)
+    C['tail_a']=D['tail_a']+(end['tail_a']-D['tail_a'])*wrap
+    C['tail_e']=D['tail_e']+(end['tail_e']-D['tail_e'])*ss(.09,.72,u)
+    if not seated: C['tail_e']+=V(17,34,40,36,24,13,5,1)*bump(u,.29,.29)
+    return breath(C,t,1,.75)
+
+@clip('Curl_From_Sit',SLEEP_DOWN,ja='座ったまま腰を横へ崩し、丸まって眠る',stiff=1.6)
+def _(t): return fall_asleep(t,curled=True,seated=True)
+
+@clip('Sleep_Side_From_Sit',SLEEP_DOWN,ja='座ったまま片肩を倒して横向きに眠る',stiff=1.6)
+def _(t): return fall_asleep(t,curled=False,seated=True)
+
+@clip('Curl_Down',SLEEP_DOWN,ja='立ち姿から片肩を下ろし、そのまま丸まって眠る',stiff=1.6)
+def _(t): return fall_asleep(t,curled=True)
+
+@clip('Sleep_Side_Down',SLEEP_DOWN,ja='立ち姿から腰を横に流し、そのまま横向きに眠る',stiff=1.6)
+def _(t): return fall_asleep(t,curled=False)
+
 @clip('Belly_Flop',1.2,ja='立ったまま目を合わせ、片肩からごろんと転がってお腹を見せる',stiff=1.75)
 def belly_flop(t):
     u=t*1.2
@@ -289,39 +381,19 @@ def belly_flop(t):
     B=belly(sway*.52,sway,sway)
     C=turnover(A,B,m,n,o)
     D=std()
-    # 右の肘を先に抜く。残った足で床を押す間は腰が胸より高い。
-    chest,hip=ss(.06,.49,u),ss(.19,.555,u)
-    dip=chest-hip
-    for part,w in (('pel',hip),('che',chest),('hd',ss(.11,.535,u))):
-        p,q=part+'_p',part+'_q'
-        C[p]=D[p]+(C[p]-D[p])*w
-        C[q]=slerp(D[q],C[q],w)
-    rot(C,'pel_q',25*dip)
-    rot(C,'che_q',25*dip)
+    dip=drop_shoulder(C,D,u)
     shift=-.029*bump(u,.425,.4)
     add(C,che_p=(-shift,.007*dip,-.036*np.sin(pi*b)),pel_p=(-.67*shift,0,-.026*np.sin(pi*a)),
         hd_p=(-1.18*shift,.012*dip,.014*bump(u,.37,.21)+.041*np.sin(pi*o)+.017*bump(u,.69,.12)))
     rot(C,'hd_q',-4*dip,30*bump(u,.339,.329)+15*bump(u,.57,.196),-11*bump(u,.24,.22))
     for s,lag in (('_r',0.),('_l',.067)):
-        for p,q,start,end in (('fp','f_q',.185,.422),('bp','b_q',.255,.492)):
-            w=ss(start+lag,end+lag,u)
-            C[q+s]=slerp(D[q+s],C[q+s],w)
-            if s=='_r': C[p+s]=D[p+s]+(C[p+s]-D[p+s])*w+V(0,0,.018*np.sin(pi*w))
-        for k in ('hp','elb','mp','knee'):
-            C[k+s]=D[k+s]+(C[k+s]-D[k+s])*(chest if k in ('hp','elb') else hip)
         C['blink'+s]=.12*o
         C['fcurl'+s]+=14*bump(u,.76+lag,.23)
         C['fp'+s]+=q2m(C['che_q'])@V(-.012*G[s],.022,.019)*bump(u,.69+lag,.23)
     C['fp_r']+=V(-.044,.012,-.029)*bump(u,.477,.185)
     add(C,che_p=(0,0,-.011*bump(u,.655,.16)),pel_p=(0,0,-.006*bump(u,.706,.17)))
     hold_head(C)
-    # 左の足で最後のひと押し。右前足を引きながら、左前足はもう少し先まで残す。
-    for key,at,start,end in (('bp_l',V(.128,-.015,.025),.405,.563),('fp_l',V(.122,-.411,.023),.37,.55)):
-        q=ss(start,end,u)
-        pre=ss(.052,.246,u) if key=='fp_l' else ss(.223,.386,u)
-        f=D[key]+(at-D[key])*pre
-        f[2]+=.023*np.sin(pi*pre)
-        C[key]=f+(C[key]-f)*q
+    push_off(C,D,u)
     C['bp_l']+=q2m(C['pel_q'])@V(.026,.005,-.071)*bump(u,.801,.28)
     C['eye']=saccade(u,[(0,0,0),(.015,21,2),(.23,8,4),(.65,-13,3),(.89,6,2),(1.11,0,0)])
     C['tail_a']=D['tail_a']+(B['tail_a']-D['tail_a'])*ss(.27,1.15,u)-V(8,18,26,37,45,52,58,60)*bump(u,.69,.4)

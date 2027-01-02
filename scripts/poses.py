@@ -25,14 +25,29 @@ def span(q0,q1):
     ch=['spine_01','spine_02','spine_03','chest']; x=q2m(q0)@(H['spine_01']-H['pelvis'])
     for i,u in enumerate((.25,.5,.75)): x=x+q2m(slerp(q0,q1,u))@(H[ch[i+1]]-H[ch[i]])
     return x
-CURL_A=dict(pel=(-16.5,-143.8,-77.7),che=(6.4,-18.,-39.8),hd=(25.,62.8,4.6))                # 丸まりの向き（世界の 縦, 横, 傾き）
+CURL_A=dict(pel=(-10,-117,-80),che=(5,-20,-66),hd=(8,51,-76))
 def curl():
-    """丸まって眠る：右の腰を下に、背骨を馬蹄形（骨盤から胸まで 126 度）に巻き、頭はさらに 81 度左へ。後ろ足が前足のそばまで来て、その上にあごを預ける。
-    胸は腰より 38 度起き、顔は左前を向く。尾は後ろ足の外を回って前足の先へ"""
-    C=stand(); C['pel_q'],C['che_q'],C['hd_q']=(E(*CURL_A[k]) for k in('pel','che','hd')); d=span(C['pel_q'],C['che_q']); m=V(.055,-.035,.1265); C['pel_p']=m-d/2; C['che_p']=m+d/2+V(-.001,.0065,-.003); C['hd_p']=C['che_p']+q2m(E(0,-18))@V(.037,-.1536,-.0325); at=lambda x,y,z:V(*(C['hd_p']+q2m(E(0,62.8))@V(x,y,0))[:2],z)
-    for s,b,bq,mp,kn,f,fq,hp,eb in(('_l',(.0195,-.1744,.0449),(-10.6,-34.3),23,-11,(-.001,-.1496,.0244),(19,113),-69,-42),('_r',(.0373,-.1151,.0278),(-31.3,19.4),16,-12,(-.055,-.0889,.0187),(3,37),-37,12)):
-        C['bp'+s]=at(*b); C['b_q'+s]=qmul(C['pel_q'],E(*bq)); C['mp'+s]=mp; C['knee'+s]=kn; C['tcu'+s]=8; C['fp'+s]=at(*f); C['f_q'+s]=E(*fq); C['hp'+s]=hp; C['elb'+s]=eb; C['blink'+s]=1.
-    return ears(tail(C,[-34,-26,-10,0,0,0,2,6],[146,174,210,238,257,271,285,298]),-6,-8,ro=6)
+    """右の腰から肩までを横たえ、頬を床に預ける。鼻先の下に右手、少し先に左手を置く。"""
+    C=stand()
+    C['pel_q'],C['che_q'],C['hd_q']=(E(*CURL_A[k]) for k in ('pel','che','hd'))
+    d=span(C['pel_q'],C['che_q'])
+    m=V(.045,-.04,.106)
+    C['pel_p']=m-d/2
+    C['che_p']=m+d/2
+    C['hd_p']=C['che_p']+V(-.047,-.147,-.044)
+    for s,b,bq,mp,kn,f,fq,hp,eb in (
+        ('_l',(.111,-.327,.029),(17,-24,-12),-23,-1,(.045,-.282,.026),(5,-6,-84),-34,1),
+        ('_r',(.104,-.233,.025),(-22,17),9,-10,(-.005,-.307,.023),(12,-32,-104),-20,3)):
+        C['bp'+s]=V(*b); C['b_q'+s]=qmul(C['pel_q'],E(*bq))
+        C['mp'+s]=mp; C['knee'+s]=kn; C['tcu'+s]=5
+        C['fp'+s]=V(*f); C['f_q'+s]=E(*fq)
+        C['hp'+s]=hp; C['elb'+s]=eb; C['blink'+s]=1.
+    # 上の肩甲骨を前へ滑らせ、前腕を胸の外へ垂らす。お腹は引き込まない。
+    C['scap_l']=17; C['clz_l']=-.034; C['abd']=-.5
+    for s in S: C['wsk'+s]=V(-8,-4)
+    tail(C,[-34,-26,-10,0,0,-3,-3,-2],[132,155,179,193,206,221,239,253])
+    return ears(C,-4,-6,ro=9)
+
 def curlk(a=1.,b=1.,c=None,shut=1.,e=None):
     """伏せ(0,0)から丸まり(1,1)まで。a:腰を倒しながら左前へ回して後ろ脚を寄せる, b:胸を右へ寝かせる, c:首を巻いて頭を預ける, e:尾を巻き終える。
     腰と胸のあいだは、いつも一様な弧でつなぐ（背骨が 1 か所で折れない）。足は体から見た位置で運び、床に触れない高さを通す"""
@@ -41,12 +56,26 @@ def curlk(a=1.,b=1.,c=None,shut=1.,e=None):
     d=span(C['pel_q'],C['che_q'])+lp(*off,b); m=lp(*mid,.5*(a+b))+V(0,0,.012*np.sin(pi*a)); C['pel_p']=m-d/2; C['che_p']=m+d/2; Rc=q2m(C['che_q'])
     nk=lambda q:H['neck_01']-H['chest']+q2m(slerp(E(),q,.45))@(H['neck_02']-H['neck_01'])+q2m(slerp(E(),q,.9))@(H['head']-H['neck_02']); lq=[m2q(q2m(P['che_q']).T@q2m(P['hd_q'])) for P in(A,B)]; lo=[q2m(P['che_q']).T@(P['hd_p']-P['che_p'])-nk(q) for P,q in zip((A,B),lq)]      # 首の弧と、そこからのずれ
     q=slerp(*lq,c); C['hd_p']=C['che_p']+Rc@(nk(q)+lp(*lo,c)); C['hd_q']=m2q(Rc@q2m(q)); hold_head(C) if 0<c<1 else 0
-    for s,wa,wb in(('_l',a,b**1.5),('_r',a,1-(1-b)**1.5)):                              # 右の前足が先、左があと
-        K,D=carry(copyc(C),A,B,wa,wb),carry(copyc(B),A,B,1.,1.)
-        for k,w in(('fp',wb),('bp',wa)): C[k+s]=K[k+s]+(B[k+s]-D[k+s])*ss(.4,1,w)
-        for k in('f_q','b_q','hp','elb','fcurl','splay','fclaw','clz'): C[k+s]=K[k+s]
+    # 右手を先にたたみ、上の肩と手首は遅れて落ちる。腰を回す間はかかとを浮かせる。
+    for s,wb in (('_l',b**1.5),('_r',1-(1-b)**1.5)):
+        K=carry(copyc(C),A,B,a,wb)
+        if s=='_r':
+            # 右のかかとを腰の下から前に逃がす。
+            K['bp_r']+=q2m(E(0,CURL_A['pel'][1]*a))@V(0,-.054*np.sin(pi*a),0)
+        for k,w in (('fp',wb),('bp',a)):
+            # 足裏を離す前と、着いた後の胴の動きは足先に伝えない。
+            start,end=A[k+s],B[k+s]
+            P=lp(K[k+s],end,ss(.77,.96,w))
+            P[:2]=lp(start[:2],P[:2],ss(0,.16,w))
+            C[k+s]=P
+        C['bp'+s][2]+=.008*np.sin(pi*ss(0,.205,a))+.011*np.sin(pi*ss(.56,.98,a))
+        C['fp'+s][2]+=.011*np.sin(pi*ss(0,.28,wb))
+        for k in ('f_q','b_q','hp','elb','fcurl','splay','fclaw','clz'): C[k+s]=K[k+s]
+        C['scap'+s]=lp(A['scap'+s],B['scap'+s],wb)
         C['blink'+s]=shut*ss(.3,1,c); C['ear'+s]=lp(A['ear'+s],B['ear'+s],c)
-    w=np.sin(pi*a); C['knee_r']-=18*w; C['bp_r']=C['bp_r']+q2m(E(0,CURL_A['pel'][1]*a))@V(0,-.045*w,0); C['tail_a']=C['tail_a']-max(0.,a-e)*V(0,8,18,28,36,42,46,48); return C
+    C['knee_r']-=18*np.sin(pi*a)
+    C['tail_a']-=max(0.,a-e)*V(0,8,18,28,36,42,46,48)
+    return C
 
 # ---- 体を転がす姿勢：横倒し・仰向け。どちらも右体側から倒れる
 def _limbs(C,f,b,fq,bq,hp=0,mp=0):
@@ -64,8 +93,13 @@ LOAFH=(0,.026,-.060)      # 香箱の頭の引き込み（後ろ, 下）
 def side():
     """右を下に横倒し。脚は腹の側（+X）へ投げ出し、頭も床に預ける"""
     C=stand(); C['pel_p']=V(-.030,.085,.092); C['pel_q']=m2q(Rz(6)@Ry(-84)@Rx(-4)); arc(C,20,0,4); C['che_p'][2]=.100; neck(C,14,0,0,m2q(Rz(4)@Ry(-80)@Rx(10))); C['hd_p'][2]=.066; hold_head(C)
-    _limbs(C,((-.018,-.145,-.246),(.022,-.115,-.262)),((-.026,-.082,-.262),(.024,-.010,-.262)),(38,30),(30,36),10,-10); C['blink_l']=C['blink_r']=1.
-    return ears(tail(C,[-14,-8,-4,0,0,2,4,6],[-38,-20,0,20,38,52,62,70]),-4,-4,ro=6)
+    _limbs(C,((-.018,-.175,-.222),(.022,-.115,-.262)),((-.026,-.097,-.248),(.024,-.015,-.272)),(29,30),(32,36),10,-10)
+    # 後ろ足と尾先にも重みを残し、上の手だけ軽く折り込む。
+    C['bp_l'][2]=.026; C['bp_r'][2]=.026
+    C['fp_l'][2]=.027; C['fp_r'][2]=.026
+    C['hp_l']=-8; C['fcurl_l']=9
+    C['blink_l']=C['blink_r']=1.
+    return ears(tail(C,[-28,-21,-10,-4,-3,-2,-2,-2],[-38,-17,5,26,45,64,81,95]),-4,-4,ro=6)
 def back(w=0.):
     """仰向け。w:-1〜1 で腰と胸を逆へくねらせる"""
     C=stand(); C['pel_p']=V(-.004,.080,.056); C['pel_q']=m2q(Rz(16*w)@Ry(-178+16*w)@Rx(-3)); arc(C,15,-30*w,-14*w); C['che_p'][2]=.066; neck(C,-6,-26*w,0,m2q(q2m(C['che_q'])@Rz(-28*w)@Rx(-4)@Ry(-10*w))); C['hd_p'][2]=.108; hold_head(C)
