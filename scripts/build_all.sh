@@ -11,6 +11,12 @@ for s in $ST; do [[ $s == $from ]] && on=1; [[ $on == 0 ]] && continue
    P ue/Tools/far_bake.py build/70_groom_ue.npz textures/T_Kiji_BaseColor.png textures/T_Kiji_Far_BaseColor.png > $L/far.log 2>&1; ok $L/maps.log テクスチャ; ok $L/groom.log 毛; ok $L/rig.log リグと動き
    P scripts/63_paint.py > $L/paint.log 2>&1; P scripts/64_tufts.py >> $L/paint.log 2>&1; ok $L/paint.log 絵画調の塗りと毛束      # 補正シェイプ（rig）と遮蔽（61）ができてから
    bl build/80_cat.blend --python scripts/85_look.py -- build/85_kiji.blend > $L/look.log 2>&1 & bl build/80_cat.blend --python scripts/85_look.py -- build/85_nofur.blend - > $L/nofur.log 2>&1 & wait; ok $L/look.log 編集用ファイル;;
- export) E(){ bl build/85_nofur.blend --python ue/Tools/export_cat.py -- export $1 --cards build/75_cards.npz --tufts build/64_tufts.npz > $L/export_$2.log 2>&1 }; E mesh mesh & E anim,json anim & P ue/Tools/groom_to_abc.py build/70_groom_ue.npz export/groom/GR_Kiji.abc > $L/abc.log 2>&1 & wait; cp textures/T_Kiji_*.png textures/paint/T_KijiP_*.png export/textures/; for f in export_mesh export_anim abc; do ok $L/$f.log $f; done;;
+ export)
+   # 骨から作るときは、Blender と同じ標本で GLB も書く。
+   if [[ $from == mesh || $from == rig ]]; then
+     npm --prefix web run assets -- --baked-jumps > $L/web.log 2>&1
+     echo "[$((SECONDS))s] Web と GLB"
+   fi
+   E(){ bl build/85_nofur.blend --python ue/Tools/export_cat.py -- export $1 --cards build/75_cards.npz --tufts build/64_tufts.npz > $L/export_$2.log 2>&1 }; E mesh mesh & E anim,json anim & P ue/Tools/groom_to_abc.py build/70_groom_ue.npz export/groom/GR_Kiji.abc > $L/abc.log 2>&1 & wait; cp textures/T_Kiji_*.png textures/paint/T_KijiP_*.png export/textures/; for f in export_mesh export_anim abc; do ok $L/$f.log $f; done;;
  ue) ue/Tools/kiji.sh py ue/Tools/import_all.py $R/export > $L/import.log 2>&1 || true; grep -E 'KIJI (ALL|set|SK_Kiji slots)|Traceback' $L/import.log | sed 's/.*KIJI/KIJI/' | cut -c1-200;;
  esac; done; echo "完了 $((SECONDS))s"

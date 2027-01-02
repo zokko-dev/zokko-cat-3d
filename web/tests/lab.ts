@@ -2,27 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import type { Cat } from '../src/cat/Cat.ts';
-import type { Ground, World } from '../src/cat/types.ts';
 import { SCALE } from '../src/cat/CatSkeleton.ts';
-import { SOLIDS, SPOTS, collide, ground, type Solid } from '../src/viewer/Solids.ts';
-import { Dummy, makeCat } from './rig.ts';
-
-/** ビューワーと同じ置き物のある世界 */
-export class StageWorld implements World {
-  spots: World['spots'];
-  constructor(readonly solids: readonly Solid[] = SOLIDS) {
-    this.spots = solids === SOLIDS ? SPOTS : [];
-  }
-  ground(x: number, z: number, from: number, out: Ground) {
-    return ground(this.solids, x, z, from, out);
-  }
-  collide(p: { x: number; y: number; z: number }, r: number) {
-    return collide(this.solids, p, r);
-  }
-  lux() {
-    return 900;
-  }
-}
+import type { Solid } from '../src/viewer/Solids.ts';
+import { StageWorld, type Dummy } from '../tools/headless.ts';
+import { makeCat } from './rig.ts';
+export { StageWorld };
 
 const file = (n: string) => readFileSync(new URL(`../public/cat/${n}`, import.meta.url)),
   meta = JSON.parse(file('mesh.json').toString()) as { arrays: Record<string, [string, number, number, number]> },

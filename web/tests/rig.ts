@@ -1,13 +1,8 @@
-/** 検査で使う素材の読み込みと、床・段・坂のある世界、描画をしない猫 */
-import { readFileSync } from 'node:fs';
-import type { CatLook, CatModelApi, Ground, Pose, World } from '../src/cat/types.ts';
-import { type Motion, parseMotion } from '../src/cat/CatAnimation.ts';
-import { Cat } from '../src/cat/Cat.ts';
+/** 検査用の床・段・坂 */
+import type { Ground, World } from '../src/cat/types.ts';
+import { headlessCat, readMotion } from '../tools/headless.ts';
 
-const file = (n: string) => readFileSync(new URL(`../public/cat/${n}`, import.meta.url));
-export const motionJson = JSON.parse(file('motion.json').toString()) as Parameters<typeof parseMotion>[0];
-const bin = file('motion.bin');
-export const motion: Motion = parseMotion(motionJson, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
+export const { motion, motionJson } = readMotion();
 
 export interface Box {
   x: number;
@@ -55,21 +50,6 @@ export class Ground3 implements World {
     return this.light;
   }
 }
-export class Dummy {
-  scale?: number;
-  a!: Pose;
-  b!: Pose;
-  t = 0;
-  readonly skeleton = { bones: motion.rig.names.map((name) => ({ name })) };
-  readonly look: Pick<CatLook, 'pupilBase' | 'pupil'> = { pupilBase: 0, pupil: null };
-  applyPose(a: Pose, b: Pose, t: number) {
-    this.a = a;
-    this.b = b;
-    this.t = t;
-  }
-  setLook() {}
-}
 export function makeCat(world: World = new Ground3()) {
-  const model = new Dummy();
-  return { cat: new Cat(model as unknown as CatModelApi, world, motion), model };
+  return headlessCat(motion, world);
 }

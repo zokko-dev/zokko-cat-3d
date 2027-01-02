@@ -178,17 +178,26 @@ json.dump(dict(bones=[dict(name=n, parent=int(parent[i]), p=local[i].round(6).to
                morphs=morphs, correctives=correctives(), lid=dict(axis=turn(meta['lid_l']).round(6).tolist(), up=LID[0], lo=LID[1]), soles=dict(f=pts(meta['sole_f']), h=pts(meta['sole_h'])),
                eye=dict(c=pts(eye_c), r=eye_r * S, axis=turn(eye_ax).round(6).tolist(), up=turn(ev).round(6).tolist(), side=turn(eu).round(6).tolist(), limbus=limbus), mouth=pts(meta['mouth'])), open(OUT + '/skeleton.json', 'w'), separators=(',', ':'))
 
-# ---------------------------------------------------------------- 焼き込んだ動き（30fps）
+# ---------------------------------------------------------------- 焼き込んだ動き（速い接地のある Web の跳躍は 60fps のまま）
 clips = {}; order_clips = sorted(f[:-4] for f in os.listdir(SRC + '/build/clips') if f.endswith('.npz') and f[0] != '_'); raw, at = [], 0
 moving = [i for i, n in enumerate(names) if n in ('root', 'pelvis', 'tongue_01', 'ribcage', 'belly') or n.startswith(('clavicle', 'fclaw', 'hclaw', 'whisker', 'brow', 'lip_corner'))]
+jump_moving = moving + [i for i, n in enumerate(names) if n.startswith('fur_')]
 for c in order_clips:
-    d = np.load(f'{SRC}/build/clips/{c}.npz'); n0 = len(d['P']); k = np.unique(np.r_[np.arange(0, n0, 2), n0 - 1]); assert list(d['names']) == names, c
+    d = np.load(f'{SRC}/build/clips/{c}.npz')
+    assert list(d['names']) == names, c
+    n0 = len(d['P'])
+    fps = 60 if 'jump' in d else 30
+    k = np.unique(np.r_[np.arange(0, n0, 60 // fps), n0 - 1])
     R = np.einsum('ij,fbjk,lk->fbil', AX, d['R'][k].astype(float), AX); P = web(d['P'][k]); Rp = np.where(parent[None, :, None, None] >= 0, R[:, parent], np.eye(3)); Pp = np.where(parent[None, :, None] >= 0, P[:, parent], 0)
     q = quat(np.einsum('fbji,fbjk->fbik', Rp, R)); lp = np.einsum('fbji,fbj->fbi', Rp, P - Pp)
     for i in range(1, len(q)): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
-    b = np.round(q * 32767).astype('i2').tobytes() + np.concatenate([lp[:, moving].reshape(len(k), -1), d['br'][k, None], d['pup'][k, None]], 1).astype('f4').tobytes()
-    clips[c] = dict(loop=bool(d['loop']), speed=float(d['speed']) * S, frames=len(k), last=(n0 - 1) / 60, offset=at); raw.append(b); at += len(b)
-open(WORK + '/clips.bin', 'wb').write(b''.join(raw)); json.dump(dict(clips=clips, fps=30, moving=moving), open(WORK + '/clips.json', 'w'), ensure_ascii=False); print('clips', len(clips), f'{at/1e6:.2f} MB')
+    tracks = jump_moving if 'jump' in d else moving
+    b = np.round(q * 32767).astype('i2').tobytes() + np.concatenate([lp[:, tracks].reshape(len(k), -1), d['br'][k, None], d['pup'][k, None]], 1).astype('f4').tobytes()
+    clips[c] = dict(loop=bool(d['loop']), speed=float(d['speed']) * S, frames=len(k), fps=fps, last=(n0 - 1) / 60, offset=at)
+    if 'jump' in d:
+        clips[c]['jump'] = d['jump'].tolist()
+    raw.append(b); at += len(b)
+open(WORK + '/clips.bin', 'wb').write(b''.join(raw)); json.dump(dict(clips=clips, moving=moving, jump_moving=jump_moving), open(WORK + '/clips.json', 'w'), ensure_ascii=False); print('clips', len(clips), f'{at/1e6:.2f} MB')
 
 # ---------------------------------------------------------------- 毛
 f = F[rt]; e = V[f[:, 1]] - V[f[:, 0]]; tt = unit(e - nn * (e * nn).sum(1, keepdims=True)); B3 = np.stack([tt, np.cross(nn, tt), nn], 1)

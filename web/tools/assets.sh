@@ -13,7 +13,7 @@ OUT=$W/out
 mkdir $W/build $W/textures $OUT
 
 P() { uv run --quiet --python 3.12 --with numpy --with scipy --with 'pillow>=11.3' python "$@" }
-IN=(surf.npz 70_groom.npz skeleton.json rig_meta.json rest.json cor.npz 80_cat.blend)
+IN=(skin.npz surf.npz 70_groom.npz skeleton.json rig_meta.json rest.json cor.npz 80_cat.blend)
 
 # 制作中のファイルを混ぜないよう、コピー前後の更新時刻とサイズを比較する。
 stamp() { (cd $KIJI && stat -f '%N %m %z' build/$^IN build/clips/*.npz textures/T_Kiji_*.png scripts/*.py) }
@@ -34,6 +34,12 @@ if ! $B -b --factory-startup $W/build/80_cat.blend --python-exit-code 1 --python
   tail -20 $W/blender.log
   exit 1
 fi
+# 同じビルドの制御値で跳び、GLB には接地補正まで含めた骨を入れる。
+P tools/clips.py $W
+if [[ $1 != --baked-jumps ]]; then
+  KIJI_BUILD=$W/build P ../scripts/bake_clips.py --web-jumps $OUT
+fi
+P ../qa/check_clips.py --dir $W/build/clips --web-jumps
 P tools/build_assets.py $W $W $OUT
 
 if [[ -f $KIJI/textures/paint/T_KijiP_BaseColor.png ]]; then
@@ -55,12 +61,12 @@ node tools/lite.ts $OUT
 P tools/lite_textures.py $OUT
 P tools/glb.py $W $W $OUT $OUT/kijishiro.glb
 node tools/validate.ts $OUT/kijishiro.glb
+P ../qa/check_jumps.py $W/build $OUT/kijishiro.glb
 
 # 毛を植えた面と乱数、毛流れをまとめる（復元は src/cat/FurCodec.ts）
 P tools/groom_hints.py $W $W/hints.bin
 node tools/fur_pack.ts $OUT $W/hints.bin $W/fur.pack embed $W/groom_pos.bin
 mv $W/fur.pack $OUT/fur.bin
-P tools/clips.py $W
 
 # 全工程が成功してから公開用の素材と検査データを更新する。
 cp $OUT/* public/cat/

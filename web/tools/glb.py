@@ -85,9 +85,10 @@ ibm = np.tile(np.eye(4), (nb, 1, 1)); ibm[:, 3, :3] = -np.array([b['head'] for b
 first = nb; nodes += [dict(name=m['name'], mesh=i, skin=0) for i, m in enumerate(meshes)]
 
 # 動き。動かない骨の軌跡は省く
-cj = json.load(open(WORK + '/clips.json')); cb = open(WORK + '/clips.bin', 'rb').read(); animations, mv = [], cj['moving']; breathe = names.index('breathe'); eyes = [first + i for i, m in enumerate(meshes) if m['name'].startswith('eye_')]
+cj = json.load(open(WORK + '/clips.json')); cb = open(WORK + '/clips.bin', 'rb').read(); animations = []; breathe = names.index('breathe'); eyes = [first + i for i, m in enumerate(meshes) if m['name'].startswith('eye_')]
 for name, c in cj['clips'].items():
-    n = c['frames']; Q = np.frombuffer(cb, '<i2', n * nb * 4, c['offset']).reshape(n, nb, 4); L = np.frombuffer(cb, '<f4', n * (len(mv) * 3 + 2), c['offset'] + Q.nbytes).reshape(n, -1); t = np.minimum(np.arange(n) / cj['fps'], c['last']).astype('f4'); ti = acc(t, bounds=True); ch, sm = [], []
+    mv = cj['jump_moving'] if 'jump' in c else cj['moving']
+    n = c['frames']; Q = np.frombuffer(cb, '<i2', n * nb * 4, c['offset']).reshape(n, nb, 4); L = np.frombuffer(cb, '<f4', n * (len(mv) * 3 + 2), c['offset'] + Q.nbytes).reshape(n, -1); t = np.minimum(np.arange(n) / c['fps'], c['last']).astype('f4'); ti = acc(t, bounds=True); ch, sm = [], []
     def track(node, path, data, **k): sm.append(dict(input=ti, output=acc(data, **k), interpolation='LINEAR')); ch.append(dict(sampler=len(sm) - 1, target=dict(node=node, path=path)))
     for i in range(nb):
         q = Q[:, i].astype(float)
@@ -97,7 +98,10 @@ for name, c in cj['clips'].items():
         if np.abs(p - np.array(sk['bones'][i]['p'])).max() > 2e-6: track(i, 'translation', p.astype('<f4'))
     W = np.zeros((n, len(names)), 'f4'); W[:, breathe] = L[:, -2]; track(first, 'weights', W.ravel())
     for e in eyes: track(e, 'weights', L[:, -1].astype('<f4'))
-    animations.append(dict(name=name, channels=ch, samplers=sm, extras=dict(loop=c['loop'], speed_mps=round(c['speed'], 4))))
+    extras = dict(loop=c['loop'], speed_mps=round(c['speed'], 4))
+    if 'jump' in c:
+        extras['rise_m'], extras['edge_m'] = c['jump']
+    animations.append(dict(name=name, channels=ch, samplers=sm, extras=extras))
 
 doc = dict(asset=dict(version='2.0', generator='kijishiro/web/tools/glb.py'), scene=0, scenes=[dict(name='kijishiro', nodes=[0, *range(first, first + len(meshes))])], nodes=nodes, meshes=meshes, skins=[skin], materials=materials, textures=[dict(source=i, sampler=0) for i in range(len(images))], images=images, samplers=[dict(magFilter=9729, minFilter=9987)],
            accessors=accessors, bufferViews=views, buffers=[dict(byteLength=0)], animations=animations, extensionsUsed=['KHR_materials_ior'])

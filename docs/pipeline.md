@@ -6,7 +6,7 @@
 
 - macOS、Blender 5.3（`/Applications/Blender.app`。別の場所なら環境変数 `BLENDER`）、[uv](https://docs.astral.sh/uv/)
 - [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) の `kijishiro-build.zip`。リポジトリのルートで展開すると、`build/` と `textures/` ができる
-- ブラウザ版の素材を作る場合は Node.js 24（推奨）
+- ブラウザ版の素材や跳躍の動きを作る場合は Node.js 24。最初にルートで `npm --prefix web ci` を実行する
 - `scripts/build_all.sh` を使う場合は、最後の取り込みに Unreal Engine 5.9 が必要（`/Users/Shared/Epic Games/UE_5.9`。別の場所なら `UE_ROOT`）
 
 網目の生成は配布済みの皮膚の形（`build/10_skin.npz`）と骨の位置（`build/skeleton_base.json`）を入力にする。
@@ -14,7 +14,7 @@
 ## 流れ
 
 ```sh
-scripts/build_all.sh rig       # 骨 → 補正 → 動き → 毛 → 書き出し → Unreal
+scripts/build_all.sh rig       # 骨 → 補正 → 動き → 毛 → Web・GLB・FBX → Unreal
 
 # ブラウザ用の素材だけなら、配布データを展開してここから実行できる
 cd web
@@ -59,6 +59,33 @@ uv run --python 3.12 --with numpy python qa/check_clips.py Walk Sit
 ```
 
 ブラウザ版は、同じ計算を TypeScript で持つ（`web/src/cat/CatSkeleton.ts` など）。`solve()` を変えたら、`web/` で `npm run assets` と `npm test` を順に実行し、両者の結果を比較する。
+
+## Web 版と同じジャンプを書き出す
+
+`web/tools/jumps.ts` はブラウザ版の猫に実際にジャンプの入力を送り、毎秒120回、接地補正と尾の揺れまで解いた骨を記録する。高さ、踏み切り位置、押す時間を変えるときはこのファイルを編集する。
+
+| クリップ | 台の高さ | 開始位置から縁まで |
+|---|---|---|
+| `Jump_Forward` | 平地 | 台なし |
+| `Jump_Up_34`, `Jump_Up_64` | 34、64 cm | 前方66 cm |
+| `Jump_Climb_100` | 100 cm | 前方66 cm |
+| `Jump_Climb_140`, `Jump_Climb_175` | 140、175 cm | 前方66 cm |
+| `Jump_Down_100`, `Jump_Down_175` | 100、175 cm の台から下へ | 前方24 cm |
+
+開始時の床を高さ0とし、前進と上下移動を `root` に記録する。台の奥行きは48 cm。高さの差と縁までの距離は実寸 m で、Blender の Action、GLB の animation.extras、FBX に付属する `kiji.json` の各動作に `rise_m` と `edge_m` として入る。降りるときの高さの差は負。
+
+`scripts/jump_filter.py` が肉球の接地点を保ちながら関節の回転をならし、60 fps に変換する。壁を蹴る2本では離地と壁に触れる瞬間に合わせて約6コマ増やす。`scripts/bake_clips.py` から出る `build/clips/*.npz` を Blender と GLB で共用し、Blender の Action から FBX、FBX から Unreal の AnimSequence を作る。Web の操作用の動きは引き続き実行時に計算する。
+
+```sh
+# 跳躍の標本だけを作り、関節と接地を検査する
+uv run --python 3.12 --with numpy python scripts/bake_clips.py --web-jumps
+uv run --python 3.12 --with numpy python qa/check_clips.py --dir build/clips --web-jumps
+
+# 同じ標本で GLB を作り、全フレームの骨を読み戻して照合する
+npm --prefix web run assets -- --baked-jumps
+```
+
+通常の `npm run assets` は作業用コピーで跳躍を記録し直す。全形式を更新するときは `scripts/build_all.sh rig` を使う。既存の `Jump`、`Jump_Up`、`Ledge_PullUp` なども残る。Unreal でクリップを使うときは、台に合う高さと開始位置を選び、再生中に同じ移動量を二重に加えない。任意の壁に接地させる制御は各ゲーム側で行う。
 
 ## 検査
 

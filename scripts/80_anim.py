@@ -20,6 +20,8 @@ def write(nm):
     if nm in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[nm])
     a=bpy.data.actions.new(nm); a.use_fake_user=True; a.use_frame_range=True; a.frame_start=0; a.frame_end=n-1; a.use_cyclic=bool(d['loop']); sl=a.slots.new(id_type='OBJECT',name='CatRig'); cb=a.layers.new('Base').strips.new(type='KEYFRAME').channelbag(sl,ensure=True)
     a['ja']=str(d['ja']); a['loop']=bool(d['loop']); a['root_motion']=bool(d['rm']); a['speed_mps_real']=float(d['speed'])*SCALE; a['extra']=bool(d['extra']); a['prop']=str(d['prop'])
+    if 'jump' in d:
+        a['rise_m'], a['edge_m'] = map(float, d['jump'])
     for j,k in enumerate(names):
         if k not in rig.data.bones: continue
         fcs(cb,f'pose.bones["{k}"].rotation_quaternion',4,Q[:,j])

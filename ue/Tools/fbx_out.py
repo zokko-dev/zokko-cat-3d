@@ -5,6 +5,7 @@ FBX のどの節点にも拡大縮小や回転が残らない。UE では既定�
 """
 import bpy, math, re
 from mathutils import Matrix
+from pathlib import Path
 
 SCALE = .58                                              # 作業寸法 → 実寸
 TO_CM = SCALE * 100
@@ -48,9 +49,24 @@ def _write(path, objs, **k):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.hide_set(False); o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.export_scene.fbx(filepath=str(path), use_selection=True, global_scale=1, apply_unit_scale=True, apply_scale_options='FBX_SCALE_NONE',
+    result = bpy.ops.export_scene.fbx(filepath=str(path), use_selection=True, global_scale=1, apply_unit_scale=True, apply_scale_options='FBX_SCALE_NONE',
         axis_forward='-Z', axis_up='Y', use_space_transform=True, bake_space_transform=False, add_leaf_bones=False, use_armature_deform_only=False,
         primary_bone_axis='Y', secondary_bone_axis='X', armature_nodetype='NULL', path_mode='STRIP', embed_textures=False, use_custom_props=False, **k)
+    if 'FINISHED' not in result:
+        raise RuntimeError(f'FBX を書き出せませんでした: {Path(path).name}')
+    # Blender 5.3 は STRIP でも Original|ApplicationNativeFile に元の絶対パスを記録する。
+    # FBX の各ノードのオフセットを保つため、この文字列の長さだけは変えない。
+    source = bpy.data.filepath.encode('utf-8')
+    if source:
+        file = Path(path)
+        data = file.read_bytes()
+        field = b'S' + len(source).to_bytes(4, 'little')
+        value = b'kijishiro.blend' if len(source) >= 15 else b''
+        safe = data.replace(field + source, field + value.ljust(len(source), b' '))
+        if source in safe:
+            raise ValueError(f'FBX に元のパスが残っています: {file.name}')
+        if safe != data:
+            file.write_bytes(safe)
 
 
 def mesh(path, rig, meshes):

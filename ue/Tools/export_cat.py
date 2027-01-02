@@ -18,6 +18,10 @@ if 'json' in PARTS:
     m = json.load(open(f'{ROOT}/build/{PX}rig_meta.json')); a = m['lid_l']; z = f'{ROOT}/build/{PX}cor.npz'; pw = json.loads(str(np.load(z)['pw'])) if os.path.exists(z) else {}
     j = dict(clips={c.name: dict(loop=bool(c.use_cyclic), speed=round(100*float(c.get('speed_mps_real', 0)), 2), life=LIFE.get(c.name, .3)) for c in acts},
         lid_axis_l=[a[1], a[0], -a[2]], lid_degrees=[54, 21], lod_sizes=[.42, .20, .08], correctives=X.correctives(cordef, pw, body) if body.data.shape_keys else [])
+    for c in acts:
+        if 'rise_m' in c:
+            # 視線・耳・尾も Web で解いてあるので、自動の仕草を重ねない。
+            j['clips'][c.name].update(life=0., rise_m=c['rise_m'], edge_m=c['edge_m'])
     json.dump(j, open(OUT+'/kiji.json', 'w'), indent=1, ensure_ascii=False); e = X.check_correctives(j['correctives'], body, rig, acts); assert e[0] < .02, ('補正シェイプの式が Blender と合わない', e); print('correctives worst', e)
     print('json', len(j['clips']), 'clips', len(j['correctives']), 'correctives')
 import coat                                                 # 遠景の体を毛の厚みだけ膨らませるための高さ(cm)。向きを変える前に決めておく

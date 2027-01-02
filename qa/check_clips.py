@@ -72,7 +72,17 @@ def judge(o):
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
     a=[x for i,x in enumerate(av) if x[0]!='-' and av[i-1]!='--dir']; ls=a or [f[:-4] for f in sorted(os.listdir(D)) if f.endswith('.npz') and f[0]!='_']; os.environ.update(OPENBLAS_NUM_THREADS='1',VECLIB_MAXIMUM_THREADS='1')
+    if '--web-jumps' in av:
+        def is_jump(name):
+            with np.load(os.path.join(D, name+'.npz')) as d:
+                return 'jump' in d.files
+        ls = [name for name in ls if is_jump(name)]
+        if not ls:
+            sys.exit('跳躍の標本がありません')
     with ProcessPoolExecutor(10) as ex: R=list(ex.map(run,ls))
     R.sort(key=lambda o:(o['extra'],o['name'])); print(f"{'名前':18s} 秒   滑り/コマ 総ずれ  床    継目/速度   可動超過 回転/加速   躍度")
     for o in R: o['flags']=judge(o); print(f"{o['name']:18s} {o['sec']:5.2f} {str(o['slide_mm_per_frame']):>6s} {str(o['slide_mm_total']):>6s} {str(o.get('floor_mm','-')):>6s} {str(o.get('loop_gap_mm','-')):>6s}/{str(o.get('loop_vel_mm','-')):<5s} {o['joint_excess_deg']:5.1f} {o['rot_step_deg']:5.1f}/{o['rot_acc_deg']:<5.1f}x{o['spike']:<4.1f} {o['jerk_max']:6.2f} {o['jerk_at']:16s} {','.join(o['flags'])} {o['floor_at'] if '床' in o['flags'] else ''} {o['rot_at'] if '急回転' in o['flags'] else ''} {o['reach_over_mm'] or ''} {' '.join(o['joint_bad'])}")
     json.dump(R,open(os.path.join(BD if '--dir' in av else HERE,PX+'clip_report.json'),'w'),ensure_ascii=False,indent=1); core=[o for o in R if not o['extra']]; print('主要',len(core),'本中 指摘なし',sum(not o['flags'] for o in core),'／追加',len(R)-len(core),'本中 指摘なし',sum(not o['flags'] for o in R if o['extra']))
+
+    if '--web-jumps' in av and any(o['flags'] for o in R):
+        sys.exit('跳躍に異常があります。接地、可動域と急回転を確認してください')
