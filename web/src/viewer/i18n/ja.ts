@@ -11,7 +11,7 @@ export const words: Words = {
   autoPupil: '瞳孔を明るさに合わせる', pupil: '黒目',
   motion: '動き', action: '動作',
   actions: {
-    Idle: '気ままに', Walk: '歩く', Trot: '速歩', Run: '走る', Sprint: '全力で走る', Stalk: '忍び歩き', TurnLeft: '左へ向く', TurnRight: '右へ向く', Jump: 'ジャンプ', RunJump: '走ってジャンプ', Land: '着地', Sit: '座る', Loaf: '香箱', LieDown: '横になる', Sleep: '眠る', Stretch: '伸び', Yawn: 'あくび', Groom: '毛づくろい', WashFace: '顔を洗う', ScratchEar: '耳をかく', ScratchWall: '爪とぎ', Knead: 'ふみふみ', Meow: '鳴く', Purr: 'ゴロゴロ', Hiss: '威嚇', Sniff: '嗅ぐ', LookAround: '見回す', RollOver: '転がる', Pounce: '飛びかかる', PawTap: '猫パンチ', PawSlap: '大きな猫パンチ', Rear: '立ち上がる', ShakeBody: '体を振る', Climb: '登る', Eat: 'ご飯を食べる', Drink: '水を飲む', Toilet: 'トイレ', Rub: '頬をこすりつける', TailQuiver: '尾を震わせる（挨拶）', HeadShake: '頭を振る', PawShake: '足先を振る', Sneeze: 'くしゃみ', Hairball: '毛玉でえずく', Flehmen: 'フレーメン', Chatter: 'カカカと鳴く（鳥を見て）',
+    Idle: '気ままに', Walk: '歩く', Trot: '速歩', Run: '走る', Sprint: '全力で走る', Stalk: '忍び歩き', TurnLeft: '左へ向く', TurnRight: '右へ向く', Jump: 'ジャンプ', RunJump: '走ってジャンプ', Land: '着地', Sit: '座る', Loaf: '香箱', LieDown: '横になる', BellyUp: 'お腹を見せる', BellyRub: 'お腹を撫でる（手を払う）', Sleep: '眠る', Stretch: '伸び', Yawn: 'あくび', Groom: '毛づくろい', WashFace: '顔を洗う', ScratchEar: '耳をかく', ScratchWall: '爪とぎ', Knead: 'ふみふみ', Meow: '鳴く', Purr: 'ゴロゴロ', Hiss: '威嚇', Sniff: '嗅ぐ', LookAround: '見回す', RollOver: '転がる', Pounce: '飛びかかる', PawTap: '猫パンチ', PawSlap: '大きな猫パンチ', Rear: '立ち上がる', ShakeBody: '体を振る', Climb: '登る', Eat: 'ご飯を食べる', Drink: '水を飲む', Toilet: 'トイレ', Rub: '頬をこすりつける', TailQuiver: '尾を震わせる（挨拶）', HeadShake: '頭を振る', PawShake: '足先を振る', Sneeze: 'くしゃみ', Hairball: '毛玉でえずく', Flehmen: 'フレーメン', Chatter: 'カカカと鳴く（鳥を見て）',
   },
   speed: '速度', tail: '尾', tailAuto: '感情に合わせる', emotion: '感情', emotions: { calm: 'おだやか', happy: 'うれしい', curious: '興味', alert: '警戒', irritated: '不機嫌', hunting: '狩り', startled: '驚き', sleepy: '眠い' },
   reset: '始めの場所に戻す',
@@ -22,12 +22,12 @@ export const words: Words = {
   layers: { bones: '骨', joints: '関節', wire: 'ワイヤー', contacts: '接地点', ik: 'IK 目標', colliders: '当たり判定' },
   stats: { triangles: 'ポリゴン', strands: '毛', ratio: '画素比', phase: '位相', pupil: '瞳孔', down: '接地', up: '空中', load: '荷重', slip: '滑り', feet: ['左後', '右後', '左前', '右前'] },
   keys: [
-    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['F 長押し', '片手を大きく振りかぶり、離すとはたく。続けて押すと、もう一度'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['1', '器へ行って、ご飯を食べる'], ['2', '器へ行って、水を飲む'], ['3', 'トイレ（掘る・しゃがむ・砂をかける）'], ['4', '柱に頬をこすりつける'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調 / 軽量）'],
+    ['W A S D', '歩く（カメラから見た向き）'], ['Shift', '走る（押し続けると全力）'], ['Ctrl', '忍び歩き'], ['Space', 'ジャンプ'], ['Space 長押し', '溜めて高く跳ぶ。届かない高さは、前足が掛かればよじ登る'], ['E', '座る'], ['Q', '鳴く（音は出ない）'], ['F', '猫パンチ'], ['F 長押し', '片手を大きく振りかぶり、離すとはたく。続けて押すと、もう一度'], ['G', '毛づくろい'], ['R', '伸び'], ['T', '爪とぎ'], ['H', 'お腹を見せる。胸をなぞると目を細め、お腹に触れるかもう一度 H を押すと手を払う'], ['Z', '眠る'], ['X', '威嚇（音は出ない）'], ['C', '香箱'], ['1', '器へ行って、ご飯を食べる'], ['2', '器へ行って、水を飲む'], ['3', 'トイレ（掘る・しゃがむ・砂をかける）'], ['4', '柱に頬をこすりつける'], ['V', '視点の切り替え'], ['B', '画風の切り替え（写実 / 絵画調 / 軽量）'],
     ['ドラッグ', '回す'], ['ホイール', '寄る・離れる'], ['右ドラッグ', 'ずらす'], ['クリック', 'そこを見させる'], ['右クリック', 'そこで音を鳴らす'],
   ],
   gamepad: 'ゲームパッドにも対応しています。左スティックで移動、右スティックで視点、A でジャンプ（長押しで溜める）、RT で走ります。',
   touch: '指で操作するときは、左下のパッドを少し倒すと歩き、いっぱいに倒すと走ります。「ジャンプ」は長押しすると高く跳びます。なぞると視点が回り、2 本の指で拡大できます。',
-  pad: { sit: '座る', loaf: '香箱', groom: '毛繕い', sleep: '眠る', swat: 'パンチ', jump: 'ジャンプ' },
+  pad: { bellyUp: 'ごろん', sit: '座る', loaf: '香箱', groom: '毛繕い', sleep: '眠る', swat: 'パンチ', jump: 'ジャンプ' },
   loadingBody: '体と毛を読み込んでいます', loadingMotion: '動きを読み込んでいます', preparing: '描画の用意をしています',
   noGpu: 'この画面には WebGPU か WebGL 2 が必要です。Chrome・Edge・Safari の新しい版で開くか、ブラウザーの設定でグラフィックの高速化（ハードウェア アクセラレーション）を有効にしてください。',
   lost: '画面の描画が途切れました。ページを開き直してください。何度も起きるときは、設定の「描画品質」を下げるか、ほかの重いアプリを閉じてください。',

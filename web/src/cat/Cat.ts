@@ -2,7 +2,7 @@
  *  1 刻みの流れ: 意図（入力・用事・気まぐれ）→ 動きの元（歩容 / クリップ / 跳躍）→ 切り替えのならし → 尾と顔 → 骨を解く → 遅れて揺れる物。 */
 import { Quaternion, Vector3 } from 'three';
 import type { ActionName, CatAim, CatApi, CatDebug, CatInput, CatModelApi, CoatId, Emotion, Pose, World } from './types.ts';
-import { CTL_SIZE, CatSolver, K, SCALE, type Ctl, writePose } from './CatSkeleton.ts';
+import { CTL_SIZE, CatSolver, K, KS, SCALE, type Ctl, writePose } from './CatSkeleton.ts';
 import { Blend, type Motion, Overlay, Player, REST, type Stance, loadMotion, place as placeAt, toLocal } from './CatAnimation.ts';
 import { Drive } from './CatController.ts';
 import { dilate } from './CatConfig.ts';
@@ -71,6 +71,8 @@ export class Cat implements CatApi {
   private own = 1;
   private puff = 0;
   private purring = 0;
+  private stroke = 0;
+  private pressure = 0;
   private startled = 0;
   private tailMood: Emotion | null = null;
   private mood: Emotion = 'calm';
@@ -229,6 +231,18 @@ export class Cat implements CatApi {
   sleep() {
     this.play('Sleep');
   }
+  bellyUp() {
+    this.play('BellyUp');
+  }
+  rubChest() {
+    if (this.stance !== 'belly' || !this.player.step?.hold) return;
+    if (!this.stroke) this.mind.told(60);
+    this.stroke = 0.42;
+    this.purring = Math.max(this.purring, 2.5);
+  }
+  bellyRub() {
+    this.play('BellyRub');
+  }
   stand() {
     this.play('Idle');
   }
@@ -352,8 +366,13 @@ export class Cat implements CatApi {
       this.rise();
       return true;
     }
+    if (a?.name === 'BellyRub') {
+      if (p.act === a) return true;
+      this.purring = 0;
+      this.mind.told(20);
+    }
     if (n === 'sleep') {
-      const to: Stance = p.stance === 'side' || (p.has('side') && this.dice.chance(0.15)) ? 'side' : 'curl';
+      const to: Stance = p.stance === 'side' || p.stance === 'belly' || (p.has('side') && this.dice.chance(0.15)) ? 'side' : 'curl';
       this.mind.told(120);
       this.mind.mind.tired = Math.max(this.mind.mind.tired, 0.8);
       return this.settleIn(to);
@@ -412,6 +431,7 @@ export class Cat implements CatApi {
     this.gaze = null;
     this.life = this.turn = this.own = 1;
     this.puff = this.purring = this.startled = this.ticks = this.luxAt = this.left = 0;
+    this.stroke = this.pressure = 0;
     this.lift.fill(0);
     this.ease = 0;
     this.shiftNow.set(0, 0, 0);
@@ -483,6 +503,10 @@ export class Cat implements CatApi {
     }
     if (busy) this.pilot.user.speed = 0;
     this.mind.did(a);
+    // 立ち姿からは直接転がる。既に伏せていれば、伏せから始まる元の動きをそのまま使う。
+    if (a.name === 'RollOver' && this.player.has('belly') && ['stand', 'side', 'belly'].includes(this.stance)) {
+      return this.player.go('belly', { ...a, start: 1.45, end: 'lie' }, this.dice);
+    }
     return this.player.go(a.stance, a, this.dice);
   }
   /** 台や爪とぎの正面へ歩いて行き、位置をぴったり合わせてから動作を始める */
@@ -917,6 +941,7 @@ export class Cat implements CatApi {
       else {
         const k = p.step!,
           a = k.act;
+        this.petting(h, c);
         this.adapt(h, c);
         if (a?.bowl) this.sip(c);
         this.settleDown(h, c, k.hold ? p.stance : null);
@@ -931,13 +956,15 @@ export class Cat implements CatApi {
           own = a.tail ?? 0;
           stiff *= a.taut ?? 1;
         } else if (k.hold) {
-          life = 1;
+          life = p.stance === 'belly' ? 0.25 : 1;
           turn = REST[p.stance].turn;
           own = 0;
         } else {
-          life = 0.8;
-          turn = 0.35;
-          own = 0.2;
+          life = k.to === 'belly' ? 0.12 : 0.8;
+          // 頬を床に着けて寝返りを打つ間は、周囲を見回さず、尾も床に沿わせる。
+          const low = REST[k.from].asleep || REST[k.to].asleep || k.to === 'belly';
+          turn = low ? 0 : 0.35;
+          own = low ? 0 : 0.2;
         }
       }
     }
@@ -1187,6 +1214,29 @@ export class Cat implements CatApi {
   private ease = 0;
   private shiftNow = new Vector3();
 
+  /** 胸を撫でると少し息を吐き、両手を交互に丸める。撫で続けても寝返りの位相はリセットしない。 */
+  private petting(h: number, c: Ctl) {
+    if (!this.stroke && !this.pressure) return;
+    if (this.stance !== 'belly') {
+      this.pressure = this.stroke = 0;
+      return;
+    }
+    this.stroke = Math.max(0, this.stroke - h);
+    this.pressure += ((this.stroke ? 1 : 0) - this.pressure) * chase(h, this.stroke ? 0.09 : 0.27);
+    if (!this.stroke && this.pressure < 0.001) this.pressure = 0;
+    const w = this.pressure, knead = Math.sin(8 * this.player.t);
+    c[K.abd] += (0.65 + 0.14 * knead) * w;
+    for (const s of [0, 1]) {
+      const pull = (s ? -knead : knead) * w;
+      c[KS.blink[s]] = Math.max(c[KS.blink[s]], w * 0.94);
+      c[KS.fcurl[s]] += 9 * w + 7 * pull;
+      c[KS.fp[s] + 2] += 0.021 * pull;
+      c[KS.wsk[s]] += 6 * w;
+      c[KS.ear[s] + 1] += (s ? 6 : 12) * w;
+    }
+    c[K.tail_a + 7] += 16 * w * knead;
+  }
+
   /** 頭の大きい子猫では、口先が器の底へ届いてしまう。低い所では、その分だけ頭を引く */
   private sip(c: Ctl) {
     const big = this.model.headSize - 1;
@@ -1284,7 +1334,7 @@ export class Cat implements CatApi {
     if (mode === 'jump') return 'Jump';
     if (act) return act.name;
     if (this.face.surveying && s[3] < 0.05) return 'LookAround';
-    if (p.active) return p.stance;
+    if (p.active) return p.stance === 'belly' ? 'BellyUp' : p.stance;
     if (s[3] > 0.05) return this.loco.gaitName;
     return Math.abs(s[4]) > 25 ? (s[4] > 0 ? 'TurnLeft' : 'TurnRight') : 'Idle';
   }

@@ -130,6 +130,8 @@ export interface CatApi {
   /** 溜めている間の、跳ぶ先。届く所が無ければ null */
   readonly aim: Readonly<CatAim> | null;
   sit(): void; loaf(): void; lie(): void; sleep(): void; stand(): void;
+  /** 仰向けでくつろぐ。胸を撫でると目を細め、お腹を触ると前足で払う */
+  bellyUp(): void; rubChest(): void; bellyRub(): void;
   meow(): void; purr(): void; hiss(): void; groom(): void; scratch(): void; stretch(): void;
   /** 前足で軽く叩く。後ろ足で立ち上がっている間は、続けて呼ぶほど手数が増える（1 発 → 3 発 → 7 発） */
   swat(): void;

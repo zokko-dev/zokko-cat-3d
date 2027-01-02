@@ -12,7 +12,7 @@ const BREEDS = {
   kitten: { furLength: 1.1, furDensity: 1, build: 0.4, kitten: 1 },
 } satisfies Record<string, Partial<CatLook>>;
 const LINKS = { github: 'https://github.com/zokko-dev/zokko-cat-3d', kofi: 'https://ko-fi.com/zokko' };
-const PAD = ['sit', 'loaf', 'groom', 'sleep', 'swat', 'jump'] as const;
+const PAD = ['bellyUp', 'sit', 'loaf', 'groom', 'sleep', 'swat', 'jump'] as const;
 const SHOWN = ['whole', 'front', 'left', 'back', 'top', 'face', 'paws', 'soles', 'low'] as const satisfies ViewId[];
 const PALE: TimeId[] = ['night'];
 
@@ -196,7 +196,7 @@ export class Panel {
   private motion(): HTMLElement {
     const v = this.v, d = v.cat.debug;
     // debug.action は、動作名・クリップ名 (Wash_Face)・姿勢 (lie, curl) のどれか
-    const plain = (x: string) => x.toLowerCase().replace('_', ''), action = () => ({ lie: 'LieDown', curl: 'Sleep', Charge: 'Jump', Hang: 'Climb', PullUp: 'Climb', RearSlap: 'PawSlap', RearJab: 'Rear', RearCombo: 'Rear', RearFlurry: 'Rear', Dig: 'Toilet', Cover: 'Toilet' })[d.action] ?? (Object.keys(t.actions) as (keyof typeof t.actions)[]).find((k) => plain(k) === plain(d.action)) ?? 'Idle';
+    const plain = (x: string) => x.toLowerCase().replace('_', ''), action = () => ({ lie: 'LieDown', curl: 'Sleep', side: 'Sleep', Charge: 'Jump', Hang: 'Climb', PullUp: 'Climb', RearSlap: 'PawSlap', RearJab: 'Rear', RearCombo: 'Rear', RearFlurry: 'Rear', Dig: 'Toilet', Cover: 'Toilet' })[d.action] ?? (Object.keys(t.actions) as (keyof typeof t.actions)[]).find((k) => plain(k) === plain(d.action)) ?? 'Idle';
     return this.section(t.motion, true,
       this.select(t.action, t.actions, action, (a) => v.cat.play(a)),
       this.slider(t.speed, [0.1, 2, 0.05], () => d.timeScale, (s) => (d.timeScale = s)),

@@ -79,7 +79,7 @@ public:
     /** 陰を浮かせる割合。0 で普通の陰、大きいほど陰が明るく平らになる。日なたの明るさは変わらない */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kijishiro|Painted", meta=(ClampMin=0, ClampMax=1)) float ShadeLift = .14f;
     /** 口や前足が物・顔に触れる動き。触れる位置がずれないよう、この間は頭を元の大きさへ戻す */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kijishiro|Painted") TArray<FName> TrueHead = {"Eat", "Drink", "Sniff", "Groom_Paw", "Wash_Face", "Groom_Body", "Groom_Leg", "Scratch_Ear", "Roll_Over", "Sleep_Side", "Sleep_Side_In", "Sleep_Side_Out"};
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kijishiro|Painted") TArray<FName> TrueHead = {"Eat", "Drink", "Sniff", "Groom_Paw", "Wash_Face", "Groom_Body", "Groom_Leg", "Scratch_Ear", "Roll_Over", "Sleep_Side", "Sleep_Side_In", "Sleep_Side_Out", "Belly_Flop", "Belly_In", "Belly_Up", "Belly_Swat", "Belly_Out"};
 };
 
 /** 骨 1 本に足す回転。Axis は静止姿勢の部品空間で表す */

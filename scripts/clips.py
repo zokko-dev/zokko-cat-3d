@@ -134,8 +134,32 @@ def lie_mid():
     M=mix(std(),lie(),.5); M['pel_p']=V(0,.104,.276); M['pel_q']=E(4); arc(M,4,0,0); M['che_p'][2]=.252; M['che_q']=E(7); hdrel(M,7,0,0,.4,(0,.004,-.010))
     for s in S: M['fp'+s]=mx(FB0,s)+V(-.002*G[s],-.050,0); M['hp'+s]=-18; M['bp'+s]=mx(HB0,s)+V(.010*G[s],-.055,0); M['mp'+s]=-22; M['elb'+s]=6
     return M
-@clip('Lie_Down',1.9,ja='伏せる')
-def _(t): u=t*1.9; C=seq(t,[(0,std()),(.44,lie_mid()),(.88,lie()),(1,lie())],.022,True,dict(pel=.06,hd=.10,tail=.12)); add(C,pel_p=(.004*bump(t,.72,.2),0,0)); C['tail_e'][3:]+=8*bump(t,.5,.3); breath(C,u,1.9,.8); return blinks(C,u,[.35,1.45])
+@clip('Lie_Down',.85,ja='前足を出し、胸から腰の順に伏せる',stiff=1.45)
+def _(t):
+    # 一歩ずつ前へ手をつき、肘で体重を受ける。後ろ足は腰が沈む間に一度だけ運ぶ。
+    A,B=std(),lie()
+    chest,hip=ss(.08,.70,t),ss(.28,.94,t)
+    C=mix(A,B,hip)
+    tilt=19*(chest-hip)
+    C['pel_q']=qmul(E(tilt),C['pel_q'])
+    C['che_q']=qmul(E(tilt),slerp(A['che_q'],B['che_q'],chest))
+    C['che_p']=A['che_p']+(B['che_p']-A['che_p'])*chest
+    sway=.009*(bump(t,.14,.14)-bump(t,.32,.16))
+    add(C,che_p=(sway,.014*(chest-hip),-.005*bump(t,.69,.14)),pel_p=(.5*sway,0,-.005*bump(t,.91,.09)))
+    # 視線は前に残す。胸を下ろしてから小さくうなずく。
+    C['hd_p']=A['hd_p']+(B['hd_p']-A['hd_p'])*chest+V(.5*sway,.012*(chest-hip),.023*bump(t,.47,.34)-.008*bump(t,.74,.21))
+    C['hd_q']=E(2+chest-6*bump(t,.46,.34)+4*bump(t,.73,.22),5*bump(t,.58,.42),0)
+    hold_head(C)
+    for s,lag in (('_r',0),('_l',.15)):
+        for pos,q,start,end,h in (('fp','f_q',.01,.34,.026),('bp','b_q',.34,.76,.022)):
+            w=ss(start+lag,end+lag,t)
+            lift=np.sin(pi*w)
+            C[pos+s]=A[pos+s]+(B[pos+s]-A[pos+s])*w+V(.006*G[s]*lift,0,h*lift)
+            C[q+s]=slerp(A[q+s],B[q+s],w)
+        C['hp'+s]=A['hp'+s]+(B['hp'+s]-A['hp'+s])*chest
+        C['elb'+s]=B['elb'+s]*chest+6*bump(t,.47,.34)
+    C['tail_e'][3:]+=9*bump(t,.59,.35)
+    return blinks(breath(C,t,1,.68),t,[.64],.7)
 @clip('Lie',9,True,ja='伏せ待機（まどろむ）')
 def _(t):
     u=t*9; C=lie(); hy=tr(u,[(0,0),(2.6,0),(3.3,-19),(5.6,-17),(6.5,0)]); hp=tr(u,[(0,0),(2.6,0),(3.4,-3),(5.6,-1),(6.5,5),(7.9,6),(8.7,0)]); hdrel(C,3+hp,hy,-.08*hy,.4,(0,.018,-.008)); C['eye']=V(*saccade(u,[(0,0,1),(2.55,-14,0),(3.2,-3,0),(5.5,12,1),(6.3,0,2),(8.5,0,1)]))
@@ -143,13 +167,24 @@ def _(t):
     ears(C,l=V(0,38*tr(u,[(1.3,0),(1.5,1),(2.0,1),(2.4,0)])),r=V(0,11*flick(u,5.0,.045)+26*tr(u,[(7.0,0),(7.3,1),(7.8,1),(8.2,0)]))); [C.__setitem__('wsk'+s,V(-6,-3)) for s in S]; breath(C,u,2.25,.9); return C
 @clip('Lie_Up',1.6,ja='伏せから立つ')
 def _(t): u=t*1.6; C=seq(t,[(0,lie()),(.08,lie()),(.52,lie_mid()),(1,std())],.018,-1,dict(hd=-.10,che=-.06,tail=.08)); add(C,pel_p=(0,0,.026*bump(t,.30,.20))); C['eye']=V(0,-4*bump(t,.25,.25)); breath(C,u,1.6,.8); return blinks(C,u,[.18])
-@clip('Curl_In',3.2,ja='伏せから丸まる（腰を倒して左前へ回し、胸を寝かせ、頭を前足に預け、尾を巻く）')
-def _(t): u=t*3.2; C=curlk(ss(.03,.56,t),ss(.10,.66,t),ss(.34,.90,t),e=ss(.50,.95,t)); breath(C,u,3.2,.8); return blinks(C,u,[.4])
+@clip('Curl_In',1.55,ja='腰から丸まり、前足にあごを預けて尾を巻く',stiff=1.35)
+def _(t):
+    # 腰の回転が止まる前に鼻先を足へ向け、体を預けたあとに尾先が追いつく。
+    C=curlk(ss(0,.61,t),ss(.075,.71,t),ss(.24,.91,t),e=ss(.35,.98,t))
+    C['eye']=V(11,9)*bump(t,.3,.30)
+    C['tail_a'][4:]-=V(4,13,23,31)*bump(t,.62,.33)
+    C['fcurl_l']+=10*bump(t,.62,.17)
+    add(C,hd_p=(0,0,.012*bump(t,.52,.28)-.003*bump(t,.91,.085)))
+    ears(C,l=V(0,13*flick(t,.29,.035)))
+    return blinks(breath(C,t,1,.85),t,[.23],.55)
 @clip('Curl',12,True,ja='丸まって眠る（前足にあごを預け、尾を巻く）')
 def _(t):
     u=t*12; C=curl(); breath(C,u,3.0,1.,.0012); add(C,hd_p=(0,0,.0008*sin(t*4-.1))); C['tail_e'][6:]+=np.array([5,12])*tr(u,[(6.9,0),(7.1,1),(7.4,.2),(7.6,.7),(8.1,0)]); q=bump(u,9.6,.12)+.7*bump(u,9.85,.10); C['fcurl_l']+=14*q; [C.__setitem__('wsk'+s,V(-8+7*q,-4)) for s in S]; return ears(C,l=V(-3*flick(u,4.2),20*flick(u,4.2,.05)),r=V(0,0))
-@clip('Curl_Out',2.8,ja='丸まりから頭を上げて伏せへ')
-def _(t): u=t*2.8; C=curlk(1-ss(.34,.95,t),1-ss(.26,.88,t),1-ss(.03,.60,t),e=1-ss(.10,.60,t)); breath(C,u,2.8,.8); return blinks(C,u,[1.7])
+@clip('Curl_Out',1.65,ja='丸まりから頭を上げて伏せへ',stiff=1.3)
+def _(t):
+    C=curlk(1-ss(.29,.98,t),1-ss(.19,.89,t),1-ss(0,.58,t),shut=1-ss(.01,.24,t),e=1-ss(.1,.65,t))
+    ears(C,l=V(6,16)*bump(t,.14,.14))
+    return blinks(breath(C,t,1,.8),t,[.64],.65)
 @clip('Crouch',4,True,ja='低く構えて狙う（腰を振る）')
 def _(t):
     u=t*4; C=crouch(.120); k=tr(u,[(0,0),(1.6,0),(1.95,1),(3.2,1),(3.6,0)]); w=sin(u*2.6)*k; sway(C,.008*w,0,2.6*w); rot(C,'pel_q',0,3.*w); C['hd_p']=crouch(.120)['hd_p']+V(0,-.012*k,-.004*k); hold_head(C); C['hd_q']=E(-4,0,0); alert(C,1.); C['pup']+=.20*k

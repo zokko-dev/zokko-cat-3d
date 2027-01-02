@@ -49,6 +49,7 @@ npm run dev        # http://127.0.0.1:5293/
 | Shift / Ctrl | Run / stalk |
 | Space | Jump. Hold to jump higher |
 | E / C / Z | Sit / loaf / sleep |
+| H | Roll onto the back. Stroke the chest for a squint. Touch the belly or press H again for a swat. |
 | F / G / R / T | Swat / groom / stretch / scratch |
 | Hold F | Wind up one paw high, then let go to slap. Press again to keep slapping |
 | 1 / 2 / 3 / 4 | Eat / drink / use the litter box / rub cheeks on the post |

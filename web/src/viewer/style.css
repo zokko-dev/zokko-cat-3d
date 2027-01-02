@@ -105,6 +105,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 15px; background: va
 .stick .left { transform: translateX(-49px) rotate(315deg); }
 .pad { right: 16px; grid-template-columns: repeat(2, 60px); gap: 8px 10px; justify-items: center; align-items: center; }
 .pad button { width: 54px; height: 54px; font-size: 11px; line-height: 1.1; touch-action: none; }
+.pad .bellyUp { grid-column: 1 / -1; justify-self: end; }
 .pad .jump { width: 68px; height: 68px; font-size: 13px; font-weight: 600; }
 .pad button:active { background: var(--paper); border-color: var(--ink); }
 @media (pointer: coarse) { .stick { display: block; } .pad { display: grid; } }

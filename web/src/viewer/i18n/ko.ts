@@ -11,7 +11,7 @@ export const words: Words = {
   autoPupil: '밝기에 따라 동공 조절', pupil: '동공 크기',
   motion: '움직임', action: '동작',
   actions: {
-    Idle: '자유 행동', Walk: '걷기', Trot: '빠른 걸음', Run: '달리기', Sprint: '전력 질주', Stalk: '살금살금 걷기', TurnLeft: '왼쪽으로 돌기', TurnRight: '오른쪽으로 돌기', Jump: '점프', RunJump: '달려서 점프', Land: '착지', Sit: '앉기', Loaf: '식빵 굽기', LieDown: '눕기', Sleep: '잠자기', Stretch: '기지개', Yawn: '하품', Groom: '그루밍', WashFace: '세수', ScratchEar: '귀 긁기', ScratchWall: '스크래칭', Knead: '꾹꾹이', Meow: '야옹', Purr: '골골송', Hiss: '하악질', Sniff: '냄새 맡기', LookAround: '두리번거리기', RollOver: '뒹굴기', Pounce: '덮치기', PawTap: '냥펀치', PawSlap: '큰 냥펀치', Rear: '일어서기', ShakeBody: '몸 털기', Climb: '기어오르기', Eat: '밥 먹기', Drink: '물 마시기', Toilet: '화장실', Rub: '볼 비비기', TailQuiver: '꼬리 떨기 (인사)', HeadShake: '머리 털기', PawShake: '앞발 털기', Sneeze: '재채기', Hairball: '헤어볼 토하기', Flehmen: '플레멘 반응', Chatter: '채터링 (새를 보며)',
+    Idle: '자유 행동', Walk: '걷기', Trot: '빠른 걸음', Run: '달리기', Sprint: '전력 질주', Stalk: '살금살금 걷기', TurnLeft: '왼쪽으로 돌기', TurnRight: '오른쪽으로 돌기', Jump: '점프', RunJump: '달려서 점프', Land: '착지', Sit: '앉기', Loaf: '식빵 굽기', LieDown: '눕기', BellyUp: '배 보이기', BellyRub: '배를 만지면 앞발로 치기', Sleep: '잠자기', Stretch: '기지개', Yawn: '하품', Groom: '그루밍', WashFace: '세수', ScratchEar: '귀 긁기', ScratchWall: '스크래칭', Knead: '꾹꾹이', Meow: '야옹', Purr: '골골송', Hiss: '하악질', Sniff: '냄새 맡기', LookAround: '두리번거리기', RollOver: '뒹굴기', Pounce: '덮치기', PawTap: '냥펀치', PawSlap: '큰 냥펀치', Rear: '일어서기', ShakeBody: '몸 털기', Climb: '기어오르기', Eat: '밥 먹기', Drink: '물 마시기', Toilet: '화장실', Rub: '볼 비비기', TailQuiver: '꼬리 떨기 (인사)', HeadShake: '머리 털기', PawShake: '앞발 털기', Sneeze: '재채기', Hairball: '헤어볼 토하기', Flehmen: '플레멘 반응', Chatter: '채터링 (새를 보며)',
   },
   speed: '속도', tail: '꼬리', tailAuto: '기분에 맞춤', emotion: '기분', emotions: { calm: '편안함', happy: '기쁨', curious: '호기심', alert: '경계', irritated: '짜증', hunting: '사냥 모드', startled: '놀람', sleepy: '졸림' },
   reset: '처음 위치로 돌아가기',
@@ -22,12 +22,12 @@ export const words: Words = {
   layers: { bones: '뼈대', joints: '관절', wire: '와이어프레임', contacts: '접지점', ik: 'IK 타깃', colliders: '콜라이더' },
   stats: { triangles: '폴리곤', strands: '털', ratio: '픽셀 비율', phase: '위상', pupil: '동공', down: '접지', up: '공중', load: '하중', slip: '미끄럼', feet: ['뒷발(좌)', '뒷발(우)', '앞발(좌)', '앞발(우)'] },
   keys: [
-    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['F 길게', '한쪽 앞발을 높이 치켜들었다가, 떼면 내리쳐요. 다시 누르면 계속 때려요'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['1', '그릇으로 가서 밥 먹기'], ['2', '그릇으로 가서 물 마시기'], ['3', '화장실 (파기, 앉기, 모래 덮기)'], ['4', '기둥에 볼 비비기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
+    ['W A S D', '걷기 (카메라 기준)'], ['Shift', '달리기 (계속 누르면 전력 질주)'], ['Ctrl', '살금살금 걷기'], ['Space', '점프'], ['Space 길게', '몸을 웅크렸다가 더 높이 점프. 살짝 못 미치는 높이는 앞발로 붙잡고 기어올라요'], ['E', '앉기'], ['Q', '야옹 (소리는 안 나요)'], ['F', '냥펀치'], ['F 길게', '한쪽 앞발을 높이 치켜들었다가, 떼면 내리쳐요. 다시 누르면 계속 때려요'], ['G', '그루밍'], ['R', '기지개'], ['T', '스크래칭'], ['H', '배 보이기. 가슴을 쓰다듬으면 눈을 가늘게 뜨고 배를 만지거나 H를 다시 누르면 앞발로 쳐요.'], ['Z', '잠자기'], ['X', '하악질 (소리는 안 나요)'], ['C', '식빵 굽기'], ['1', '그릇으로 가서 밥 먹기'], ['2', '그릇으로 가서 물 마시기'], ['3', '화장실 (파기, 앉기, 모래 덮기)'], ['4', '기둥에 볼 비비기'], ['V', '시점 바꾸기'], ['B', '화풍 바꾸기 (실사 / 회화풍 / 경량)'],
     ['드래그', '시점 회전'], ['휠', '확대/축소'], ['우클릭 드래그', '화면 이동'], ['클릭', '고양이가 그곳을 바라보게 하기'], ['우클릭', '그곳에서 소리 내기'],
   ],
   gamepad: '게임패드도 쓸 수 있어요. 왼쪽 스틱으로 이동하고 오른쪽 스틱으로 시점을 돌려요. A는 점프(길게 누르면 힘을 모아요), RT는 달리기예요.',
   touch: '터치 화면에서는 왼쪽 아래 조이스틱을 살짝 밀면 걷고, 끝까지 밀면 달려요. ‘점프’를 길게 누르면 더 높이 뛰어요. 화면을 드래그하면 시점이 돌아가고, 두 손가락으로 확대하거나 축소할 수 있어요.',
-  pad: { sit: '앉기', loaf: '식빵', groom: '그루밍', sleep: '잠자기', swat: '냥펀치', jump: '점프' },
+  pad: { bellyUp: '발라당', sit: '앉기', loaf: '식빵', groom: '그루밍', sleep: '잠자기', swat: '냥펀치', jump: '점프' },
   loadingBody: '몸과 털을 불러오는 중', loadingMotion: '움직임을 불러오는 중', preparing: '화면을 준비하는 중',
   noGpu: '이 페이지를 보려면 WebGPU 또는 WebGL 2가 필요해요. 최신 버전의 Chrome, Edge, Safari에서 열거나 브라우저 설정에서 하드웨어 가속을 켜 주세요.',
   lost: '화면 표시가 중단됐어요. 페이지를 새로고침해 주세요. 같은 문제가 반복되면 ‘설정’에서 ‘화질’을 낮추거나 실행 중인 다른 무거운 앱을 닫아 주세요.',

@@ -314,7 +314,7 @@ export class Blend {
 }
 
 /** 落ち着いていられる姿勢。クリップの始まりと終わりは、必ずこのどれか */
-export type Stance = 'stand' | 'sit' | 'lie' | 'loaf' | 'curl' | 'side' | 'rear';
+export type Stance = 'stand' | 'sit' | 'lie' | 'loaf' | 'curl' | 'side' | 'belly' | 'rear';
 interface Rest {
   /** 保つときのクリップ */ clip: string;
   /** 頭を自由に向けてよい度合い */ turn: number;
@@ -329,8 +329,9 @@ export const REST: Record<Stance, Rest> = {
   sit: { clip: 'Sit', turn: 1, sway: 1, shift: 1 },
   lie: { clip: 'Lie', turn: 1, sway: 0.9, shift: 1 },
   loaf: { clip: 'Loaf', turn: 0.7, sway: 0.6, shift: 0.5 },
-  curl: { clip: 'Curl', turn: 0, sway: 0.35, shift: 0.5, asleep: true },
-  side: { clip: 'Sleep_Side', turn: 0, sway: 0.35, shift: 0.5, asleep: true },
+  curl: { clip: 'Curl', turn: 0, sway: 0.35, shift: 0.5, asleep: true, alive: true },
+  side: { clip: 'Sleep_Side', turn: 0, sway: 0.35, shift: 0.5, asleep: true, alive: true },
+  belly: { clip: 'Belly_Up', turn: 0, sway: 0.3, shift: 0.2, alive: true },
   rear: { clip: 'Rear', turn: 1, sway: 0.8, shift: 0.5, alive: true },
 };
 /** 姿勢から姿勢への渡り（クリップが無ければ足を踏み替えながら混ぜる） */
@@ -347,6 +348,9 @@ const EDGES: [Stance, Stance, string, number?][] = [
   ['curl', 'lie', 'Curl_Out'],
   ['lie', 'side', 'Sleep_Side_In'],
   ['side', 'lie', 'Sleep_Side_Out'],
+  ['stand', 'belly', 'Belly_Flop'],
+  ['side', 'belly', 'Belly_In'],
+  ['belly', 'side', 'Belly_Out'],
   ['stand', 'rear', 'Rear_Up'],
   ['rear', 'stand', 'Rear_Down'],
 ];
@@ -356,6 +360,8 @@ export interface Act {
   name: string;
   clips: string[];
   stance: Stance;
+  /** 冒頭の動きを別の渡りで済ませた場合の開始位置（秒） */ start?: number;
+  /** 動作の最後に別の姿勢で落ち着く場合の行き先 */ end?: Stance;
   /** 繰り返すクリップの長さ(秒)の範囲 */ secs?: [number, number];
   life?: number;
   turn?: number;
@@ -431,6 +437,7 @@ export class Player {
     for (const s of list)
       for (const [from, to, clip, secs] of EDGES)
         if (from === s && !seen.has(to) && this.has(to) && (clip === '' || this.M.clips.has(clip))) {
+          if (clip === 'Belly_Flop' && a !== 'stand') continue; // 座った猫はいったん立ち上がらない
           seen.set(to, { from, clip, secs });
           list.push(to);
         }
@@ -448,13 +455,24 @@ export class Player {
     if (this.moving && s) {
       const on = this.route(s.to, to),
         back = this.route(s.from, to);
-      if (s.rate > 0 && s.from !== s.to && !s.clip.loop && back && (!on || this.u + this.seconds(back) < s.range[1] - this.u + this.seconds(on))) {
+      // 肩が床へ落ちたら、逆再生で跳ね起きず、転がり切ってから起きる。
+      const falling = s.clip.name === 'Belly_Flop' && this.u > 0.46;
+      if (!falling && s.rate > 0 && s.from !== s.to && !s.clip.loop && back && (!on || this.u + this.seconds(back) < s.range[1] - this.u + this.seconds(on))) {
         s.rate = -Math.max(1.2, hurry);
         s.to = s.from;
       } else if (hurry > 1) s.rate = Math.sign(s.rate) * Math.max(Math.abs(s.rate), hurry);
       return s.to;
     }
-    if (s?.act?.exit && !s.leaving && this.u > 0.45 && this.u < s.act.exit + 0.5) {
+    if (s?.act?.exit && !s.leaving) {
+      // 横になりかけなら引き返し、起き上がり始めていればそのまま伏せまで戻す。
+      // 途中から伏せの静止姿勢へ直接混ぜると、床側の脚が胴を横切る。
+      const rate = Math.max(1.5, hurry * 0.85);
+      s.leaving = true;
+      const reverse = s.from === s.to && this.u < 0.65;
+      if (reverse || this.u >= s.act.exit) {
+        s.rate = reverse ? -rate : rate;
+        return this.stance;
+      }
       // いまの胴の傾きに合う所から、起き上がる部分を流す
       const roll = (t: number) => _v.set(0, 0, 1).applyQuaternion(_q.fromArray(s.clip.sample(t, _whole), K.che_q)).z,
         now = roll(this.u);
@@ -465,8 +483,8 @@ export class Player {
         if (e < d - 1e-3) [best, d] = [t, e];
       }
       this.u = best;
-      s.rate = Math.max(1.5, hurry * 0.85);
-      this.cut = s.leaving = true;
+      s.rate = rate;
+      this.cut = true;
     }
     return this.stance;
   }
@@ -487,7 +505,8 @@ export class Player {
   /** 姿勢 to へ渡り、act があれば続けて行う。できなければ false */
   go(to: Stance, act: Act | null, dice: { range(a: number, b: number): number }, hurry = 1): boolean {
     const clips = act ? act.clips.map((n) => this.M.clips.get(n)) : [];
-    if (clips.some((c) => !c) || !this.route(this.moving ? this.step!.to : this.stance, to)) return false;
+    const end = act?.end ?? to;
+    if (!this.has(end) || clips.some((c) => !c) || !this.route(this.moving ? this.step!.to : this.stance, to)) return false;
     const start = this.turnBack(to, hurry),
       way = this.route(start, to)!,
       stay = this.step?.leaving === true; // いまの段を最後まで流してから次へ進む
@@ -512,9 +531,9 @@ export class Player {
           const want = act.secs ? dice.range(...act.secs) : c!.seconds;
           secs = act.whole || this.whole(c!, act.stance) ? (Math.max(1, Math.round(want / c!.seconds)) * c!.seconds) / rate : want;
         }
-        this.queue.push({ clip: c!, hold: false, secs, rate, range: [0, c!.seconds], from: to, to, act, blend: i ? 0.22 : (act.blend ?? 0.26), speed: k.speed ?? 0 });
+        this.queue.push({ clip: c!, hold: false, secs, rate, range: [i ? 0 : (act.start ?? 0), c!.seconds], from: to, to: i === clips.length - 1 ? end : to, act, blend: i ? 0.22 : (act.blend ?? 0.26), speed: k.speed ?? 0 });
       }
-    if (to !== 'stand') this.queue.push(this.holding(to, Infinity, 0.4));
+    if (end !== 'stand') this.queue.push(this.holding(end, Infinity, 0.4));
     if (!this.moving && !stay) this.next = true;
     return true;
   }

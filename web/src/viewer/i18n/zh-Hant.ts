@@ -11,7 +11,7 @@ export const words: Words = {
   autoPupil: '瞳孔隨光線變化', pupil: '瞳孔大小',
   motion: '動作', action: '指定動作',
   actions: {
-    Idle: '隨牠高興', Walk: '走路', Trot: '小跑', Run: '奔跑', Sprint: '衝刺', Stalk: '潛行', TurnLeft: '左轉', TurnRight: '右轉', Jump: '跳躍', RunJump: '助跑跳', Land: '落地', Sit: '坐下', Loaf: '母雞蹲', LieDown: '躺下', Sleep: '睡覺', Stretch: '伸懶腰', Yawn: '打哈欠', Groom: '理毛', WashFace: '洗臉', ScratchEar: '抓耳朵', ScratchWall: '磨爪子', Knead: '踏踏', Meow: '喵喵叫', Purr: '呼嚕', Hiss: '哈氣', Sniff: '嗅聞', LookAround: '東張西望', RollOver: '打滾', Pounce: '飛撲', PawTap: '揮貓拳', PawSlap: '大力貓拳', Rear: '站起來', ShakeBody: '甩動身體', Climb: '攀爬', Eat: '吃飯', Drink: '喝水', Toilet: '上廁所', Rub: '蹭臉', TailQuiver: '抖尾巴（打招呼）', HeadShake: '甩頭', PawShake: '甩腳', Sneeze: '打噴嚏', Hairball: '吐毛球', Flehmen: '裂唇嗅', Chatter: '對著小鳥喀喀叫',
+    Idle: '隨牠高興', Walk: '走路', Trot: '小跑', Run: '奔跑', Sprint: '衝刺', Stalk: '潛行', TurnLeft: '左轉', TurnRight: '右轉', Jump: '跳躍', RunJump: '助跑跳', Land: '落地', Sit: '坐下', Loaf: '母雞蹲', LieDown: '躺下', BellyUp: '露肚皮', BellyRub: '摸肚子，被貓爪拍開', Sleep: '睡覺', Stretch: '伸懶腰', Yawn: '打哈欠', Groom: '理毛', WashFace: '洗臉', ScratchEar: '抓耳朵', ScratchWall: '磨爪子', Knead: '踏踏', Meow: '喵喵叫', Purr: '呼嚕', Hiss: '哈氣', Sniff: '嗅聞', LookAround: '東張西望', RollOver: '打滾', Pounce: '飛撲', PawTap: '揮貓拳', PawSlap: '大力貓拳', Rear: '站起來', ShakeBody: '甩動身體', Climb: '攀爬', Eat: '吃飯', Drink: '喝水', Toilet: '上廁所', Rub: '蹭臉', TailQuiver: '抖尾巴（打招呼）', HeadShake: '甩頭', PawShake: '甩腳', Sneeze: '打噴嚏', Hairball: '吐毛球', Flehmen: '裂唇嗅', Chatter: '對著小鳥喀喀叫',
   },
   speed: '速度', tail: '尾巴', tailAuto: '跟著心情', emotion: '心情', emotions: { calm: '平靜', happy: '開心', curious: '好奇', alert: '警戒', irritated: '煩躁', hunting: '狩獵', startled: '受驚', sleepy: '想睡' },
   reset: '回到起點',
@@ -22,12 +22,12 @@ export const words: Words = {
   layers: { bones: '骨骼', joints: '關節', wire: '線框', contacts: '接觸點', ik: 'IK 目標', colliders: '碰撞體' },
   stats: { triangles: '三角面', strands: '毛髮', ratio: '像素比', phase: '相位', pupil: '瞳孔', down: '著地', up: '騰空', load: '荷重', slip: '滑動', feet: ['左後', '右後', '左前', '右前'] },
   keys: [
-    ['W A S D', '走路（方向以目前視角為準）'], ['Shift', '奔跑（按住不放會衝刺）'], ['Ctrl', '潛行'], ['Space', '跳躍'], ['長按 Space', '蓄力後跳得更高。只差一點搆不到時，貓咪會用前腳攀住邊緣爬上去'], ['E', '坐下'], ['Q', '喵喵叫（沒有聲音）'], ['F', '揮貓拳'], ['長按 F', '高高舉起一隻前腳，放開就拍下去。再按一次繼續拍'], ['G', '理毛'], ['R', '伸懶腰'], ['T', '磨爪子'], ['Z', '睡覺'], ['X', '哈氣（沒有聲音）'], ['C', '母雞蹲'], ['1', '走到碗邊吃飯'], ['2', '走到碗邊喝水'], ['3', '上廁所（挖洞、蹲下、埋砂）'], ['4', '在柱子上蹭臉'], ['V', '切換視角'], ['B', '切換畫風（寫實／繪畫風／輕量）'],
+    ['W A S D', '走路（方向以目前視角為準）'], ['Shift', '奔跑（按住不放會衝刺）'], ['Ctrl', '潛行'], ['Space', '跳躍'], ['長按 Space', '蓄力後跳得更高。只差一點搆不到時，貓咪會用前腳攀住邊緣爬上去'], ['E', '坐下'], ['Q', '喵喵叫（沒有聲音）'], ['F', '揮貓拳'], ['長按 F', '高高舉起一隻前腳，放開就拍下去。再按一次繼續拍'], ['G', '理毛'], ['R', '伸懶腰'], ['T', '磨爪子'], ['H', '露肚皮。輕撫胸口時貓會瞇起眼睛，碰肚子或再按一次 H 時會用前爪拍開。'], ['Z', '睡覺'], ['X', '哈氣（沒有聲音）'], ['C', '母雞蹲'], ['1', '走到碗邊吃飯'], ['2', '走到碗邊喝水'], ['3', '上廁所（挖洞、蹲下、埋砂）'], ['4', '在柱子上蹭臉'], ['V', '切換視角'], ['B', '切換畫風（寫實／繪畫風／輕量）'],
     ['拖曳', '轉動視角'], ['滾輪', '拉近、拉遠'], ['右鍵拖曳', '平移畫面'], ['點左鍵', '讓貓咪看向那裡'], ['點右鍵', '在那裡製造聲響'],
   ],
   gamepad: '也支援遊戲手把：左搖桿移動，右搖桿轉動視角，A 跳躍（按住可蓄力），RT 奔跑。',
   touch: '觸控操作：輕推畫面上的搖桿會走路，推到底就會奔跑。長按「跳躍」可以跳得更高。拖曳可轉動視角，雙指開合可縮放。',
-  pad: { sit: '坐下', loaf: '母雞蹲', groom: '理毛', sleep: '睡覺', swat: '貓拳', jump: '跳躍' },
+  pad: { bellyUp: '翻身', sit: '坐下', loaf: '母雞蹲', groom: '理毛', sleep: '睡覺', swat: '貓拳', jump: '跳躍' },
   loadingBody: '正在載入身體與毛髮', loadingMotion: '正在載入動作', preparing: '正在準備畫面',
   noGpu: '這個網頁需要 WebGPU 或 WebGL 2。請改用新版的 Chrome、Edge 或 Safari 開啟，或在瀏覽器設定中啟用硬體加速。',
   lost: '畫面停止繪製了，請重新整理網頁。如果一再發生，請到「設定」調低「畫質」，或關閉其他較耗效能的應用程式。',

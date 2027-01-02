@@ -97,9 +97,10 @@ export const ACTS: Act[] = [
   act('RearCombo', 'rear', 'Rear_Combo_R', { blend: 0.06 }),
   act('RearFlurry', 'rear', 'Rear_Flurry_L', { blend: 0.06 }),
   act('RearFlurry', 'rear', 'Rear_Flurry_R', { blend: 0.06 }),
-  act('RollOver', 'lie', 'Roll_Over', { life: 0.1, rate: 0.8, exit: 4.5 }),
+  act('BellyRub', 'belly', 'Belly_Swat', { end: 'lie', life: 0, blend: 0.11, exit: 1.91 }),
+  act('RollOver', 'lie', 'Roll_Over', { life: 0.1, exit: 5.2 }),
 ];
-export const STANCES: Record<string, Stance> = { Idle: 'stand', Stand: 'stand', Sit: 'sit', LieDown: 'lie', Lie: 'lie', Loaf: 'loaf', Curl: 'curl', Side: 'side', Sleep_Side: 'side', Rear: 'rear' };
+export const STANCES: Record<string, Stance> = { Idle: 'stand', Stand: 'stand', Sit: 'sit', LieDown: 'lie', Lie: 'lie', Loaf: 'loaf', Curl: 'curl', Side: 'side', Sleep_Side: 'side', BellyUp: 'belly', Rear: 'rear' };
 const key = (n: string) => n.replace(/_/g, '').toLowerCase();
 export const stanceOf = (n: string): Stance | undefined => Object.entries(STANCES).find(([k]) => key(k) === key(n))?.[1];
 
@@ -176,11 +177,12 @@ const GESTURES: Record<Stance, [string, Weigh, number][]> = {
   ],
   curl: [['lie', (m) => 1 - m.tired, 0]],
   side: [['lie', (m) => 1 - m.tired, 0]],
+  belly: [['side', (m) => 1 + m.tired, 0], ['lie', (m) => 1 - m.tired, 0]],
   rear: [['stand', () => 3, 0]],
 };
 /** 姿勢ごとの、次の仕草までの間の中央値（秒）と、その姿勢でいる最短の時間（秒） */
-const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl: 34, side: 34, rear: 2 },
-  STAY: Record<Stance, number> = { stand: 8, sit: 20, lie: 45, loaf: 45, curl: 120, side: 120, rear: 3 };
+const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl: 34, side: 34, belly: 9, rear: 2 },
+  STAY: Record<Stance, number> = { stand: 8, sit: 20, lie: 45, loaf: 45, curl: 120, side: 120, belly: 12, rear: 3 };
 /** 毛づくろいは、手・顔・脇腹・脚と、短い間をはさんでひとしきり続ける */
 const WASH = ['Groom', 'Groom', 'WashFace'];
 

@@ -1,9 +1,10 @@
 /** キーボード・ゲームパッド・マウスと指。何が押されたかだけを決め、猫には触らない。 */
 import type { CatInput } from '../cat/types';
 
-export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'hiss' | 'loaf' | 'eat' | 'drink' | 'toilet' | 'rub' | 'view' | 'style';
+export type Command = 'sit' | 'meow' | 'groom' | 'stretch' | 'scratch' | 'sleep' | 'bellyUp' | 'bellyRub' | 'rubChest' | 'hiss' | 'loaf' | 'eat' | 'drink' | 'toilet' | 'rub' | 'view' | 'style';
 
 const COMMAND: Record<string, Command> = {
+  KeyH: 'bellyUp',
   KeyE: 'sit', KeyQ: 'meow', KeyG: 'groom', KeyR: 'stretch', KeyT: 'scratch', KeyZ: 'sleep', KeyX: 'hiss', KeyC: 'loaf', Digit1: 'eat', Digit2: 'drink', Digit3: 'toilet', Digit4: 'rub', KeyV: 'view', KeyB: 'style',
 };
 /** 標準配置のボタン番号 → 動作。0 A はジャンプ, 2 X は猫パンチ, 1 B, 3 Y, 4 LB, 5 RB, 11 右スティック, 12-15 十字 */
@@ -21,6 +22,7 @@ export interface InputHandlers {
   shift(dx: number, dy: number): void;
   zoom(ratio: number, x: number, y: number): void;
   tap(x: number, y: number): void;
+  petAt(x: number, y: number): 'bellyRub' | 'rubChest' | null;
   sound(x: number, y: number): void;
 }
 
@@ -35,7 +37,8 @@ export class Input {
   private readonly held = new Set<string>();
   private readonly pads = new Map<number, number>();
   private readonly points = new Map<number, { x: number; y: number }>();
-  private start = { x: 0, y: 0, t: 0, moved: false, button: 0 };
+  private start = { x: 0, y: 0, t: 0, moved: false, button: 0, pet: false };
+  private lastStroke = 0;
   private readonly off = new AbortController();
 
   constructor(private readonly el: HTMLElement, private readonly on: InputHandlers) {
@@ -51,7 +54,7 @@ export class Input {
     el.addEventListener('pointerdown', (e) => this.down(e), o);
     el.addEventListener('pointermove', (e) => this.move(e), o);
     el.addEventListener('pointerup', (e) => this.up(e), o);
-    el.addEventListener('pointercancel', (e) => this.points.delete(e.pointerId), o);
+    el.addEventListener('pointercancel', (e) => { this.points.delete(e.pointerId); el.style.cursor = ''; }, o);
     el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -111,6 +114,7 @@ export class Input {
     if (this.held.has('KeyF')) this.on.swat(false);
     this.held.clear();
     this.points.clear();
+    this.el.style.cursor = '';
     this.stick.x = this.stick.y = 0;
   }
 
@@ -133,13 +137,24 @@ export class Input {
     this.el.setPointerCapture(e.pointerId);
     (document.activeElement as HTMLElement | null)?.blur?.();
     this.points.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.points.size === 1) this.start = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: false, button: e.button };
-    else this.start.moved = true;
+    if (this.points.size === 1) {
+      const pet = e.button === 0 && !!this.on.petAt(e.clientX, e.clientY);
+      this.start = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: false, button: e.button, pet };
+      this.lastStroke = -Infinity;
+      if (pet) this.el.style.cursor = 'grabbing';
+    } else {
+      this.start.moved = true;
+      this.start.pet = false;
+      this.el.style.cursor = '';
+    }
   }
 
   private move(e: PointerEvent): void {
     const p = this.points.get(e.pointerId);
-    if (!p) return;
+    if (!p) {
+      if (e.pointerType === 'mouse') this.el.style.cursor = this.on.petAt(e.clientX, e.clientY) ? 'grab' : '';
+      return;
+    }
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     if (this.points.size === 2) {
       const other = [...this.points].find(([id]) => id !== e.pointerId)![1];
@@ -148,14 +163,29 @@ export class Input {
       if (before > 8 && after > 8) this.on.zoom(before / after, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
     } else {
       if (Math.hypot(e.clientX - this.start.x, e.clientY - this.start.y) > 5) this.start.moved = true;
-      if (this.start.moved) this.on[this.start.button === 0 ? 'turn' : 'shift'](dx, dy);
+      // 撫で始めた指がお腹からはみ出しても、離すまではカメラを回さない。
+      if (this.start.pet) {
+        if (this.start.moved && e.timeStamp - this.lastStroke > 85) {
+          const action = this.on.petAt(e.clientX, e.clientY);
+          if (action) {
+            this.on.command(action);
+            this.lastStroke = e.timeStamp;
+          }
+        }
+      } else if (this.start.moved) this.on[this.start.button === 0 ? 'turn' : 'shift'](dx, dy);
     }
     p.x = e.clientX;
     p.y = e.clientY;
   }
 
   private up(e: PointerEvent): void {
+    this.el.style.cursor = '';
     if (!this.points.delete(e.pointerId) || this.start.moved || this.points.size) return;
+    if (this.start.pet) {
+      const action = this.on.petAt(e.clientX, e.clientY);
+      if (action) this.on.command(action);
+      return;
+    }
     if (this.start.button === 0 && e.timeStamp - this.start.t < 450) this.on.tap(e.clientX, e.clientY);
     else this.on.sound(e.clientX, e.clientY);
   }

@@ -126,6 +126,7 @@ export class CatViewer {
       shift: (x, y) => this.orbit.shift(x, y),
       zoom: (r, x, y) => this.orbit.zoom(r, x, y),
       tap: (x, y) => this.tap(x, y),
+      petAt: (x, y) => this.petAt(x, y),
       sound: (x, y) => this.pick(x, y) && this.makeSound(this.spot),
     });
     this.watch = new ResizeObserver(() => this.resize());
@@ -373,6 +374,11 @@ export class CatViewer {
     const { cat } = this;
     if (c === 'view') return this.orbit.set(CYCLE[(CYCLE.indexOf(this.orbit.view) + 1) % CYCLE.length]);
     if (c === 'style') return void this.setStyle(this.nextStyle).catch((e: unknown) => console.error(e));
+    if (c === 'bellyUp') {
+      if (cat.debug.clip === 'Belly_Up') cat.bellyRub();
+      else if (cat.debug.clip !== 'Belly_Swat') cat.bellyUp();
+      return;
+    }
     cat[c]();
   }
   look(change: Partial<CatLook>): void {
@@ -387,6 +393,16 @@ export class CatViewer {
     const r = this.canvas.getBoundingClientRect();
     this.ndc.set(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
     this.ray.setFromCamera(this.ndc, this.orbit.camera);
+  }
+  /** 仰向けのとき、胸とお腹を骨の位置で区別する。子猫や寝返りにも追従する。 */
+  private petAt(x: number, y: number): 'bellyRub' | 'rubChest' | null {
+    if (this.cat?.debug.clip !== 'Belly_Up') return null;
+    const belly = this.bone('belly'), chest = this.bone('ribcage');
+    if (!belly || !chest) return null;
+    this.aimRay(x, y);
+    const a = this.tmp.setFromMatrixPosition(belly.matrixWorld), b = this.spotOf(chest), ray = this.ray.ray;
+    if (ray.distanceSqToSegment(a, b) > (0.055 * this.cat.model.scale) ** 2) return null;
+    return ray.distanceSqToPoint(a) <= ray.distanceSqToPoint(b) ? 'bellyRub' : 'rubChest';
   }
   /** 猫そのものか何もない所を押したら、カメラを見る */
   private tap(x: number, y: number): void {
