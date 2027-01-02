@@ -17,7 +17,6 @@ const ORANGE: Partial<Palette> = {
 };
 
 export interface Coat {
-  ja: string;
   /** 省いた色は素材（coat.json）の茶トラ白の値 */
   base: Partial<Palette>;
   /** 三毛の茶の斑に使う色 */
@@ -28,29 +27,29 @@ export interface Coat {
   stripe: number;
   /** 鼻・肉球の色にかける色 */
   skin: RGB;
+  /** 省くと短毛 */
   furLength?: number;
-  furDensity?: number;
 }
 
 const PINK: RGB = [1, 1, 1], DARK: RGB = [0.05, 0.05, 0.055], BRICK: RGB = [0.8, 0.66, 0.62];
 export const COATS: Record<CoatId, Coat> = {
-  kijishiro: { ja: 'キジ白', base: {}, white: [1, 0, 0, 0], stripe: 1, skin: PINK },
-  kijitora: { ja: 'キジトラ', base: {}, white: [0, 0, 0, 0], stripe: 1, skin: BRICK },
-  black: { ja: '黒', base: BLACK, white: [0, 0, 0, 0], stripe: 0.55, skin: DARK },
-  white: { ja: '白', base: {}, white: [0, 0, 0, 1], stripe: 0, skin: [1.12, 1.04, 1.02] },
-  chatora: { ja: '茶トラ', base: ORANGE, white: [0, 0, 0, 0], stripe: 1, skin: [1.1, 0.98, 0.94] },
-  mike: { ja: '三毛', base: BLACK, second: ORANGE, white: [0, 0, 1, 0], stripe: 0.9, skin: PINK },
-  hachiware: { ja: 'ハチワレ', base: BLACK, white: [0, 1, 0, 0], stripe: 0.3, skin: [0.9, 0.84, 0.84] },
-  mainecoon: { ja: 'メインクーン', base: {}, white: [0.0, 0, 0, 0], stripe: 0.92, skin: BRICK, furLength: 3.8, furDensity: 1 },
+  kijishiro: { base: {}, white: [1, 0, 0, 0], stripe: 1, skin: PINK },
+  kijitora: { base: {}, white: [0, 0, 0, 0], stripe: 1, skin: BRICK },
+  black: { base: BLACK, white: [0, 0, 0, 0], stripe: 0.55, skin: DARK },
+  white: { base: {}, white: [0, 0, 0, 1], stripe: 0, skin: [1.12, 1.04, 1.02] },
+  chatora: { base: ORANGE, white: [0, 0, 0, 0], stripe: 1, skin: [1.1, 0.98, 0.94] },
+  mike: { base: BLACK, second: ORANGE, white: [0, 0, 1, 0], stripe: 0.9, skin: PINK },
+  hachiware: { base: BLACK, white: [0, 1, 0, 0], stripe: 0.3, skin: [0.9, 0.84, 0.84] },
+  mainecoon: { base: {}, white: [0, 0, 0, 0], stripe: 0.92, skin: BRICK, furLength: 3.8 },
 };
 
 /** 虹彩の色: 瞳孔のまわり → 中ほど → 外周。null は素材の絵の色 */
-export const EYES: Record<CatLook['eye'], { ja: string; ramp: readonly [RGB, RGB, RGB] | null }> = {
-  amber: { ja: '琥珀', ramp: null },
-  green: { ja: '緑', ramp: [srgb(190, 182, 111), srgb(155, 166, 106), srgb(95, 119, 82)] },
-  copper: { ja: '銅', ramp: [srgb(206, 138, 58), srgb(184, 98, 34), srgb(128, 60, 22)] },
-  blue: { ja: '青', ramp: [srgb(170, 200, 214), srgb(112, 160, 198), srgb(58, 98, 146)] },
-  yellow: { ja: '黄', ramp: [srgb(198, 180, 113), srgb(187, 164, 93), srgb(135, 119, 71)] },
+export const EYES: Record<CatLook['eye'], readonly [RGB, RGB, RGB] | null> = {
+  amber: null,
+  green: [srgb(190, 182, 111), srgb(155, 166, 106), srgb(95, 119, 82)],
+  copper: [srgb(206, 138, 58), srgb(184, 98, 34), srgb(128, 60, 22)],
+  blue: [srgb(170, 200, 214), srgb(112, 160, 198), srgb(58, 98, 146)],
+  yellow: [srgb(198, 180, 113), srgb(187, 164, 93), srgb(135, 119, 71)],
 };
 
 /** 素材の「長毛での伸びやすさ」1 にあたる倍率（tools/coats.py の LONG と同じ値）。1 を超える所（えり巻き・頬）は、胴より長く、外へ立つ */

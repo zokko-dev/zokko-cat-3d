@@ -1,5 +1,5 @@
 // 同じ初期状態からの時間・メモリを測る。例: node tools/profile.mjs --query style=paint
-import { open, options, server } from './browser.mjs';
+import { options, visit } from './browser.mjs';
 
 // 描画開始前に WebGPU の確保と明示的な破棄を数える。実際の VRAM 量ではなく、このアプリが要求したサイズの概算。
 // 圧縮・アラインメント・暗黙の GC は考慮せず、depth24plus は 4 バイトとする。
@@ -36,8 +36,7 @@ const { named } = options(process.argv.slice(2));
 const [width, height] = (named.size ?? '1440x860').split('x').map(Number), dpr = Number(named.dpr ?? 2);
 const params = new URLSearchParams('ui=0&quality=high&clip=Walk&view=whole&t=1');
 for (const [k, v] of new URLSearchParams(named.query)) params.set(k, v);
-const query = params.toString(), { url, close } = await server(named.url);
-const { browser, page, log } = await open(url, { width, height, dpr, query, initScript: countResources });
+const query = params.toString(), { page, log, close } = await visit(named.url, { width, height, dpr, query, initScript: countResources });
 try {
   await page.requestGC();
   const start = await page.evaluate(() => {
@@ -61,7 +60,5 @@ try {
   console.table(rows);
   if (log.length) throw new Error([...new Set(log)].slice(0, 5).join('\n'));
 } finally {
-  await page.evaluate(() => window.kiji?.dispose()).catch(() => {});
-  await browser.close();
   await close();
 }

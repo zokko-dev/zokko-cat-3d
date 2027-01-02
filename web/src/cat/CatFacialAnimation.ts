@@ -2,7 +2,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Emotion, World } from './types.ts';
 import { K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
-import { Dice, Follow, RAD, chase, clamp, frac, lerp, rotX, rotZ, sin, smooth, track, wrap } from './CatMath.ts';
+import { Dice, Follow, RAD, chase, clamp, frac, lerp, rotX, rotY, rotZ, sin, smooth, track, wrap } from './CatMath.ts';
 
 /** 感情ごとの顔: 耳 [前へ, 外へ, 寝かせる]、ひげ、眉、下まぶた、瞳孔の足し分、目の細め方 */
 const FACE: Record<Emotion, { ear: [number, number, number]; wsk: number; brow: number; lid: number; pupil: number; squint: number }> = {
@@ -23,6 +23,9 @@ const _q = new Quaternion(),
   _v = new Vector3(),
   _w = new Vector3();
 
+/** 気分の出ていない顔 */
+const plain = () => ({ ear: [0, 0, 0], wsk: 0, brow: 0, lid: 0, pupil: 0, squint: 0 });
+
 export class Face {
   mood: Emotion = 'calm';
   /** 0 = 起きている, 1 = 眠っている */ drowse = 0;
@@ -37,7 +40,6 @@ export class Face {
   /** 歩きながら目をやる物（世界の座標）と、1 作業寸法の実寸 */ spots: World['spots'] = [];
   unit = SCALE;
   /** 忍び寄っている度合い。獲物から目を離さない */ stalk = 0;
-  breath = 0;
   private clock = 0;
   private quiet = 0;
   private nextBlink = 2;
@@ -74,7 +76,7 @@ export class Face {
   private phase = 0;
   private wsk = [new Follow(), new Follow()];
   private lift = new Follow();
-  private m = { ear: [0, 0, 0], wsk: 0, brow: 0, lid: 0, pupil: 0, squint: 0 };
+  private m = plain();
   private lastYaw = 0;
   private tiltSide = -1;
   private droop = 0;
@@ -126,11 +128,11 @@ export class Face {
     return this.survey > 0;
   }
   reset() {
-    this.clock = this.quiet = this.onViewer = this.survey = this.nextJot = this.droopWant = this.breath = this.slow = 0;
+    this.clock = this.quiet = this.onViewer = this.survey = this.nextJot = this.droopWant = this.slow = 0;
     this.droopNext = 3;
     this.pupil = 0.34;
     this.jot.fill(0);
-    Object.assign(this.m, { ear: [0, 0, 0], wsk: 0, brow: 0, lid: 0, pupil: 0, squint: 0 });
+    this.m = plain();
     this.lastYaw = 0;
     this.nextBlink = 2;
     this.blinkAt = this.hearAt = -9;
@@ -235,7 +237,6 @@ export class Face {
     const p = this.phase,
       air = p < 0.42 ? smooth(0, 0.42, p) : 1 - smooth(0.42, 0.92, p),
       own = air * lerp(lerp(0.72, 0.95, this.drowse), 1.1, this.effort);
-    this.breath = own;
     c[K.br] = lerp(c[K.br], own, life) + this.purr * 0.05 * sin(t * 25);
     c[K.che_p + 2] += 0.0017 * own * life;
     c[K.hd_p + 2] += 0.001 * own * life;
@@ -440,9 +441,7 @@ export class Face {
       .applyQuaternion(rotZ(_r, yaw * 0.3));
     _v.z -= pitch * 0.0005;
     _v.add(n).toArray(c, K.hd_p);
-    _q.fromArray(c, K.hd_q).premultiply(rotZ(_r, yaw)).multiply(rotX(_r, pitch));
-    _r.set(0, Math.sin((roll * RAD) / 2), 0, Math.cos((roll * RAD) / 2));
-    _q.multiply(_r).toArray(c, K.hd_q);
+    _q.fromArray(c, K.hd_q).premultiply(rotZ(_r, yaw)).multiply(rotX(_r, pitch)).multiply(rotY(_r, roll)).toArray(c, K.hd_q);
   }
 }
 const TAU_FLICK = (2 * Math.PI) / 0.17;

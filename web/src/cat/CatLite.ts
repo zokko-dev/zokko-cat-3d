@@ -8,7 +8,7 @@ import type { CatAssets } from './CatAssets';
 import { COATS } from './CatConfig';
 import { eyeballs, type skinFor, skinned, small, warm } from './CatGeometry';
 import { CoatBake, bodyMaterial, eyeMaterial, partsMaterial, type EyeFrame, type LookUniforms, type PerCat } from './CatMaterials';
-import type { CatLook } from './types';
+import type { CatLook, Drawn } from './types';
 
 /** 何匹でも共有する網目と材質 */
 interface Shared { near: BufferGeometry; far: BufferGeometry; parts: BufferGeometry; eye: BufferGeometry; fur: Material; bits: Material }
@@ -21,7 +21,10 @@ function share(assets: CatAssets, webgpu: boolean): Shared {
 
 export interface LiteHost { assets: CatAssets; look: LookUniforms; eyes: EyeFrame; skin: ReturnType<typeof skinFor>['skin']; webgpu: boolean }
 
-export class CatLite {
+export class CatLite implements Drawn {
+  readonly style = 'lite';
+  readonly headSize = 1;
+  readonly eyeSize = 1;
   readonly group = new Group();
   /** 子猫の目を大きくするか。まぶたを広げる計算が無いので、しない */
   readonly close = false;
@@ -48,21 +51,21 @@ export class CatLite {
       this.group.add(o);
     }
     this.near.castShadow = this.far.castShadow = true;
-    this.show(0);
+    this.show(0, 0);
   }
   private get all(): Mesh[] { return [this.near, this.far, this.parts, this.eye]; }
 
   /** fat はふくらみ (m) */
-  setLook(look: CatLook, furLength: number, fat: number, repaint = true): void {
+  setLook(look: CatLook, furLength: number, fat: number, _eyeGrow: number, repaint = true): void {
     this.perCat.skin.setRGB(...COATS[look.coat].skin);
     this.perCat.furLength = furLength;
     this.perCat.fat = fat;
     if (repaint) this.fresh = false;
   }
 
-  /** 距離の段階。もともと軽いので、描画品質を下げても、近くでは粗くしない（CatModel.updateLod） */
-  show(distance: number): void {
-    this.far.visible = distance >= 3;
+  /** もともと軽いので、描画品質を下げても、近くでは粗くしない。距離だけで決める */
+  show(_tier: number, lod: number): void {
+    this.far.visible = lod >= 3;
     this.near.visible = this.parts.visible = !this.far.visible;
   }
 

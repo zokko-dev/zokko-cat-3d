@@ -121,22 +121,30 @@ export class Foot implements Footing {
   readonly n = new Vector3(0, 0, 1);
   /** 骨の先まで含めた、実際に置いた位置（描画される足） */
   readonly at = new Vector3();
-  slip = 0;
   readonly prev = new Vector3();
   /** クリップ再生中：クリップの足と実際の足のずれ。wait >= 0 なら踏み替えて合わせる */
   readonly off = new Vector3();
   wait = -1;
   readonly want = new Vector3();
-  readonly turn = new Quaternion();
   readonly goalN = new Vector3(0, 0, 1);
   /** 渡る間の、地面のいちばん高い所 */ top = 0;
   /** 離れたときの足がもう前にあった分 0-1（かかとを上げる動きを、その分だけ飛ばす） */ ahead = 0;
+  /** 足先の骨の名前と、制御値の番号：位置、向き、手首・かかとの曲げ */
+  readonly bone: string;
+  readonly pos: number;
+  readonly rot: number;
+  readonly bend: number;
   constructor(
     readonly name: string,
     readonly front: boolean,
     readonly s: 0 | 1,
     readonly h0: number,
-  ) {}
+  ) {
+    this.bone = (front ? 'hand' : 'foot') + (s ? '_r' : '_l');
+    this.pos = (front ? KS.fp : KS.bp)[s];
+    this.rot = (front ? KS.f_q : KS.b_q)[s];
+    this.bend = (front ? KS.hp : KS.mp)[s];
+  }
 }
 
 const _f: Footing = { z: 0, n: new Vector3() },
@@ -169,11 +177,13 @@ export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, 
     clearance = f.front ? 0.1 : 0.11;
   let best = 9,
     found = false;
-  T.probe(x, y, from, _f);
+  // ずらさない所が、どちらの並びでも最初の候補。器の上かどうかで候補が変わるので、先に調べておく
+  let ok = T.probe(x, y, from, _f);
   for (const [k, j] of T.dish ? ROUND : STEPS) {
     const px = x + dx * k - dy * j,
       py = y + dy * k + dx * j;
-    if (!T.probe(px, py, from, _f) || _f.z < base - DROP || _f.n.z < 0.55) continue;
+    if (k || j) ok = T.probe(px, py, from, _f);
+    if (!ok || _f.z < base - DROP || _f.n.z < 0.55) continue;
     if (level !== undefined && Math.abs(_f.z - level) > RISER) continue;
     const z = _f.z,
       nx = _f.n.x,
@@ -224,7 +234,7 @@ export class FootKeeper {
   enter(c: Ctl, far = 0.022, quick = 1) {
     let k = 0;
     for (const f of ORDER.map((i) => this.feet[i])) {
-      const o = (f.front ? KS.fp : KS.bp)[f.s];
+      const o = f.pos;
       f.off.set(f.at.x - c[o], f.at.y - c[o + 1], f.at.z - c[o + 2]);
       const d = f.off.length(),
         air = f.at.z - f.h0 - f.z > 0.02;
@@ -258,20 +268,10 @@ export class FootKeeper {
       f.time = Math.max(0.09, seconds * 0.95 - f.wait);
     }
   }
-  /** 宙にある足を、すぐに下ろす */
-  drop() {
-    for (const f of this.feet)
-      if (f.at.z - f.h0 - f.z > 0.004) {
-        f.wait = 0;
-        f.time = 0.12;
-      }
-  }
   tick(h: number, c: Ctl) {
     for (const f of this.feet) {
-      const o = (f.front ? KS.fp : KS.bp)[f.s],
-        q = (f.front ? KS.f_q : KS.b_q)[f.s],
-        roll = (f.front ? KS.hp : KS.mp)[f.s];
-      const dx = c[o] - f.want.x,
+      const { pos: o, rot: q } = f,
+        dx = c[o] - f.want.x,
         dy = c[o + 1] - f.want.y,
         dz = c[o + 2] - f.want.z,
         move = Math.hypot(dx, dy, dz);
@@ -303,7 +303,7 @@ export class FootKeeper {
         f.at.copy(f.want).add(f.off);
       }
       f.load = f.planted ? 0.5 : 0;
-      f.heel = c[roll];
+      f.heel = c[f.bend];
       c[o] = f.at.x;
       c[o + 1] = f.at.y;
       c[o + 2] = f.at.z;

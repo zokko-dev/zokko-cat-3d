@@ -1,6 +1,7 @@
 /** 毛の素材を元に戻す計算（1 秒ほど）を、画面を止めずに裏で行う */
 import { decode, type Surface } from './FurCodec.ts';
-import { Pack, type FurData, type FurMeta } from './CatAssets.ts';
+import type { FurData, FurMeta } from './CatAssets.ts';
+import { Pack } from './unpack.ts';
 
 self.onmessage = ({ data }: MessageEvent<{ meta: Pack<FurMeta>['meta']; bytes: Uint8Array; surface: Surface }>) => {
   const { meta, bytes, surface } = data, fur = new Pack(meta, decode(bytes, surface));

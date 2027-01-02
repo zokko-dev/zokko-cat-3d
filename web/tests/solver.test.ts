@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { CTL_SIZE, CatSolver, Limb, channel, restCtl } from '../src/cat/CatSkeleton.ts';
+import { CTL_SIZE, CatSolver, channel, restCtl } from '../src/cat/CatSkeleton.ts';
 import { motionJson } from './rig.ts';
 
 const S = new CatSolver(motionJson.rig),
   flat = Array.from({ length: 4 }, () => ({ z: 0, n: new Vector3(0, 0, 1) }));
 
-Limb.margin = 0.03; // numpy 側と同じ値で比べる
 test('静止姿勢を解くと、ほぼ静止姿勢のまま（首だけは伸びきる手前で 2mm 縮む）', () => {
   S.solve(restCtl(motionJson.rig), flat);
   for (const [i, n] of S.rig.names.entries())
@@ -44,7 +43,7 @@ test('scripts/catpose.py のソルバーと、骨の位置が 0.5mm 以内でそ
     for (const [b, n] of S.rig.names.entries()) {
       if (/^(tail|fur)/.test(n)) continue; // 尾は CatTailPhysics が床に当てる
       const mm = S.P[b].distanceTo(p.fromArray(r.P[b])) * 1e3,
-        deg = 2 * Math.acos(Math.min(1, Math.abs(S.Q[b].dot(q.fromArray(r.Q[b]).normalize())))) * 57.3;
+        deg = S.Q[b].angleTo(q.fromArray(r.Q[b]).normalize()) * 57.3;
       if (mm > w.mm) Object.assign(w, { mm, at: `${n} ${r.t}` });
       w.deg = Math.max(w.deg, deg);
     }

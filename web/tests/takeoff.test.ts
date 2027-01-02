@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { SCALE } from '../src/cat/CatSkeleton.ts';
 import { HIGH, LANDING, PLATFORMS, type Solid } from '../src/viewer/Solids.ts';
 import { Lab, StageWorld } from './lab.ts';
+import { bend } from './rig.ts';
 
 const lab = new Lab(new StageWorld(), { skin: 5 }),
   [SHELF, CHEST, TALLER] = HIGH,
@@ -20,8 +21,6 @@ function leap(name: string, { at: [x, z, yaw, y = 0], go, tap }: Scene) {
     { P, id } = cat.solver,
     com = new Vector3(),
     was = new Vector3(),
-    thigh = new Vector3(),
-    shin = new Vector3(),
     r = { /** 押してから、または縁に気づいてから離れるまで */ wait: 0, /** そのうち、体がほぼ止まっていた長さ */ dead: 0, /** 踏み切るまでの、いちばん遅い前向きの速さ */ slow: 9, /** 離れるときの膝の角度 */ knee: 0, /** 蹴る間に、腰がしゃがみの高さより沈んだ量 (mm) */ sag: 0, tall: y };
   let from = tap ?? -1,
     still = 0,
@@ -54,7 +53,7 @@ function leap(name: string, { at: [x, z, yaw, y = 0], go, tap }: Scene) {
     if (flying && toes > 0.022 && (hip > hips + 0.03 || hip < y || reaching)) {
       off = t;
       r.wait = t - from;
-      for (const s of ['_l', '_r']) r.knee = Math.max(r.knee, (thigh.subVectors(P[id['thigh' + s]], P[id['calf' + s]]).angleTo(shin.subVectors(P[id['foot' + s]], P[id['calf' + s]])) * 180) / Math.PI);
+      for (const s of ['_l', '_r']) r.knee = Math.max(r.knee, bend(P[id['thigh' + s]], P[id['calf' + s]], P[id['foot' + s]]));
     }
   });
   r.tall = lab.where[1];

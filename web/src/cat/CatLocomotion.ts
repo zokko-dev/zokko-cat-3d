@@ -35,13 +35,6 @@ const TRACK = [
   [0.28, 0.28, 0.5, 0.5],
   [0.54, 0.54, 0.5, 0.5],
 ];
-/** 足の並び：左後・右後・左前・右前（歩きの接地の順の表と同じ） */
-const LEG = [
-  { key: 'bp', s: 0 },
-  { key: 'bp', s: 1 },
-  { key: 'fp', s: 0 },
-  { key: 'fp', s: 1 },
-] as const;
 
 /** 遊脚 u:0-1 の 進み・高さ・足首の角度・かかと。遅い歩様は床に対して止まってから置き、
  *  速い歩様は u=PEAK で前へ伸びきってから、体の速さの back 倍で引き戻しながら打ち下ろす（着くときの足は床に対してほぼ止まっている） */
@@ -162,7 +155,7 @@ export class Locomotion {
     this.headOff = S.H[S.id.head].clone().sub(S.H[S.id.chest]);
     this.neckL = S.neck.L;
     this.headZ = S.H[S.id.head].z;
-    this.rest = LEG.map(({ key, s }) => S.T[S.id[(key === 'bp' ? 'foot' : 'hand') + (s ? '_r' : '_l')]].clone().setZ(0));
+    this.rest = feet.map((f) => S.T[S.id[f.bone]].clone().setZ(0));
     const [w, t, g, r] = gaits;
     this.beat = [
       0,
@@ -206,9 +199,8 @@ export class Locomotion {
 
   /** 足の「いるべき場所」。t 秒後の体の位置から見た、接地の中心 */
   private neutral(i: number, t: number, out: Vector3) {
-    const { key, s } = LEG[i],
-      D = this.D.at(t),
-      o = KS[key][s],
+    const D = this.D.at(t),
+      o = this.feet[i].pos,
       w = Math.min(1, D.v / 0.3),
       r = this.rest[i],
       sit = 1 - w;
@@ -485,7 +477,7 @@ export class Locomotion {
           strain = this.S.reach[((i ^ 1) + 2) % 4],
           yields = W[0] > 0.9 && mate.planted && Math.abs(turn) > 25 && strain > 0.95 && strain > far_,
           // 沈んでためている間は、四つ足を踏んだまま
-          others = !yields && !coiled && (this.alone(i) || (far_ > 1 && mate.u > 0.4)),
+          others = !yields && !coiled && (W[0] < 0.9 || mate.planted || (far_ > 1 && mate.u > 0.4)), // 遅い歩様では、同じ端の足が 2 本とも浮かないようにする
           away = Math.hypot(v[0].x - f.p.x, v[0].y - f.p.y) > 0.012 || Math.abs(yaw - f.yaw) > 4;
         // 相方の脚のほうが伸びきりそうなら、先に相方を運ばせる（片足だけ引きずられない）
         if (yields) mate.urge = true;
@@ -586,13 +578,6 @@ export class Locomotion {
     this.body(h, c, mv, low);
   }
 
-  /** 遅い歩様では、同じ側・同じ端の足が同時に浮かないようにする */
-  private alone(i: number) {
-    if (this.W[0] < 0.9) return true;
-    const pair = this.feet[i ^ 1];
-    return pair.planted;
-  }
-
   /** 肩 (e=1) か腰 (e=0) の下の、前後にならした地面の高さ */
   private under(e: number, s: Float64Array): number {
     const x = Math.sin(s[2] * RAD),
@@ -619,11 +604,11 @@ export class Locomotion {
     f.at.copy(f.p).addScaledVector(f.n, f.h0 - (f.planted ? 0.0014 * press : 0));
     euler(q, f.front ? pitch : 0, f.yaw);
     tilt(q, f.n, air);
-    const o = (f.front ? KS.fp : KS.bp)[s];
+    const o = f.pos;
     c[o] = f.at.x;
     c[o + 1] = f.at.y;
     c[o + 2] = f.at.z;
-    q.toArray(c, (f.front ? KS.f_q : KS.b_q)[s]);
+    q.toArray(c, f.rot);
     if (f.front) {
       c[KS.hp[s]] = f.heel * 0.9 + this.std[KS.hp[s]] * (1 - mv);
       c[KS.fcurl[s]] = 0.25 * pitch;
@@ -679,11 +664,14 @@ export class Locomotion {
       yc = s[2] + this.bow[0].step(D.at(0.13).yaw - s[2], h, 4.2, 1, 0),
       yh = s[2] + this.bow[1].step(D.at(0.34).yaw - s[2], h, 3.6, 1, 0);
     // 体の下の地面：足の高さから。前後で違えば胴ごと傾く
+    const fast = smooth(1.4, 2.6, s[3]);
     for (const e of [0, 1]) {
       const a = feet[e * 2],
-        b = feet[e * 2 + 1];
+        b = feet[e * 2 + 1],
+        level = (a.z + b.z) / 2,
+        // 速いときは、足の高さではなく、進む先の地面に合わせる
+        floor = fast ? lerp(level, this.under(e, s), fast) : level;
       // 上の段に残った足は曲げて支え、先に降りる足のほうへ胸と腰を下ろす。
-      const floor = lerp((a.z + b.z) / 2, this.under(e, s), smooth(1.4, 2.6, s[3]));
       this.gz[e].step(lerp(floor, Math.min(a.z, b.z), 0.65 * this.descent), h, 3.4, 1, 1.2);
       const cx = Math.cos(s[2] * RAD),
         sx = Math.sin(s[2] * RAD),

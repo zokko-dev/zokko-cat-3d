@@ -2,12 +2,11 @@
 import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import type { Cat } from '../src/cat/Cat.ts';
-import { makeCat } from './rig.ts';
+import { bend, makeCat } from './rig.ts';
 
 const STEP = 1 / 120;
 type Side = 'l' | 'r';
 const at = (cat: Cat, bone: string) => cat.solver.P[cat.solver.id[bone]];
-const angle = (a: Vector3, b: Vector3, c: Vector3) => (new Vector3().subVectors(a, b).angleTo(new Vector3().subVectors(c, b)) * 180) / Math.PI;
 /** seconds 秒進める。each は 1 刻みごと。戻り値は、出た動作、高く上げた前足が下りた回数、いちばん急な速さの変化 */
 function run(cat: Cat, seconds: number, each: (t: number) => void = () => {}) {
   const seen: string[] = [], hist = ['head', 'chest', 'pelvis'].map((b) => [0, 1, 2].map(() => at(cat, b).clone())), up = { l: false, r: false };
@@ -35,7 +34,7 @@ const raised = (cat: Cat): Side => (at(cat, 'hand_l').z > at(cat, 'hand_r').z ? 
 function joints(cat: Cat, s: Side) {
   const S = cat.solver, [cl, sh, el, wr, fi] = ['clavicle', 'upperarm', 'forearm', 'hand', 'finger_02'].map((b) => at(cat, `${b}_${s}`)), flat = (v: Vector3) => v.applyQuaternion(S.Q[S.id.chest].clone().invert()), tilt = (v: Vector3) => (Math.atan2(v.z, -v.y) * 180) / Math.PI,
     turn = tilt(flat(new Vector3().subVectors(sh, cl))) - tilt(flat(new Vector3().subVectors(el, sh)));
-  return { shoulder: 180 - ((((turn + 90) % 360) + 360) % 360) + 90, elbow: angle(sh, el, wr), wrist: angle(el, wr, fi) };
+  return { shoulder: 180 - ((((turn + 90) % 360) + 360) % 360) + 90, elbow: bend(sh, el, wr), wrist: bend(el, wr, fi) };
 }
 
 test('slap() は、呼ぶと 2 発。溜めている間は振りかぶって待ち、叩いている間に呼び足すと同じ手で続く', () => {

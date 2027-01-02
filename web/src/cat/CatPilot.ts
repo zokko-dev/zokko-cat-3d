@@ -30,7 +30,7 @@ interface Leap {
   short: boolean;
   /** 走っていても、いったん止まってから跳ぶ */ halt?: boolean;
   /** 決まった台ではなく、踏み切った所から前へ */ free?: boolean;
-  /** 自分で跳ぶとき。止まって狙いを定め、台へなら尻を振る */ calm?: boolean;
+  /** 跳び先は、走りだしてから探す */ pending?: boolean;
 }
 export interface Launch {
   /** 立ち位置からの距離と高低差 */
@@ -41,7 +41,6 @@ export interface Launch {
   /** 跳ぶ向き（度） */
   yaw: number;
   reach: boolean;
-  calm: boolean;
 }
 
 /** 降りる間の後足のつま先: 重心より遅れる距離と、立つときの重心の高さを引いた床からの高さ */
@@ -58,8 +57,6 @@ const PACE = 3.2,
 const PAST = new Float64Array(16);
 
 export class Pilot {
-  /** 世界の 1m に対する作業寸法（子猫では小さくなる） */
-  unit = 1;
   readonly user = { yaw: null as number | null, speed: 0, stalk: false };
   /** 溜めるために、その場で止まる */ still = false;
   leap: Leap | null = null;
@@ -82,6 +79,10 @@ export class Pilot {
     private world: World,
     private face: Face,
   ) {}
+  /** 1 作業寸法の実寸（子猫では小さくなる） */
+  private get unit() {
+    return this.terrain.unit;
+  }
   /** 何も頼まれていない */
   get idle() {
     return !this.leap && !this.errand && !this.auto && this.user.speed === 0;
@@ -131,7 +132,7 @@ export class Pilot {
       return;
     }
   }
-  /** 近くの、平らで何もない所まで気ままに歩く。場所が無ければ false */
+  /** 近くの、平らで何もない所まで気ままに歩く。場所が無ければ何もしない */
   wander(range: (a: number, b: number) => number, then: () => void) {
     const s = this.drive.s,
       z = this.loco.ground,
@@ -154,13 +155,12 @@ export class Pilot {
       }
       if (!clear) continue;
       this.errand = { x: s[0] + x * far, y: s[1] + y * far, yaw: yaw + range(-50, 50), near: 0.12, time: -far * 2, then };
-      return true;
+      return;
     }
-    return false;
   }
-  /** 着地点。すぐには跳ばず、走りだしてから探すとき */
+  /** すぐには跳ばず、走りだしてから着地点を探す */
   leapLater(seconds: number) {
-    this.leap = { x: 0, y: 0, z: 0, wait: -seconds, age: 0, short: true };
+    this.leap = { x: 0, y: 0, z: 0, wait: -seconds, age: 0, short: false, pending: true };
   }
   /** 立ったまますぐに跳べれば、その踏み切り。向き直しや間合いが要れば、跳び先だけを決めて null。目の前が壁で、前へ跳ぶ所が無ければ 'wall' */
   hop(): Launch | 'wall' | null {
@@ -448,7 +448,9 @@ export class Pilot {
       else if (f.n.z < 0.985) slow(d - 0.4, 3.6);
       const wx = px * u,
         wz = -py * u;
-      Object.assign(b, { x: wx, y: (z + 0.335) * u, z: wz });
+      b.x = wx;
+      b.y = (z + 0.335) * u;
+      b.z = wz;
       if (d > 0.36 && this.world.collide(b, 0.13 * u)) {
         const dx = b.x - wx,
           dy = -(b.z - wz);
@@ -471,12 +473,10 @@ export class Pilot {
       c = D.cmd;
     l.wait += h;
     if (l.wait < 0) return null;
-    if (l.short && l.x === 0 && l.y === 0) {
+    if (l.pending) {
       const t = this.seek();
-      if (!t) {
-        return (this.leap = null);
-      }
-      Object.assign(l, t, { wait: 0 });
+      if (!t) return (this.leap = null);
+      Object.assign(l, t, { wait: 0, pending: false });
     }
     const dx = l.x - s[0],
       dy = l.y - s[1],
@@ -501,9 +501,9 @@ export class Pilot {
     }
     const rise = l.z - this.loco.ground,
       best = 0.95 + 0.25 * Math.max(0, rise),
-      near = this.near(l) + (l.calm ? 0 : runway(s[3], dipping(rise)));
+      near = this.near(l) + runway(s[3], dipping(rise));
     l.age += h;
-    if (d > near && c.limit === 0 && this.rim < 9 && !l.calm) {
+    if (d > near && c.limit === 0 && this.rim < 9) {
       // 遠くの台を狙ったが、間が切れ落ちていて近づけない。その縁から降りる
       this.leap = this.seek(true);
       if (this.leap) return null;
@@ -511,7 +511,7 @@ export class Pilot {
     if (l.age > 6 || (d > near && c.limit === 0 && d > 2.4)) return (this.leap = null);
     if (d > near && c.limit > 0) {
       c.yaw = yaw;
-      c.speed = clamp((d - best) * 2.2, 0.3, l.calm ? 1.2 : 2);
+      c.speed = clamp((d - best) * 2.2, 0.3, 2);
       return null;
     }
     c.yaw = off > 4 ? yaw : null;
@@ -521,7 +521,7 @@ export class Pilot {
   /** 踏み切ってよい、着地点までの距離 */
   private near(l: Leap) {
     const rise = l.z - this.loco.ground;
-    return l.short ? 9 : l.calm || rise < DOWN ? reaching(rise) : 1.85 + 0.4 * Math.max(0, -rise);
+    return l.short ? 9 : rise < DOWN ? reaching(rise) : 1.85 + 0.4 * Math.max(0, -rise);
   }
   /** もう踏み切れるか。向きの残りと、いまの速さは、しゃがむ間に使いきる */
   private ready(l: Leap) {
@@ -529,9 +529,7 @@ export class Pilot {
       dx = l.x - s[0],
       dy = l.y - s[1],
       off = Math.abs(wrap(Math.atan2(dx, -dy) / RAD - s[2])),
-      [f0, f1, f2, f3] = this.feet;
-    if (l.calm) return off <= 6 && s[3] < 0.08 && l.wait > 0.2 && f0.planted && f1.planted && (f2.planted || f3.planted);
-    const rise = l.z - this.loco.ground;
+      rise = l.z - this.loco.ground;
     return off <= TURN && s[3] < PACE && Math.hypot(dx, dy) <= this.near(l) + runway(s[3], dipping(rise)) && this.feet.some((f) => f.planted);
   }
   private takeoff(l: Leap, dist: number, run: number): Launch {
@@ -539,6 +537,6 @@ export class Pilot {
       s = this.drive.s;
     this.leap = null;
     this.ledge = 0;
-    return { dist, rise, run, yaw: Math.atan2(l.x - s[0], s[1] - l.y) / RAD, reach: !l.short && rise < 1.95 && (run > 0 || dist < 3.2 + 0.4 * Math.max(0, -rise)), calm: !!l.calm };
+    return { dist, rise, run, yaw: Math.atan2(l.x - s[0], s[1] - l.y) / RAD, reach: !l.short && rise < 1.95 && (run > 0 || dist < 3.2 + 0.4 * Math.max(0, -rise)) };
   }
 }

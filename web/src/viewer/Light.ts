@@ -1,16 +1,15 @@
 /** 光。時間帯と光の向きから、環境（面光源と空の計算）・主光・逆光・露出をまとめて決める。 */
 import * as THREE from 'three/webgpu';
-import * as TSL from 'three/tsl';
+import type { RGB } from '../cat/CatConfig';
+import { RAD } from '../cat/CatMath';
+import { T, type N } from '../cat/tsl';
 import type { Quality } from '../cat/types';
 
-// biome-ignore lint: TSL の型は組み合わせが深く、ここでは any で受ける
-type N = any;
-const { Fn, If, Loop, float, int, vec2, vec3, uniform, texture, textureLoad, interleavedGradientNoise, vogelDiskSample, screenCoordinate, shadow } = TSL as unknown as Record<string, N>;
+const { Fn, If, Loop, float, int, vec2, vec3, uniform, texture, textureLoad, interleavedGradientNoise, vogelDiskSample, screenCoordinate, shadow } = T;
 
 export type TimeId = 'studio' | 'morning' | 'noon' | 'evening' | 'night';
 export type RigId = 'soft' | 'side' | 'back' | 'flat' | 'sun';
 
-type RGB = readonly [number, number, number];
 /** up/side は空と壁の明るさ、key/rim は床に垂直な面での放射照度、shown は床の見えの明るさ */
 interface Time { up: RGB; side: RGB; key: RGB; elevation: number; rim: RGB; lux: number; shown: number; window: boolean }
 interface Rig { azimuth: number; elevation: number | null; soft: number; key: number; env: number; rim: number }
@@ -40,7 +39,6 @@ const ALBEDO = 0.58;
 /** 影を描く範囲（一辺）と奥行き。m */
 const SPAN = 6.4, DEPTH = 14;
 const W = 1024, H = 512;
-const RAD = Math.PI / 180;
 /** 主光のうち、環境側の面光源として配る割合。目と鼻に映り込む窓になる */
 const PANEL = 0.24;
 
@@ -201,11 +199,12 @@ export class Light {
       this.pixels[i + 3] = 15360;
     };
     const dA = ((Math.PI / H) * 2 * Math.PI) / W;
+    const lon = Array.from({ length: W }, (_, i) => ((i + 0.5) / W - 0.5) * 2 * Math.PI), east = lon.map(Math.cos), south = lon.map(Math.sin);
     for (let j = H / 2; j < H; j++) {
       const lat = ((j + 0.5) / H - 0.5) * Math.PI, y = Math.sin(lat), c = Math.cos(lat);
       const m = Math.min(1, y * 1.5), blend = m * m * (3 - 2 * m);
       for (let i = 0; i < W; i++) {
-        const lon = ((i + 0.5) / W - 0.5) * 2 * Math.PI, x = Math.cos(lon) * c, z = Math.sin(lon) * c;
+        const x = east[i] * c, z = south[i] * c;
         const a = cover(main, x, y, z, half, half * 1.15, 0.02, t.window), b = cover(edge, x, y, z, 0.12, 0.7, 0.05, false), f = cover(fill, x, y, z, 0.9, 0.7, 0.5, false), w = cover(wink, x, y, z, 0.13, 0.17, 0.02, false);
         for (let k = 0; k < 3; k++) {
           const base = (t.side[k] + (t.up[k] - t.side[k]) * blend) * gain;
@@ -220,7 +219,10 @@ export class Light {
     for (let j = 0; j < H / 2; j++) {
       const y = -Math.sin(((j + 0.5) / H - 0.5) * Math.PI), h = Math.min(1, y * 1.5);
       for (let k = 0; k < 3; k++) tmp[k] = t.side[k] * gain * (1 - h) + bounce[k] * h;
-      for (let i = 0; i < W; i++) put((j * W + i) * 4, tmp);
+      // 1 行は同じ色。先頭の画素を行の終わりまで写す
+      const row = j * W * 4;
+      put(row, tmp);
+      for (let n = 4; n < W * 4; n *= 2) this.pixels.copyWithin(row + n, row, row + Math.min(n, W * 4 - n));
     }
     return sum as unknown as RGB;
   }
@@ -228,7 +230,7 @@ export class Light {
   /** 面光源の影。遮る物までの距離からぼけの幅を決める (PCSS)。userData.softShadow = false の材質は 5 標本、'even' は決まった幅のむらのない影（絵画調の猫） */
   private softFilter(): N {
     return Fn(({ depthTexture, shadowCoord, shadow: s }: N, builder: N) => {
-      const size = TSL.reference('mapSize', 'vec2', s).setGroup(TSL.renderGroup) as N;
+      const size = T.reference('mapSize', 'vec2', s).setGroup(T.renderGroup);
       const phi = interleavedGradientNoise(screenCoordinate.xy).mul(Math.PI * 2);
       const lit = (uv: N, z: N) => texture(depthTexture, uv).compare(z);
       const here = shadowCoord.xyz.toVar();
@@ -267,15 +269,15 @@ export class Light {
       });
       // 影の範囲の端は、なだらかに消す
       const rim = here.xy.sub(0.5).abs().mul(2);
-      return TSL.mix(out, float(1), TSL.smoothstep(0.85, 1, (TSL.max as N)(rim.x, rim.y)));
+      return T.mix(out, float(1), T.smoothstep(0.85, 1, T.max(rim.x, rim.y)));
     });
   }
 }
 
 /** 階調。AgX のなだらかな白飛びのまま、眠くならないように締めて色を少し戻す */
 export const film: N = Fn(([color, exposure]: N[]) => {
-  const c = (TSL.agxToneMapping as N)(color, exposure).pow(1.32).mul(1.06).toVar();
-  return TSL.mix(vec3(TSL.luminance(c) as N), c, float(1.1)).clamp(0, 1);
+  const c = T.agxToneMapping(color, exposure).pow(1.32).mul(1.06).toVar();
+  return T.mix(vec3(T.luminance(c)), c, float(1.1)).clamp(0, 1);
 });
 
 /** 床の放射輝度。影が落ちるのは主光だけ。逆光は大きな面とみなし、環境と同じ陰り方にする。接するほど近い所は、主光の面も体に隠れる */

@@ -1,10 +1,9 @@
 // WebGPU で毛の作業用バッファと計算回数を確認する。実時間は measure.mjs で測る。
 import assert from 'node:assert/strict';
-import { open, options, server } from './browser.mjs';
+import { options, visit } from './browser.mjs';
 
 const { named } = options(process.argv.slice(2));
-const { url, close } = await server(named.url);
-const { browser, page, log } = await open(url, { width: 820, height: 590, dpr: 2, query: 'ui=0&view=whole&clip=Walk&t=0&quality=medium' });
+const { page, log, close } = await visit(named.url, { width: 820, height: 590, dpr: 2, query: 'ui=0&view=whole&clip=Walk&t=0&quality=medium' });
 try {
   const result = await page.evaluate(async () => {
     const k = window.kiji, model = k.cat.model, renderer = k.renderer;
@@ -74,7 +73,5 @@ try {
   assert.ok(result.resumed);
   assert.deepEqual(log, []);
 } finally {
-  await page.evaluate(() => window.kiji.dispose());
-  await browser.close();
   await close();
 }

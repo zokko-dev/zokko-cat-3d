@@ -25,6 +25,8 @@ export const wrap = (d: number) => {
 };
 /** 半減期 half 秒で近づくときの 1 刻みの割合 */
 export const chase = (h: number, half: number) => 1 - Math.pow(0.5, h / half);
+/** 時定数 tau 秒で近づくときの 1 刻みの割合 */
+export const ease = (h: number, tau: number) => 1 - Math.exp(-h / tau);
 /** [時刻, 値, 時刻, 値, …] を、止まりを持つ滑らかな線で結ぶ */
 export function track(t: number, k: readonly number[]): number {
   if (t <= k[0]) return k[1];

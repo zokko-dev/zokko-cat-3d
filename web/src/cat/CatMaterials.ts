@@ -6,7 +6,7 @@ import { COATS, EYES, LONG, RISE, RUST, type Palette, type RGB } from './CatConf
 import type { CatLook } from './types';
 import { T, cover, ss, type N } from './tsl';
 
-const { Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, diffuseColor, dot, exp, float, max, mix, modelWorldMatrix, modelWorldMatrixInverse, normalLocal, normalMap, normalView, positionLocal, positionViewDirection, refract, roughness, screenSize, select, sqrt, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4, BRDF_GGX } = T;
+const { Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, diffuseColor, dot, exp, float, luminance, max, mix, modelWorldMatrix, modelWorldMatrixInverse, normalLocal, normalMap, normalView, positionLocal, positionViewDirection, refract, roughness, screenSize, select, sqrt, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4, BRDF_GGX } = T;
 const PALETTE = ['root', 'body', 'black', 'tip', 'tan', 'ochre', 'pale', 'rust', 'w_root', 'w'] as const satisfies readonly (keyof Palette)[];
 
 /** 1 匹ぶんの見た目の値。すべての材質がここを見る */
@@ -30,7 +30,7 @@ export class LookUniforms {
     this.white.value.fromArray(c.white);
     this.second.value = c.second ? 1 : 0;
     this.stripe.value = c.stripe * look.pattern;
-    const ramp = EYES[look.eye].ramp, own_ = this.assets.iris;
+    const ramp = EYES[look.eye], own_ = this.assets.iris;
     this.ramp.forEach((v, i) => {
       const t = i / (this.ramp.length - 1);
       if (!ramp) v.fromArray(own_[i]);
@@ -66,6 +66,14 @@ export function coatColor(look: LookUniforms, p: Pattern, v: Vary, t: N): N {
 }
 
 // ---------------------------------------------------------------- 毛色を絵に焼く
+/** 画面以外（絵や影の地図）へ描く。draw の中で描画先を選び、終わったら元の描画先と MRT に戻す */
+export function offscreen(renderer: WebGPURenderer, draw: () => void): void {
+  const before = renderer.getRenderTarget(), mrt = renderer.getMRT();
+  renderer.setMRT(null);
+  draw();
+  renderer.setRenderTarget(before);
+  renderer.setMRT(mrt);
+}
 const SIZE = 1024;
 /** 今の毛色を皮膚の絵へ焼いた 2 枚（√ をかけて保存）。a=明るい帯のある毛の色 + 帯のある割合、b=帯のない毛の色。毛の下の皮膚・毛の層・遠景がこれを読む */
 export class CoatBake {
@@ -86,11 +94,7 @@ export class CoatBake {
     });
   }
   render(renderer: WebGPURenderer): void {
-    const before = renderer.getRenderTarget(), mrt = renderer.getMRT();
-    renderer.setMRT(null);
-    for (const [target, quad] of this.quads) { renderer.setRenderTarget(target); quad.render(renderer); }
-    renderer.setRenderTarget(before);
-    renderer.setMRT(mrt);
+    offscreen(renderer, () => { for (const [target, quad] of this.quads) { renderer.setRenderTarget(target); quad.render(renderer); } });
   }
   dispose(): void {
     this.a.dispose(); this.b.dispose();
@@ -148,7 +152,7 @@ class HairLighting extends LightingModel {
     const pass = isKey(lightNode.light) ? key : exp(depth.negate().mul(260).div(nl.max(0.12))).mul(ss(-0.5, 0.25, nl));
     const wrap = nl.add(0.12).div(1.12).clamp(0, 1), side = cl.mul(0.55).add(0.5);
     // 何度も散った光は色が濃くなる。影の奥ほど赤みへ寄る
-    const lum = dot(c, vec3(0.2126, 0.7152, 0.0722)).max(1e-3);
+    const lum = luminance(c).max(1e-3);
     const tint = c.div(lum).pow(pass.oneMinus().mul(0.12));
     reflectedLight.directDiffuse.addAssign(lightColor.mul(c).mul(tint).mul(wrap.mul(side).mul(pass).mul(1 / Math.PI)));
     reflectedLight.directSpecular.addAssign(lightColor.mul(pass).mul(TRT.mul(1.2 * gloss).add(R.mul(mix(1.7, 0.8, ss(0.02, 0.2, lum)).mul(gloss))).mul(ss(-0.3, 0.2, nl)).add(TT.mul(4 * gloss * gloss))));
@@ -205,7 +209,7 @@ const thickness = (cat: ReturnType<typeof perCat>) => {
 };
 
 /** 毛 1 本ずつを描かない段階の色。毛どうしで散った光のぶん、彩度が下がり、黒もわずかに明るい */
-const settled = (c: N): N => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.86).add(0.006);
+const settled = (c: N): N => mix(vec3(luminance(c)), c, 0.86).add(0.006);
 
 /** 接写で皮膚の絵の画素より細く見える短毛と鼻鏡の粒。
  * 変形前の座標を使い、口が開いても毛の位置が皮膚からずれないようにする。 */
@@ -231,7 +235,7 @@ export function bodyMaterial(tex: CatAssets['textures'], under: boolean, lift = 
   m.userData.softShadow = false;                                                                                                       // 舞台の影の標本を減らす合図（Light.ts）
   const band = a.xyz.mul(a.xyz), dark = b.xyz.mul(b.xyz), coat = under ? mix(dark, band, a.w.mul(0.45)).mul(band.y.mul(0.22).add(0.42)) : settled(mix(dark, band, a.w.mul(0.62)));
   // 耳の中は、奥ほど暗いくぼみで、細いうぶ毛に覆われて白っぽくくすむ
-  const skin = texture(tex.skin).rgb, grey = dot(skin, vec3(0.2126, 0.7152, 0.0722)), down = ss(0.42, 0.72, mask.x).mul(0.5), ear = mix(mix(vec3(grey), skin, 0.62).mul(surface.x.pow(1.5).mul(0.62).add(0.16)), vec3(0.42, 0.36, 0.31).mul(surface.x.mul(0.6).add(0.4)), down);
+  const skin = texture(tex.skin).rgb, grey = luminance(skin), down = ss(0.42, 0.72, mask.x).mul(0.5), ear = mix(mix(vec3(grey), skin, 0.62).mul(surface.x.pow(1.5).mul(0.62).add(0.16)), vec3(0.42, 0.36, 0.31).mul(surface.x.mul(0.6).add(0.4)), down);
   const color = mix(mix(skin, ear, ss(0.01, 0.2, surface.z)).mul(mix(vec3(1), cat.skin, mix(float(0.93), float(0.62), surface.z))), coat.mul(mask.x.mul(2).pow(under ? 2.4 : 1.4)), ss(0.15, 0.6, hairy));
   m.colorNode = fine ? color.mul(muzzleDetail(hairy)) : color;
   m.roughnessNode = mix(surface.y, float(0.85), hairy);
@@ -364,7 +368,7 @@ export function eyeMaterial(tex: CatAssets['textures'], look: LookUniforms, fram
     const s = rr.mul(11), i0 = s.floor().min(10), ramp = mix(look.iris.element(T.int(i0)), look.iris.element(T.int(i0.add(1))), s.sub(i0));
     const aa = T.fwidth(inside).clamp(1e-3, 0.5);
     // 瞳孔のすぐ外に淡い黄みを残し、虹彩の繊維に沿って少しずつ外縁の色へ。
-    const shade = ramp.mul(detail.x.mul(2).pow(2.2)).mul(mix(vec3(0.565, 0.69, 0.65), vec3(0.58, 0.69, 0.68), ss(0, 0.55, rr))), color = mix(vec3(dot(shade, vec3(0.2126, 0.7152, 0.0722))), shade, 0.8).toVar();
+    const shade = ramp.mul(detail.x.mul(2).pow(2.2)).mul(mix(vec3(0.565, 0.69, 0.65), vec3(0.58, 0.69, 0.68), ss(0, 0.55, rr))), color = mix(vec3(luminance(shade)), shade, 0.8).toVar();
     // 輪部の暗い輪と、その外の白目
     color.mulAssign(ss(0.985, 0.78, r).mul(0.95).add(0.05));
     color.mulAssign(mix(vec3(1), vec3(1.07, 1.05, 1), ss(0.05, -0.7, e.y)));

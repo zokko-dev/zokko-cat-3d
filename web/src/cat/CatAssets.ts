@@ -1,7 +1,7 @@
 /** 素材の読み込み。何匹いても 1 度だけ読み、形・毛・絵を共有する。 */
 import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, type ColorSpace, type Wrapping } from 'three';
 import type { Palette, RGB } from './CatConfig';
-import { unpack, type Squeezed } from './unpack';
+import { Pack, once, unpack, type Entry, type Squeezed } from './unpack';
 
 export interface BoneInfo { name: string; parent: number; p: number[]; head: number[]; tail: number[]; axes: number[] }
 /** 骨の角度から補正シェイプの効き具合を求める式。bones は [骨, 軸, 全開の角度(度)] */
@@ -10,22 +10,6 @@ export interface SkeletonFile {
   bones: BoneInfo[]; morphs: string[]; correctives: Corrective[];
   lid: { axis: number[]; up: number; lo: number }; soles: { f: number[][]; h: number[][] };
   eye: { c: number[]; r: number; axis: number[]; up: number[]; side: number[]; limbus: number }; mouth: number[];
-}
-type Arr = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array;
-/** step があれば、整数で入っている（軽量版）。値 = 整数 × step + from */
-type Entry = [type: string, size: number, count: number, offset: number, step?: number, from?: number[]];
-const TYPES = { f4: Float32Array, u4: Uint32Array, u2: Uint16Array, u1: Uint8Array, i2: Int16Array } as const;
-
-/** 目次つきのひとまとまりのファイル（tools/build_assets.py の Pack） */
-export class Pack<M> {
-  constructor(readonly meta: M & { arrays: Record<string, Entry> }, readonly data: ArrayBuffer) {}
-  get<T extends Arr = Float32Array>(name: string): T {
-    const e = this.meta.arrays[name];
-    if (!e) throw new Error(`${name} is missing from the assets. Run npm run assets`);
-    const [type, size, count, at, step, from] = e, a = new TYPES[type as keyof typeof TYPES](this.data, at, size * count);
-    return (step ? Float32Array.from(a, (v, i) => v * step + from![i % size]) : a) as T;
-  }
-  has(name: string): boolean { return name in this.meta.arrays; }
 }
 export interface MeshMeta { morphs: string[]; /** 軽量版には無い */ morphScale?: number; kinds: Record<string, number> }
 export interface FurMeta { count: number; first: number; clumps: number; geoWords: number; colWords: number; maxLength: number; maxWidth: number; maxHigh: number; sink: number }
@@ -55,30 +39,25 @@ export interface CatAssets extends BodyAssets {
 export type Kit = 'full' | 'bald' | 'lite';
 
 const bodies = new Map<string, Promise<BodyAssets>>();
-export function loadBody(base: string, onProgress?: (ratio: number) => void): Promise<BodyAssets> {
-  let p = bodies.get(base);
-  if (!p) {
-    p = readBody(base, false, onProgress);
-    bodies.set(base, p);
-    p.catch(() => bodies.delete(base));
-  }
-  return p;
-}
+export const loadBody = (base: string, onProgress?: (ratio: number) => void): Promise<BodyAssets> => once(bodies, base, () => readBody(base, false, onProgress));
 
 const cache = new Map<string, Promise<CatAssets>>();
 export function loadAssets(base: string, onProgress?: (ratio: number) => void, kit: Kit = 'full'): Promise<CatAssets> {
-  const key = base + (kit === 'lite' ? ' lite' : ' real');
-  let p = cache.get(key);
-  if (!p) {
-    p = read(base, kit, onProgress);
-    cache.set(key, p);
-    p.catch(() => cache.delete(key));
-  }
+  const p = once(cache, base + (kit === 'lite' ? ' lite' : ' real'), () => read(base, kit, onProgress));
   // 中・低で作った体を再利用し、高・撮影用で足りない毛だけを足す。
   return kit === 'full' ? p.then(async (assets) => {
     if (assets.kit === 'bald') await loadFur(base, assets);
     return assets;
   }) : p;
+}
+
+/** 2 組の素材を並べて読むときの、合わせた進み具合 */
+export function halves(onProgress?: (ratio: number) => void) {
+  const progress = [0, 0];
+  return (i: 0 | 1) => (ratio: number) => {
+    progress[i] = ratio;
+    onProgress?.((progress[0] + progress[1]) / 2);
+  };
 }
 
 /** 進み具合をまとめて数えながら読む口。猫の素材と、絵画調の素材（CatPaint.ts）が使う */
@@ -163,10 +142,7 @@ async function readBody(base: string, lite: boolean, onProgress?: (ratio: number
 }
 
 async function read(base: string, kit: Kit, onProgress?: (ratio: number) => void): Promise<CatAssets> {
-  const lite = kit === 'lite', progress = [0, 0], tell = (i: number) => (r: number) => {
-    progress[i] = r;
-    onProgress?.((progress[0] + progress[1]) / 2);
-  };
+  const lite = kit === 'lite', tell = halves(onProgress);
   const { pack, image } = reader(base, tell(1)), body = lite ? readBody(base, true, tell(0)) : loadBody(base, tell(0));
   const names = (Object.keys(TEXTURES) as TextureName[]).filter((k) => k !== 'coat1' && k !== 'coat2' && (!lite || k !== 'normal'));
   // 毛が戻せなくても、毛の層で描ける

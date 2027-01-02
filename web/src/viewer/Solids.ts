@@ -45,7 +45,8 @@ export const TRAY = box(-0.95, -0.95, 0.27, 0.38, 0.035, 0.1, 'sand');
 export const HIGH = [box(-0.85, 3.2, 0.4, 0.24, 1), box(0, 3.2, 0.45, 0.24, 1.75), box(0.8, 3.2, 0.35, 0.24, 1.4), box(2.5, 3.2, 0.4, 0.24, 2.35)];
 export const SOLIDS: Solid[] = [...STAIRS, LANDING, RAMP, LOW, ...PLATFORMS, CARTON, FOOT, POST, ...HIGH, TRAY, ...DISHES];
 
-const topAt = (s: Solid, lx: number): number => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1 - s.y2) * (lx + s.hx)) / (2 * s.hx));
+/** 局所の x が lx の所の、上面の高さ */
+export const topAt = (s: Solid, lx: number): number => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1 - s.y2) * (lx + s.hx)) / (2 * s.hx));
 
 /** 目 eye と点 (x, y, z) の間を、置き物がさえぎっているか */
 export function blocked(solids: readonly Solid[], eye: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {

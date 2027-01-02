@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
 import { RAD, bump, clamp, euler, lerp, rotX, rotZ, smooth, track } from './CatMath.ts';
 
-export const GRAVITY = 9.8 / 0.58;
+export const GRAVITY = 9.8 / SCALE;
 /** 胴の傾き phi・丸まり kap から、腰と胸の置き方を作る。背骨は一様な弧になる（loco.trunk と同じ） */
 export class Trunk {
   readonly pel = new Vector3();
@@ -53,7 +53,6 @@ export interface JumpPlan {
   /** 重心の進む距離と着地面の高低差 */ dist: number;
   rise: number;
   /** 走りながら跳ぶときの速さ。0 なら止まってから */ run: number;
-  /** 尻を振って狙う秒数 */ aim: number;
   /** 降りるとき、足もとの床が切れるまでの距離。0 なら調べない */ edge?: number;
   /** 胸から降りるときに、縁へ足を寄せた距離。途中の段を跳び越すときは指定しない */ advance?: number;
   /** 溜めた姿勢からの跳躍 */ spring?: Spring;
@@ -144,7 +143,7 @@ const BOOST = 1.05;
 
 export class Jump {
   u = 0;
-  plan: JumpPlan = { dist: 0, rise: 0, run: 0, aim: 0 };
+  plan: JumpPlan = { dist: 0, rise: 0, run: 0 };
   /** 踏み切り・着地・終わりの時刻、離れるときの速さ */
   t0 = 0;
   t1 = 0;
@@ -295,7 +294,6 @@ export class Jump {
       }
     else {
       const rise = Math.max(0.06, tk.z - lo.z);
-      this.t0 = 0;
       // 沈んだ勢いのまま蹴るときは、初めから力が掛かっている
       this.t1 = clamp(((this.pre ? 2.3 : 3.2) * rise) / this.vz, 0.11, 0.2);
       this.power = Math.max(1.2, (this.vz * this.t1) / rise);
@@ -360,6 +358,18 @@ export class Jump {
   private guard(p: Vector3, s: Spring, sole: number) {
     if (s.wall > 0) p.y = Math.max(p.y, { drop: 0.08, wall: 0.03, leap: 0.055, climb: 0.05, free: 0 }[s.kind] - s.wall + p.x * s.skew - (s.kind === 'wall' || s.kind === 'drop' ? 0 : 9 * smooth(s.top + sole - 0.009, s.top + sole - 0.001, p.z)));
   }
+  /** 前足を縁に掛けて、よじ登る跳び方か */
+  get climbs() {
+    return this.plan.spring?.kind === 'climb';
+  }
+  /** 上へ蹴らずに、胸から降りる跳び方か */
+  get lowers() {
+    return this.plan.advance !== undefined;
+  }
+  /** 溜めた脚で蹴っている（または、まだ沈んでいる）間か */
+  get kicking() {
+    return !!this.plan.spring && this.u < this.t1;
+  }
   /** 後足が縁を離れる時には、すでに重心が下がっている。前足が床に届く高さまでの落下時間を解く。 */
   private descend(p: JumpPlan, advance: number) {
     const m = this.T.mid,
@@ -388,9 +398,9 @@ export class Jump {
   start(p: JumpPlan) {
     this.plan = p;
     this.rim = p.spring?.kind === 'leap' && p.rise >= 0.4 ? p.spring : null;
-    this.wallKick = p.spring?.kind === 'climb' && p.rise >= 1.2 / SCALE;
+    this.wallKick = this.climbs && p.rise >= 1.2 / SCALE;
     const dip = p.dip;
-    this.pre = dip && p.spring ? dip.time + p.aim : 0;
+    this.pre = dip && p.spring ? dip.time : 0;
     this.u = -this.pre;
     this.low0 = dip ? dip.time : CROUCH;
     // 降りるときは、前足を縁の先へ伸ばしながら、前へ倒れ込む
@@ -407,7 +417,7 @@ export class Jump {
       T = p.run ? clamp(p.dist / p.run, air(up + 0.05), air(up + 0.32)) : air(Math.max(up + clear, 0.02));
     this.vz = p.rise / T + (g * T) / 2;
     const com = this.vz ** 2 / (2 * g);
-    this.t0 = p.run ? 0.0 : this.low0 + p.aim;
+    this.t0 = p.run ? 0 : this.low0;
     this.t1 = this.t0 + (p.run ? KICK : PUSH);
     this.t2 = this.t1 + T;
     this.vy = -p.dist / T;
@@ -432,7 +442,7 @@ export class Jump {
   /** 右手の離れ際に歩行へ渡す。途中から入力されたら、運んでいる手を着いてから渡す。 */
   get canWalk() {
     if (this.rim) return this.u > this.t2 + 0.55;
-    if (this.plan.advance === undefined) return this.u > this.t2 + 0.34;
+    if (!this.lowers) return this.u > this.t2 + 0.34;
     const t = this.u - this.t2 - RIGHT_STEP;
     return (t > 0.005 && t < 0.03) || t > STEP_TIME + 0.01;
   }
@@ -441,7 +451,7 @@ export class Jump {
     if (this.u > this.t2 - 0.05) return;
     // 踏み切る瞬間の重心は、立ち姿より高いことがある
     const g = GRAVITY,
-      z = rise + (this.plan.advance !== undefined ? this.ld.z - this.plan.rise : this.T.mid.z - 0.018),
+      z = rise + (this.lowers ? this.ld.z - this.plan.rise : this.T.mid.z - 0.018),
       T = (this.vz + Math.sqrt(Math.max(0.01, this.vz ** 2 - 2 * g * (z - this.tk.z)))) / g;
     if (this.t1 + T < this.u + 0.05) return;
     this.plan.rise = rise;
@@ -517,7 +527,7 @@ export class Jump {
   private overEdge(p: Vector3, sole: number, lift: number, tip: number) {
     const e = this.plan.edge;
     if (!e) return;
-    if (this.plan.advance === undefined) {
+    if (!this.lowers) {
       p.z = Math.max(p.z, lerp(sole + 0.014, p.z, smooth(e + 0.03, e + 0.16, -p.y)));
       return;
     }
@@ -634,7 +644,7 @@ export class Jump {
       run = plan.run > 0,
       sp = plan.spring,
       dip = plan.dip,
-      lower = plan.advance !== undefined,
+      lower = this.lowers,
       { low0, pre, carry, rim } = this,
       // 溜めずに跳ぶときの、しゃがみの進み具合
       sunk = pre ? smooth(-pre, low0 - pre, u) : 1,
@@ -793,13 +803,6 @@ export class Jump {
     T.qc.toArray(c, K.che_q);
     hv.toArray(c, K.hd_p);
     q[0].toArray(c, K.hd_q);
-    // 狙う間：尻を左右に振って足場を確かめる
-    const aim = u + pre - low0,
-      wig = plan.aim ? smooth(0, 0.12, aim) * (1 - smooth(plan.aim - 0.16, plan.aim, aim)) * Math.sin(aim * 2 * Math.PI * 3.1) : 0;
-    c[K.pel_p] += 0.01 * wig;
-    euler(q[0], 0, 3.4 * wig, 2.6 * wig)
-      .multiply(T.qp)
-      .toArray(c, K.pel_q);
     // 尾：踏み切りで流れ、宙で持ち上がって釣り合いを取り、着地で下がる
     const ks = [low0 - pre, t1, t1 + Math.min(0.24, T_ * 0.5), t2 + 0.02, t2 + 0.35];
     for (let i = 0; i < 8; i++) {
@@ -923,7 +926,7 @@ export class Jump {
           brace = lerp(lerp(0.12, 0.32, clamp((hard - 0.6) / 0.6)), 0.075, fast),
           t = lower ? t2 + (s ? RIGHT_STEP : LEFT_STEP) : lnd + brace + (s ? lerp(0.085, 0.05, fast) : 0),
           x = clamp((u - t) / (lower ? STEP_TIME : lerp(0.2, 0.16, fast))),
-          y = x * x * (3 - 2 * x),
+          y = smooth(0, 1, x),
           up_ = Math.sin(Math.PI * x) ** 2;
         if (u > t) {
           F.set(lerp(PL.x, std[sF], y), lerp(PL.y, std[sF + 1] - this.travel, y), PL.z + 0.03 * up_);
@@ -987,7 +990,7 @@ export class Jump {
         const fast = sp ? smooth(1.6, 3.6, -vy) : 0,
           t = rim ? t2 + (s ? 0.31 : 0.395) : lb + lerp(0.33, 0.16, fast) + (s ? 0 : 0.17),
           x = clamp((u - t) / (lower ? 0.17 : 0.22)),
-          y = x * x * (3 - 2 * x),
+          y = smooth(0, 1, x),
           up_ = Math.sin(Math.PI * x) ** 2;
         if (u > t) {
           P0.set(lerp(PH.x, std[sB], y), lerp(PH.y, std[sB + 1] - this.travel, y), PH.z + 0.018 * up_);

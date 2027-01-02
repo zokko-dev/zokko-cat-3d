@@ -1,6 +1,7 @@
 /** 溜めている間の着地点の印。一気に乗れる所は細い輪と中央の点、よじ登る所は 2 つに割れた輪。溜まるほど輪が締まる。
  *  跳ぶ先が画面の外にあるときは、その向きの端に出す。 */
 import * as THREE from 'three/webgpu';
+import { ease } from '../cat/CatMath';
 import type { CatAim } from '../cat/types';
 
 const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
@@ -29,14 +30,14 @@ export class AimMark {
   }
 
   update(a: Readonly<CatAim> | null, dt: number, camera: THREE.PerspectiveCamera): void {
-    this.shown += ((a ? 1 : 0) - this.shown) * (1 - Math.exp(-dt / (a ? 0.09 : 0.12)));
+    this.shown += ((a ? 1 : 0) - this.shown) * ease(dt, a ? 0.09 : 0.12);
     this.group.visible = this.shown > 0.02;
     this.ink.opacity = 0.78 * this.shown;
     this.rim.opacity = 0.55 * this.shown;
     if (!a) return;
     const g = this.group;
     // 種類が変わらないうちは、滑らかに寄せる
-    const now = this.climb.visible === (a.kind === 'climb') && this.shown > 0.1, k = now ? 1 - Math.exp(-dt / 0.06) : 1;
+    const now = this.climb.visible === (a.kind === 'climb') && this.shown > 0.1, k = now ? ease(dt, 0.06) : 1;
     this.leap.visible = a.kind === 'leap';
     this.climb.visible = a.kind === 'climb';
     this.at.lerp(TO.set(a.x, a.y + 0.004, a.z), k);

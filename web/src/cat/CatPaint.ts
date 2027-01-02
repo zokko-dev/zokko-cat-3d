@@ -5,30 +5,25 @@
  */
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, NoColorSpace, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, Vector4, type DirectionalLight, type Material, type Scene, type Texture } from 'three';
 import { LightingModel, MeshStandardNodeMaterial, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { reader, type BodyAssets, type Pack } from './CatAssets';
-import { COATS, EYES, LONG, PAINT_COATS, PAINTS, RISE, type Paint } from './CatConfig';
+import { reader, type BodyAssets } from './CatAssets';
+import { once, type Pack } from './unpack';
+import { COATS, EYES, LONG, PAINT_COATS, PAINT_EYE, PAINT_HEAD, PAINTS, RISE, type Paint } from './CatConfig';
 import { attr, breath, setCorrections, type skinFor, skinned, small, warm } from './CatGeometry';
-import { belowBody, eyeSurface, partsTable, pupilEdge, whisker, type EyeFrame, type LookUniforms } from './CatMaterials';
-import type { CatLook } from './types';
+import { belowBody, eyeSurface, offscreen, partsTable, pupilEdge, whisker, type EyeFrame, type LookUniforms } from './CatMaterials';
+import type { CatLook, Drawn } from './types';
 import { T, cover, ss, type N } from './tsl';
 
-const { Fn, attribute, cross, diffuseColor, dot, float, int, max, mix, normalGeometry, normalLocal, normalMap, normalView, normalViewGeometry, positionGeometry, positionLocal, positionViewDirection, roughness, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = T;
+const { Fn, attribute, cross, diffuseColor, dot, float, int, luminance, max, mix, normalGeometry, normalLocal, normalMap, normalView, normalViewGeometry, positionGeometry, positionLocal, positionViewDirection, roughness, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = T;
 
 type PaintTexture = 'color' | 'tone' | 'mask' | 'surface' | 'normal' | 'eye';
 export interface PaintAssets { pack: Pack<{ morphScale: number; growScale: number; tufts: number }>; textures: Record<PaintTexture, Texture> }
 const cache = new Map<string, Promise<PaintAssets>>();
 /** 絵画調の素材（約 5 MB）。何匹いても 1 度だけ読む */
-export function loadPaint(base: string, onProgress?: (ratio: number) => void): Promise<PaintAssets> {
-  let p = cache.get(base);
-  if (!p) {
-    const { pack, image } = reader(base, onProgress), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
-    p = Promise.all([pack<PaintAssets['pack']['meta']>('paint'), ...names.map((k) => image(`paint_${k}`, k === 'eye' ? SRGBColorSpace : NoColorSpace))] as const)
-      .then(([pack, ...images]) => ({ pack: pack as PaintAssets['pack'], textures: Object.fromEntries(images.map((e, i) => [names[i], (e as readonly [string, Texture])[1]])) as PaintAssets['textures'] }));
-    cache.set(base, p);
-    p.catch(() => cache.delete(base));
-  }
-  return p;
-}
+export const loadPaint = (base: string, onProgress?: (ratio: number) => void): Promise<PaintAssets> => once(cache, base, async () => {
+  const { pack, image } = reader(base, onProgress), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
+  const [shapes, ...images] = await Promise.all([pack<PaintAssets['pack']['meta']>('paint'), ...names.map((k) => image(`paint_${k}`, k === 'eye' ? SRGBColorSpace : NoColorSpace))] as const);
+  return { pack: shapes as PaintAssets['pack'], textures: Object.fromEntries(images.map((e, i) => [names[i], (e as readonly [string, Texture])[1]])) as PaintAssets['textures'] };
+});
 
 // ---------------------------------------------------------------- 陰影
 /** 陰影の値。paint_preview.py の STYLE にあたる。主光と環境の強さは舞台の光から来るので、ここは比だけを持つ */
@@ -45,7 +40,8 @@ export const STYLE = {
   rim: [0.5, 0.74], rimColor: [1, 0.93, 0.8], rimLight: 1.25, rimFill: 0.22, rimShade: 0.45,
 } as const;
 const V3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
-const LUMA = () => vec3(0.2126, 0.7152, 0.0722);
+/** 落ちる影の通り具合 0-1。影の無い光は 1 */
+const sunlit = (lightNode: N, lightColor: N, raw: N): N => lightNode.baseColorNode ? ss(...STYLE.shadow, dot(lightColor, vec3(1)).div(dot(raw, vec3(1)).max(1e-5))) : float(1);
 
 export interface PaintInputs {
   /** まわりからの遮られ方と、濡れたつやの量 */
@@ -64,7 +60,7 @@ class PaintLighting extends LightingModel {
   }
   override direct({ lightDirection: L, lightColor, lightNode, reflectedLight }: N): void {
     const { ao, wet, rim, isKey } = this.p, n = normalView, V = positionViewDirection, c = diffuseColor.rgb, raw = lightNode.baseColorNode ?? lightColor;
-    const nl = dot(n, L).toVar(), light = vec3(raw).div(Math.PI), open = lightNode.baseColorNode ? ss(...STYLE.shadow, dot(lightColor, vec3(1)).div(dot(raw, vec3(1)).max(1e-5))) : float(1);
+    const nl = dot(n, L).toVar(), light = vec3(raw).div(Math.PI), open = sunlit(lightNode, lightColor, raw);
     if (isKey(lightNode.light)) {
       const S = open.toVar(), k1 = ss(...STYLE.band[0], nl).mul(S).toVar(), k2 = ss(...STYLE.band[1], nl).mul(S);
       this.lit.assign(k1);
@@ -78,8 +74,7 @@ class PaintLighting extends LightingModel {
     reflectedLight.directDiffuse.addAssign(light.mul(c).mul(ss(-0.1, 0.35, nl)).mul(ao).mul(STYLE.rimFill));
   }
   override indirect(builder: N): void {
-    const { irradiance, reflectedLight } = builder.context, c = diffuseColor.rgb, around = irradiance.div(Math.PI).toVar(), lum = dot(c, LUMA());
-    const cool = mix(vec3(lum), c, STYLE.saturate).max(0);                                                                                // 陰は沈めるだけでなく、少し鮮やかに
+    const { irradiance, reflectedLight } = builder.context, c = diffuseColor.rgb, around = irradiance.div(Math.PI).toVar(), cool = mix(vec3(luminance(c)), c, STYLE.saturate).max(0);                                                                                // 陰は沈めるだけでなく、少し鮮やかに
     reflectedLight.indirectDiffuse.addAssign(around.mul(cool.mul(V3(STYLE.shade)).mul(mix(float(1 - STYLE.ao), float(1), this.p.ao)).mul(this.lit.oneMinus()).add(c.mul(STYLE.fill).mul(this.lit))));
   }
 }
@@ -142,12 +137,7 @@ class PaintBake {
   }
   render(renderer: WebGPURenderer): void {
     if (this.fresh) return;
-    const before = renderer.getRenderTarget(), mrt = renderer.getMRT();
-    renderer.setMRT(null);
-    renderer.setRenderTarget(this.target);
-    this.quad.render(renderer);
-    renderer.setRenderTarget(before);
-    renderer.setMRT(mrt);
+    offscreen(renderer, () => { renderer.setRenderTarget(this.target); this.quad.render(renderer); });
     this.fresh = true;
   }
   dispose(): void { this.target.dispose(); (this.quad.material as NodeMaterial).dispose(); }
@@ -190,7 +180,10 @@ const LIFT = 0.42;
 
 export interface PaintHost { assets: BodyAssets; look: LookUniforms; eyes: EyeFrame; skin: ReturnType<typeof skinFor>['skin']; webgpu: boolean }
 
-export class CatPaint {
+export class CatPaint implements Drawn {
+  readonly style = 'paint';
+  readonly headSize = PAINT_HEAD;
+  readonly eyeSize = PAINT_EYE;
   readonly group = new Group();
   /** 目を大きくしてよい近さか（遠景の体には、まぶたの広がりが無い） */
   close = true;
@@ -237,7 +230,7 @@ export class CatPaint {
       m.positionNode = positionLocal.sub(vec3(0, 1, 0).mul(grow.w.mul(grow.w)).mul(grow.xyz.length()).mul(stretch.sub(1).clamp(0, 2)).mul(0.22));
       // 根元から先へ色を移す。柄の境目（縞と地、白と茶）をまたぐ束だけは、筆で塗り分けたように狭い幅で替える。
       // 長毛の束は柄の周期より長く、1 束 1 色では縞が斑点にちぎれるので、伸びる所ほど広い範囲の平均の色を使い、となりの束とつなげる
-      const soft = varying(ss(1.02, 1.45, stretch), 'vSoft'), to = texture(tex, tip).level(soft.mul(5.2)).rgb.toVar(), from = mix(texture(tex, root).bias(soft.mul(5.2)).rgb, to.mul(0.9), soft.mul(0.75)).toVar(), jump = ss(0.13, 0.26, dot(from, LUMA()).sub(dot(to, LUMA())).abs()), at_ = t.add(varying(side.w.mul(531.7).fract(), 'vRnd').sub(0.5).mul(0.1));
+      const soft = varying(ss(1.02, 1.45, stretch), 'vSoft'), to = texture(tex, tip).level(soft.mul(5.2)).rgb.toVar(), from = mix(texture(tex, root).bias(soft.mul(5.2)).rgb, to.mul(0.9), soft.mul(0.75)).toVar(), jump = ss(0.13, 0.26, luminance(from).sub(luminance(to)).abs()), at_ = t.add(varying(side.w.mul(531.7).fract(), 'vRnd').sub(0.5).mul(0.1));
       m.colorNode = mix(decode(from), decode(to), mix(ss(0.45, 0.95, t), ss(0.62, 0.7, at_), jump)).mul(ss(0.15, 1, t).mul(soft.mul(0.3).add(0.2)).add(0.92));
       m.normalNode = normalViewGeometry;
       m.side = DoubleSide;
@@ -269,7 +262,7 @@ export class CatPaint {
     this.show(0);
   }
 
-  set keyLight(l: DirectionalLight | null) {
+  setLight(l: DirectionalLight | null): void {
     if (l === this.light) return;
     this.light = l;
     for (const m of this.materials) m.needsUpdate = true;
@@ -277,7 +270,7 @@ export class CatPaint {
 
   /** fat はふくらみ (m)、eyeGrow は子猫の目の足し分 */
   setLook(look: CatLook, furLength: number, fat: number, eyeGrow: number, repaint = true): void {
-    const u = this.u, ramp = EYES[look.eye].ramp;
+    const u = this.u, ramp = EYES[look.eye];
     u.length.value = furLength; u.fat.value = fat; u.eyeGrow.value = eyeGrow;
     u.own.value = ramp ? 0 : 1;
     if (ramp) [[2, 0.16], [2, 0.75], [1, 1], [0, 1.12]].forEach(([i, k], j) => u.ramp[j].fromArray(ramp[i] as unknown as number[]).multiplyScalar(k));
@@ -338,7 +331,7 @@ function eyePaint(tex: Texture, look: LookUniforms, frame: EyeFrame, limbus: num
     // 絵は 瞳孔の縁 .17・輪部 .40 の輪。いまの瞳孔の縁から輪部までへ引き延ばす
     const R = r.sub(edge).div(edge.oneMinus().max(0.05)).clamp(0, 1.3).mul(0.23).add(0.172), at = e.div(r.max(1e-3)).mul(R), c = texture(tex, vec2(at.x.add(0.5), at.y.negate().add(0.5))).level(1).rgb.toVar();
     // ほかの目の色: 絵の明暗だけを使い、色は外→内の並びから取る
-    const s = T.sqrt(dot(c, LUMA())).mul(3.6).clamp(0, 2.999).toVar(), i = int(s.floor()), other = mix(ramp.element(i), ramp.element(i.add(1)), s.fract());
+    const s = T.sqrt(luminance(c)).mul(3.6).clamp(0, 2.999).toVar(), i = int(s.floor()), other = mix(ramp.element(i), ramp.element(i.add(1)), s.fract());
     c.assign(mix(other.mul(ss(1.02, 0.84, r).mul(0.9).add(0.1)), c, own));
     const aa = T.fwidth(inside).clamp(1e-3, 0.5);
     return mix(vec3(0.004, 0.003, 0.005), c, ss(float(1).sub(aa), float(1).add(aa), inside));
@@ -362,7 +355,7 @@ class EyePaintLighting extends LightingModel {
   }
   override direct({ lightDirection: L, lightColor, lightNode }: N): void {
     if (!this.p.isKey(lightNode.light)) return;
-    const raw = lightNode.baseColorNode ?? lightColor, S = lightNode.baseColorNode ? ss(...STYLE.shadow, dot(lightColor, vec3(1)).div(dot(raw, vec3(1)).max(1e-5))) : float(1);
+    const raw = lightNode.baseColorNode ?? lightColor, S = sunlit(lightNode, lightColor, raw);
     this.lit.assign(ss(...STYLE.band[0], dot(normalView, L)).mul(S));
     this.key.assign(vec3(raw).div(Math.PI).mul(V3(STYLE.key)));
   }

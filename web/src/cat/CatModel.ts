@@ -1,14 +1,15 @@
 /** 猫 1 匹の描画。姿勢を骨へ書き、距離に応じて 毛(ストランド) / 毛の層 / 遠景 を切り替える。素材と材質はできるだけ共有する。 */
 import { Bone, Color, Frustum, Group, InstancedBufferGeometry, Matrix4, Mesh, PerspectiveCamera, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type Material, type Object3D, type Scene } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { loadAssets, loadBody, loadFur, type BodyAssets, type CatAssets, type SkeletonFile } from './CatAssets';
-import { COATS, DEFAULT_LOOK, LOD_PIXELS, ORDER, PAINT_EYE, PAINT_HEAD, TIERS, dilate, strandCount } from './CatConfig';
+import { halves, loadAssets, loadBody, loadFur, type BodyAssets, type CatAssets, type SkeletonFile } from './CatAssets';
+import { COATS, DEFAULT_LOOK, LOD_PIXELS, ORDER, TIERS, dilate, strandCount } from './CatConfig';
 import { CatFur, type FurLevel, type FurState } from './CatFur';
 import { skinFor, skinned, small, warm } from './CatGeometry';
 import { CatLite } from './CatLite';
 import { CoatBake, EyeFrame, LookUniforms, bodyMaterial, eyeMaterial, partsMaterial, shellMaterial, type PerCat } from './CatMaterials';
 import type { CatPaint, PaintHost } from './CatPaint';
-import type { CatLook, CatModelApi, Pose, Quality, Style } from './types';
+import { clamp } from './CatMath';
+import type { CatLook, CatModelApi, Drawn, Pose, Quality, Style } from './types';
 
 /** 骨の行列は applyPose がまとめて作る。cat の座標なので、描画のたびの更新は要らない */
 class CatSkeleton extends Skeleton { override update(): void {} }
@@ -43,7 +44,7 @@ type PaintKit = BodyAssets & { kit: 'paint'; create: (host: PaintHost) => CatPai
 /** 写実の版が描く物 */
 type Meshes = Record<'near' | 'far' | 'shells' | 'parts', SkinnedMesh> & { eye: Mesh };
 interface Fix { slot: number; bones: { bone: number; axis: Vector3; full: number }[]; total: number; power: number; fall: number; rise: number; product: boolean }
-const DEG = 180 / Math.PI, clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const DEG = 180 / Math.PI;
 
 export class CatModel implements CatModelApi {
   readonly group = new Group();
@@ -100,9 +101,8 @@ export class CatModel implements CatModelApi {
   private light: DirectionalLight | null = null;
   private baked = false;
   /** 絵画調と軽量版の猫。初めて選んだときに作る。other は、いま描いているほう（null は写実） */
-  private paint: CatPaint | null = null;
-  private lite: CatLite | null = null;
-  private other: CatPaint | CatLite | null = null;
+  private readonly drawn: Partial<Record<Style, Drawn>> = {};
+  private other: Drawn | null = null;
   private readonly preparing: Partial<Record<Style, Promise<void>>> = {};
   /** 用意が済んで、すぐに描ける画風。写実は、網目があっても材質の用意が終わるまで入れない（途中で見せると、目やひげが欠ける） */
   private readonly ready = new Set<Style>();
@@ -114,10 +114,7 @@ export class CatModel implements CatModelApi {
   /** style: 始めの画風。軽量版で始めるなら軽量版の素材だけを読む。絵画調で始めるなら、写実の毛の素材は、写実に替えたときまで読まない */
   static async load(base: string, renderer: WebGPURenderer, onProgress?: (ratio: number) => void, style: Style = 'real', quality: Quality = 'ultra'): Promise<CatModel> {
     if (style === 'paint') {
-      const progress = [0, 0], tell = (i: number) => (r: number) => {
-        progress[i] = r;
-        onProgress?.((progress[0] + progress[1]) / 2);
-      };
+      const tell = halves(onProgress);
       const [body, { CatPaint, paint }] = await Promise.all([
         loadBody(base, tell(0)),
         import('./CatPaint').then(async ({ CatPaint, loadPaint }) => ({ CatPaint, paint: await loadPaint(base, tell(1)) })),
@@ -161,7 +158,7 @@ export class CatModel implements CatModelApi {
     this.perCat = { bake: null, skin: new Color(), furLength: 1, density: 1, fat: 0, shells: 1 };
     if (first.kit === 'lite' || first.kit === 'paint') {
       this.now.style = first.kit;
-      const other = first.kit === 'paint' ? (this.paint = first.create(this.host(first))) : (this.lite = new CatLite(this.host(first)));
+      const other = (this.drawn[first.kit] = first.kit === 'paint' ? first.create(this.host(first)) : new CatLite(this.host(first)));
       this.group.add(other.group);
     } else this.furnish(first);
     this.ready.add(this.now.style);
@@ -192,7 +189,7 @@ export class CatModel implements CatModelApi {
   get look(): Readonly<CatLook> { return this.now; }
 
   /** 毛の影を落とす主光。省くと、影つきでいちばん強い DirectionalLight を使う */
-  set keyLight(l: DirectionalLight | null) { this.light = l; this.fur?.setLight(l); if (this.paint) this.paint.keyLight = l; }
+  set keyLight(l: DirectionalLight | null) { this.light = l; this.fur?.setLight(l); for (const d of Object.values(this.drawn)) d.setLight?.(l); }
   get keyLight(): DirectionalLight | null { return this.light; }
 
   // ---------------------------------------------------------------- 姿勢
@@ -234,7 +231,7 @@ export class CatModel implements CatModelApi {
     this.placeEyes();
   }
 
-  private openPupils(): void { this.look_.pupil.value = clamp01(dilate(this.now, this.weights[this.slot.get('pupil_dilate')!])); }
+  private openPupils(): void { this.look_.pupil.value = clamp(dilate(this.now, this.weights[this.slot.get('pupil_dilate')!])); }
 
   /** 骨の角度 → 補正シェイプ（scripts/cordef.py と同じ式） */
   private correct(): void {
@@ -245,10 +242,10 @@ export class CatModel implements CatModelApi {
         let deg = 2 * Math.atan2(r.x * axis.x + r.y * axis.y + r.z * axis.z, r.w) * DEG;
         if (deg > 180) deg -= 360; else if (deg <= -180) deg += 360;
         sum += deg * Math.sign(full);
-        product *= clamp01(deg / full);
+        product *= clamp(deg / full);
       }
       const x = sum / f.total;
-      this.weights[f.slot] = f.product ? product : f.rise ? clamp01((x - f.rise) / (1 - f.rise)) : clamp01(x) ** f.power * (f.fall ? 1 - clamp01((x - 1) / (f.fall - 1)) : 1);
+      this.weights[f.slot] = f.product ? product : f.rise ? clamp((x - f.rise) / (1 - f.rise)) : clamp(x) ** f.power * (f.fall ? 1 - clamp((x - 1) / (f.fall - 1)) : 1);
     }
   }
 
@@ -270,7 +267,7 @@ export class CatModel implements CatModelApi {
     const repaint = before !== next.coat || pattern !== next.pattern;
     // 長毛の種類を選んだら、毛の長さも合わせる（同時に指定があれば、それを使う）
     if (look.coat && look.coat !== before && look.furLength === undefined) next.furLength = coat.furLength ?? 1;
-    const ready = this.ready.has(next.style), other = !ready ? this.other : next.style === 'real' ? null : this[next.style], paint = other !== null && other === this.paint;
+    const ready = this.ready.has(next.style), other = ready ? (this.drawn[next.style] ?? null) : this.other;
     if (!ready) this.prepare(next.style).catch((e: unknown) => console.error(e));
     this.look_.set(next);
     this.openPupils();                                                                          // 一時停止中でも、変えた大きさがすぐ見える
@@ -285,24 +282,25 @@ export class CatModel implements CatModelApi {
     this.furState.eyeGrow = 0.2 * k;
     this.scale = 1 - 0.45 * k;
     // 画風を準備している間にも毛色を変えられる。切り替え先の塗りは最新の値に合わせる。
-    this.paint?.setLook(next, this.perCat.furLength, this.perCat.fat, this.furState.eyeGrow, repaint || (other !== this.other && paint));
-    this.lite?.setLook(next, this.perCat.furLength, this.perCat.fat, repaint || (other !== this.other && other === this.lite));
+    for (const d of Object.values(this.drawn)) this.dress(d, repaint || (d === other && d !== this.other));
     if (other !== this.other) this.swap(other);
     this.info.bones.forEach(({ name }, i) => {
       const is = (re: RegExp) => re.test(name), limb = is(/^(upperarm|forearm|thigh|calf)/), paw = is(/^(hand|finger|foot|toe)/);
-      this.grow[i] = name === 'head' ? (1 + 0.34 * k) * (paint ? PAINT_HEAD : 1) : is(/^ear_01/) ? 1 + 0.1 * k : paint && is(/^(eye|lid_up|lid_lo)_[lr]$/) ? PAINT_EYE : 1;
+      this.grow[i] = name === 'head' ? (1 + 0.34 * k) * (other?.headSize ?? 1) : is(/^ear_01/) ? 1 + 0.1 * k : is(/^(eye|lid_up|lid_lo)_[lr]$/) ? (other?.eyeSize ?? 1) : 1;
       this.reach[i] = is(/^tail_0[2-9]/) ? 1 - 0.3 * k : 1;
       const wide = limb ? 1 + 0.07 * b + 0.1 * k : paw ? 1 + 0.03 * b + 0.12 * k : is(/^neck/) ? 1 + 0.05 * b : 1;
       this.girth.set(limb || paw ? [wide, 1, wide] : is(/^tail/) ? [1 + 0.05 * b, 1 + 0.05 * b, 1 - 0.3 * k] : [wide, wide, 1], i * 3);
     });
   }
 
+  private dress(d: Drawn, repaint?: boolean): void { d.setLook(this.now, this.perCat.furLength, this.perCat.fat, this.furState.eyeGrow, repaint); }
+
   /** その画風の素材と材質を用意し、setLook で選んだ画風で描き始められたら返す。待つ間も、今の画風で動き続ける */
   async prepare(style: Style, onProgress?: (ratio: number) => void): Promise<void> {
     if (!this.ready.has(style))
       await (this.preparing[style] ??= this.make(style, onProgress)).catch((e: unknown) => {
         delete this.preparing[style];
-        if (this.now.style === style) this.now.style = !this.other ? 'real' : this.other === this.paint ? 'paint' : 'lite';                // 待つ間に別の画風を選んでいたら、そちらを残す
+        if (this.now.style === style) this.now.style = this.other?.style ?? 'real';                // 待つ間に別の画風を選んでいたら、そちらを残す
         if (!this.other) void this.addHairs();
         throw e;
       });
@@ -313,19 +311,7 @@ export class CatModel implements CatModelApi {
   private async make(style: Style, onProgress?: (ratio: number) => void): Promise<void> {
     const scene = this.scene() as Scene, tell = (from: number, to: number) => (r: number) => onProgress?.(from + (to - from) * r);
     if (!this.light) this.findLight();
-    if (style === 'lite') {
-      const assets = await loadAssets(this.base, tell(0, 0.9), 'lite');
-      if (this.gone) return;
-      const lite = new CatLite(this.host(assets));
-      lite.setLook(this.now, this.perCat.furLength, this.perCat.fat);
-      if (scene.isScene) await lite.compile(this.renderer, scene);
-      if (this.gone) return lite.dispose();
-      lite.group.visible = false;
-      this.group.add(lite.group);
-      this.lite = lite;
-    } else if (style === 'paint') {
-      await this.makePaint(scene, tell(0, 0.9));
-    } else {
+    if (style === 'real') {
       const full = this.gpu && TIERS[this.quality].fur === 'strands';
       const assets = await loadAssets(this.base, tell(0, 0.9), full ? 'full' : 'bald');
       if (this.gone) return;
@@ -334,31 +320,35 @@ export class CatModel implements CatModelApi {
         this.bake!.render(this.renderer);
         await warm(this.renderer, this.group, Object.values(this.meshes!), scene);
       }
+    } else {
+      const create = await (style === 'paint' ? this.loadPaint(tell(0, 0.9)) : loadAssets(this.base, tell(0, 0.9), 'lite').then((assets) => () => new CatLite(this.host(assets))));
+      if (this.gone) return;
+      const other: Drawn = create();
+      other.setLight?.(this.light);
+      this.dress(other);
+      if (scene.isScene) await other.compile(this.renderer, scene);
+      if (this.gone) return other.dispose();
+      other.group.visible = false;
+      this.group.add(other.group);
+      this.drawn[style] = other;
     }
     this.ready.add(style);
     onProgress?.(1);
   }
-  private async makePaint(scene: Scene, onProgress: (ratio: number) => void): Promise<void> {
+  private async loadPaint(onProgress: (ratio: number) => void): Promise<() => Drawn> {
     const { CatPaint, loadPaint } = await import('./CatPaint');
-    const [body, assets] = await Promise.all([this.assets ?? loadBody(this.base), loadPaint(this.base, onProgress)]);
-    if (this.gone) return;
-    const paint = new CatPaint(this.host(body), assets);
-    paint.keyLight = this.light;
-    paint.setLook(this.now, this.perCat.furLength, this.perCat.fat, this.furState.eyeGrow);
-    if (scene.isScene) await paint.compile(this.renderer, scene);
-    if (this.gone) return paint.dispose();
-    paint.group.visible = false;
-    this.group.add(paint.group);
-    this.paint = paint;
+    const [body, paint] = await Promise.all([this.assets ?? loadBody(this.base), loadPaint(this.base, onProgress)]);
+    return () => new CatPaint(this.host(body), paint);
   }
   /** 描く網目を、写実（null）・絵画調・軽量版の間で入れ替える */
-  private swap(to: CatPaint | CatLite | null): void {
+  private swap(to: Drawn | null): void {
     if (this.other) this.other.group.visible = false;
     this.other = to;
     if (to) {
       for (const o of [...Object.values(this.meshes ?? {}), ...(this.fur ? [this.fur.body, this.fur.hair] : [])]) o.visible = false;
       to.group.visible = true;
-      to.show(Math.max(this.tier, 0));
+      const tier = Math.max(this.tier, 0);
+      to.show(tier, tier);
     } else {
       const tier = Math.max(this.tier, this.strands ? 0 : 2);
       this.meshes!.eye.visible = true;
@@ -395,7 +385,7 @@ export class CatModel implements CatModelApi {
     const tall = (perMetre / d) * 0.33 * this.scale, cap = ORDER.indexOf(this.quality), ease = (i: number) => (this.tier > i ? 1.15 : 1);
     let lod = 0;
     LOD_PIXELS.forEach((px, i) => { if (tall < px * ease(i)) lod = i + 1; });
-    if (this.other) { this.tier = Math.max(lod, cap); return this.other.show(this.other === this.lite ? lod : this.tier); }
+    if (this.other) { this.tier = Math.max(lod, cap); return this.other.show(this.tier, lod); }
     this.show(Math.max(lod, cap, this.strands ? 0 : 2));
     const t = TIERS[ORDER[Math.min(this.tier, 1)]];
     if (!this.fur || !this.seen || (!this.fur.hair.visible && this.tier >= 2)) return;
@@ -405,7 +395,7 @@ export class CatModel implements CatModelApi {
     l.strands = strandCount(full * share, all);
     l.drawn = t.drawn * share * this.now.furDensity;
     l.width = Math.pow(all / l.strands, 0.92) * Math.pow(this.now.furDensity, 0.92);
-    l.soft = Math.min(0.9, 0.6 + 0.2 * Math.log2(all / l.strands) + 0.2 * clamp01(1 - (2 * hair) / t.minPixels));                            // 1 本が画素より細いほど、束の色へ寄せる
+    l.soft = Math.min(0.9, 0.6 + 0.2 * Math.log2(all / l.strands) + 0.2 * clamp(1 - (2 * hair) / t.minPixels));                            // 1 本が画素より細いほど、束の色へ寄せる
     this.fur.look(this.m.multiply(g.matrixWorld), this.v.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.w4.copy(g.matrixWorld).invert()));
     l.segments = t.segments; l.minPixels = t.minPixels; l.shadow = t.shadow;
     this.fur.setLevel(l);
@@ -497,9 +487,8 @@ export class CatModel implements CatModelApi {
     for (const o of [...this.group.children]) { o.removeFromParent(); o.userData = {}; }
     this.fur?.dispose();
     this.fur = null;
-    this.paint?.dispose();
-    this.lite?.dispose();
-    this.paint = this.lite = this.other = null;
+    for (const style of Object.keys(this.drawn) as Style[]) { this.drawn[style]!.dispose(); delete this.drawn[style]; }
+    this.other = null;
     this.bake?.dispose();
     this.skins.dispose();
     this.skeleton.dispose();

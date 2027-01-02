@@ -35,6 +35,17 @@ export async function open(url, { width = 480, height = 360, dpr = 1, query = ''
   return { browser, page, log };
 }
 
+/** サーバーの用意からビューワーを開くまで。at はサーバーの場所（省けば server の既定）。close は、GPU の資源・ブラウザー・立てたサーバーをまとめて片付ける */
+export async function visit(at, options) {
+  const { url, close: stop } = await server(at), view = await open(url, options);
+  const close = async () => {
+    await view.page.evaluate(() => window.kiji?.dispose()).catch(() => {});
+    await view.browser.close();
+    await stop();
+  };
+  return { ...view, close };
+}
+
 /** --name 値 と、それ以外に分ける */
 export function options(argv) {
   const named = {}, rest = [];

@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { SCALE } from '../src/cat/CatSkeleton.ts';
 import { HIGH, PLATFORMS } from '../src/viewer/Solids.ts';
 import { Lab, StageWorld } from './lab.ts';
+import { bend, lehmer } from './rig.ts';
 
 const DEG = 180 / Math.PI,
   /** 家具の前の、跳ぶ位置 (m) */ FRONT = 2.3,
@@ -42,7 +43,7 @@ function play(name: string, x: number, z: number, yaw: number, hold: number, sec
     b = new Vector3(),
     q = new Quaternion(),
     crest = ['_l', '_r'].map((s, i) => new Vector3(i ? -0.032 : 0.032, 0.04, 0.408).sub(H[id['thigh' + s]])),
-    angle = (i: string, j: string, k: string) => a.subVectors(P[id[i]], P[id[j]]).angleTo(b.subVectors(P[id[k]], P[id[j]])) * DEG,
+    angle = (i: string, j: string, k: string) => bend(P[id[i]], P[id[j]], P[id[k]]),
     trunk = ['pelvis', 'chest', 'head'].map((n) => ({ i: id[n], n, p: new Vector3(), v: new Vector3(), q: new Quaternion(), k: 0 })),
     spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'chest'].map((n) => id[n]),
     r: Report = { log: [], apex: 0, air: [], joints: { elbow: [180, 0], knee: [180, 0], hock: [180, 0], hip: [180, 0] }, bend: { side: 0, nod: 0 }, kick: 0, land: 0, grab: 0, jerk: 0, jerkAt: '', spin: 0, spinAt: '', end: [0, 0, 0] };
@@ -78,7 +79,7 @@ function play(name: string, x: number, z: number, yaw: number, hold: number, sec
     for (const o of trunk) {
       const v = a.subVectors(P[o.i], o.p).multiplyScalar(120 * SCALE),
         d = v.distanceTo(o.v),
-        w = 2 * Math.acos(Math.min(1, Math.abs(o.q.dot(Q[o.i])))) * DEG * 120;
+        w = o.q.angleTo(Q[o.i]) * DEG * 120;
       if (o.k++ > 1) {
         if (d > worst) [worst, who] = [d, o.n];
         if (w > r.spin) [r.spin, r.spinAt] = [w, `${o.n} ${tag}`];
@@ -432,8 +433,7 @@ test('座っていても寝ていても、押せば溜めて跳べる', () => {
 
 test('家具の間ででたらめに溜めて跳んでも、姿勢が壊れず、壁や棚に埋まらず、止まってしまわない', () => {
   const wild = new Lab(new StageWorld(), { skin: 11 });
-  let s = 11;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647,
+  const r = lehmer(11),
     seen = new Map<string, number>(),
     deep = { value: 0, at: '' };
   let stuck = 0,
@@ -472,7 +472,7 @@ test('家具の間ででたらめに溜めて跳んでも、姿勢が壊れず�
 
 test('子猫の大きさでも、体に合った高さへ乗る', () => {
   const small = new Lab(new StageWorld(), { skin: 5 });
-  (small.model as { scale?: number }).scale = 0.55;
+  small.model.scale = 0.55;
   small.place(1.2, -0.55, 80);
   small.run(0.4);
   small.cat.charge(true);

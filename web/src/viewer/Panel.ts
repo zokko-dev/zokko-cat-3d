@@ -42,7 +42,6 @@ export class Panel {
   private tail: Emotion | 'auto' = 'auto';
   private frames = 0;
   private since = 0;
-  private fps = 0;
 
   constructor(private readonly root: HTMLElement, private readonly v: CatViewer) {
     this.build();
@@ -108,12 +107,10 @@ export class Panel {
   private button(text: string, act: () => void): HTMLButtonElement {
     return el('button', { type: 'button', onclick: act }, text);
   }
-  private select<K extends string>(label: string, options: Record<K, string>, get: () => K, set: (v: K) => void, able = true): HTMLElement {
-    const s = el('select', { ariaLabel: label, disabled: !able, onchange: () => { set(s.value as K); this.refresh(); } }, ...Object.entries(options).map(([value, t]) => el('option', { value }, t as string)));
+  private select<K extends string>(label: string, options: Record<K, string>, get: () => K, set: (v: K) => void): HTMLElement {
+    const s = el('select', { ariaLabel: label, onchange: () => { set(s.value as K); this.refresh(); } }, ...Object.entries(options).map(([value, t]) => el('option', { value }, t as string)));
     this.sync.push(() => (s.value = get()));
-    const row = el('label', { className: 'row' }, label, s);
-    if (!able) row.ariaDisabled = 'true';
-    return row;
+    return el('label', { className: 'row' }, label, s);
   }
   private slider(label: string, [min, max, step]: [number, number, number], get: () => number, set: (v: number) => void, text = (v: number) => v.toFixed(2), able = () => true): HTMLElement {
     const out = el('output'), s = el('input', { type: 'range', ariaLabel: label, min: `${min}`, max: `${max}`, step: `${step}`, oninput: () => { set(+s.value); out.value = text(+s.value); } });
@@ -203,9 +200,9 @@ export class Panel {
     return this.section(t.motion, true,
       this.select(t.action, t.actions, action, (a) => v.cat.play(a)),
       this.slider(t.speed, [0.1, 2, 0.05], () => d.timeScale, (s) => (d.timeScale = s)),
-      this.select(t.tail, { auto: t.tailAuto, ...t.emotions }, () => this.tail, (x) => { this.tail = x; v.cat.setTail?.(x === 'auto' ? null : x); }, !!v.cat.setTail),
+      this.select(t.tail, { auto: t.tailAuto, ...t.emotions }, () => this.tail, (x) => { this.tail = x; v.cat.setTail(x === 'auto' ? null : x); }),
       this.select(t.emotion, t.emotions, () => d.emotion, (e) => v.cat.setEmotion(e)),
-      el('div', { className: 'steps' }, this.button(t.reset, () => v.cat.place?.(0, 0, 0, 0))),
+      el('div', { className: 'steps' }, this.button(t.reset, () => v.cat.place(0, 0, 0, 0))),
     );
   }
 
@@ -274,7 +271,7 @@ export class Panel {
     const now = performance.now();
     this.frames++;
     if (now - this.since < 250) return;
-    this.fps = (this.frames * 1000) / (now - this.since);
+    const fps = (this.frames * 1000) / (now - this.since);
     this.frames = 0;
     this.since = now;
     // 猫が自分で変えた物（動作・瞳孔・感情）も映す。触っている最中の欄は書き換えない
@@ -283,7 +280,7 @@ export class Panel {
     const { v } = this, d = v.cat.debug, m = v.cat.model.stats(), r = v.renderer.info.render, n = (x: number) => x.toLocaleString(lang), w = t.stats;
     this.numbers.classList.toggle('pale', PALE.includes(v.settings.time));
     this.numbers.textContent = [
-      `${this.fps.toFixed(0)} fps   ${v.frameMs.toFixed(1)} ms   CPU ${v.cpuMs.toFixed(1)} ms   ${v.backend}`,
+      `${fps.toFixed(0)} fps   ${v.frameMs.toFixed(1)} ms   CPU ${v.cpuMs.toFixed(1)} ms   ${v.backend}`,
       `Draw Call ${n(r.drawCalls)}   ${w.triangles} ${n(r.triangles)}`,
       `${w.strands} ${n(m.strands)}   LOD ${m.lod}   ${w.ratio} ${v.renderer.getPixelRatio().toFixed(2)}`,
       `${d.action} / ${d.gait}   ${d.speed.toFixed(2)} m/s   ${w.phase} ${d.phase.toFixed(2)}   ${w.pupil} ${d.pupil.toFixed(2)}   ${t.emotions[d.emotion]}`,

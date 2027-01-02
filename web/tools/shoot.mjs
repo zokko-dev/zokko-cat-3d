@@ -6,7 +6,7 @@
 //   使える項目は src/viewer/CatViewer.ts の apply を参照。既定は置き物なし・画面の部品なし・画質 high。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { open, options, server, sheet } from './browser.mjs';
+import { options, sheet, visit } from './browser.mjs';
 
 const { named, rest } = options(process.argv.slice(2));
 const [out, ...scenes] = rest;
@@ -34,10 +34,10 @@ const shots = scenes.flatMap((scene) => {
   }, [base]);
 });
 
-const start = performance.now(), { url, close } = await server(named.url);
+const start = performance.now();
 // 始めの値。場面ごとに毎回すべて指定するので、前の場面の設定は残らない
 const base = { style: 'real', props: '0', quality: 'high', coat: 'kijishiro', pattern: '1', density: '1', build: '.5', kitten: '0', eye: 'amber', pupil: 'auto', pupilbase: '0.45', emotion: 'calm', time: 'studio', light: 'soft', turn: '0', bright: '1', debug: '', view: 'whole', clip: 'Idle', ...Object.fromEntries(new URLSearchParams(named.base ?? '')) };
-const { browser, page, log } = await open(url, { width, height, query: `ui=0&t=0&quality=${shots[0].get('quality') ?? base.quality}${base.gl ? '&gl=1' : ''}` });
+const { browser, page, log, close } = await visit(named.url, { width, height, query: `ui=0&t=0&quality=${shots[0].get('quality') ?? base.quality}${base.gl ? '&gl=1' : ''}` });
 const ready = performance.now(), images = [];
 if (named.each) mkdirSync(named.each, { recursive: true });
 for (const [i, shot] of shots.entries()) {
@@ -54,5 +54,4 @@ mkdirSync(dirname(resolve(out)), { recursive: true });
 await sheet(browser, images, out, width, named.cols);
 console.log(`${out}  ${images.length} 枚  用意 ${((ready - start) / 1000).toFixed(1)} 秒  撮影 ${((performance.now() - ready) / 1000).toFixed(1)} 秒`);
 if (log.length) console.log([...new Set(log)].slice(0, 12).join('\n'));
-await browser.close();
 await close();

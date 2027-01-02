@@ -1,7 +1,8 @@
 /** 行動：動作の一覧と、何もしていないときに次の仕草を選ぶ仕組み。性格・気分・疲れ・直前にしたことで確率を変え、間隔をそろえない。 */
 import type { Emotion, World } from './types.ts';
-import { type Act, HOLD, type Motion, type Stance } from './CatAnimation.ts';
-import { type Dice, TAU, clamp, lerp } from './CatMath.ts';
+import { type Act, type Motion, REST, type Stance } from './CatAnimation.ts';
+import { K, KS, type Ctl } from './CatSkeleton.ts';
+import { type Dice, TAU, clamp, lerp, smooth } from './CatMath.ts';
 
 const act = (name: string, stance: Stance, clips: string | string[], more: Partial<Act> = {}): Act => ({
   name,
@@ -14,12 +15,29 @@ const act = (name: string, stance: Stance, clips: string | string[], more: Parti
 });
 /** 振りかぶりきる時刻と、同じ手で続けるときに戻る区間（scripts/clips_paw.py の T1, T2, T3） */
 const SLAP = { pause: 0.35, again: [0.585, 0.805] } as const;
+/** 唇の開きはあごに連動する。鳴くときは口角をあまり引かず、舌先を前へ */
+const meow = (now: Ctl) => {
+  now[K.jaw] *= 11 / 14;
+  now[K.tong] *= 3;
+  for (const o of KS.lip) {
+    now[o] *= 0.08;
+    now[o + 1] *= 0.08;
+  }
+};
+/** 鼻を舐めるときは、先に口を開けておき、鼻をなでた舌先を引っ込めてから閉じる */
+const lick = (now: Ctl) => {
+  const reach = now[K.tong] / 0.038,
+    slide = smooth(0.15, 0.79, reach);
+  now[K.jaw] = 10 * smooth(0.04, 0.4, reach);
+  now[K.tong] = 0.038 * slide;
+  now[K.tcurl] *= smooth(0.63, 1, slide) / Math.max(0.1, reach);
+};
 /** クリップの動作。1 つの名前に候補がいくつかあるときは、あるものから選ぶ */
 export const ACTS: Act[] = [
   act('LookUp', 'stand', 'Look_Up', { tail: 0.4, over: true }),
   act('Sniff', 'stand', 'Sniff', { tail: 0.5 }),
-  act('LickNose', 'stand', 'Lick_Nose', { life: 0.5, tail: 1, over: 'always' }),
-  act('Meow', 'stand', 'Meow', { life: 0.4, tail: 0.8, over: 'always' }),
+  act('LickNose', 'stand', 'Lick_Nose', { life: 0.5, tail: 1, over: 'always', lick: true, shape: lick }),
+  act('Meow', 'stand', 'Meow', { life: 0.4, tail: 0.8, over: 'always', shape: meow }),
   act('Hiss', 'stand', 'Hiss', { life: 0, puff: 1 }),
   act('Startle', 'stand', 'Startle', { life: 0, blend: 0.09, puff: 1 }),
   act('Stretch', 'stand', 'Stretch'),
@@ -30,10 +48,22 @@ export const ACTS: Act[] = [
   act('Crouch', 'stand', 'Crouch', { secs: [2, 5], blend: 0.5 }),
   act('Knead', 'stand', 'Knead', { secs: [5, 12], blend: 0.6, tail: 0.5 }),
   act('ScratchFloor', 'stand', 'Scratch_Floor', { secs: [2.5, 5], blend: 0.5 }),
-  act('Eat', 'stand', ['Eat_Start', 'Eat', 'Eat_End'], { secs: [7, 24], whole: true, tail: 0.15 }),
-  act('Drink', 'stand', ['Drink_Start', 'Drink', 'Drink_End'], { secs: [6, 16], whole: true, tail: 0.15 }),
+  act('Eat', 'stand', ['Eat_Start', 'Eat', 'Eat_End'], {
+    secs: [7, 24],
+    whole: true,
+    tail: 0.15,
+    bowl: true,
+    after: (m) => void Object.assign(m, { hungry: 0, thirsty: clamp(m.thirsty + 0.3), urge: clamp(m.urge + 0.3) }),
+  }),
+  act('Drink', 'stand', ['Drink_Start', 'Drink', 'Drink_End'], {
+    secs: [6, 16],
+    whole: true,
+    tail: 0.15,
+    bowl: true,
+    after: (m) => void Object.assign(m, { thirsty: 0, urge: clamp(m.urge + 0.25) }),
+  }),
   act('Dig', 'stand', 'Dig', { secs: [3, 8], whole: true, blend: 0.4 }),
-  act('Toilet', 'stand', ['Toilet_Down', 'Toilet', 'Toilet_Up'], { secs: [9, 20], whole: true, blend: 0.4, taut: 5 }),
+  act('Toilet', 'stand', ['Toilet_Down', 'Toilet', 'Toilet_Up'], { secs: [9, 20], whole: true, blend: 0.4, taut: 5, after: (m) => void (m.urge = 0) }),
   act('Cover', 'stand', 'Cover', { secs: [4, 10], whole: true, blend: 0.4 }),
   act('Rub', 'stand', 'Rub_Cheek_L', { life: 0.1 }),
   act('Rub', 'stand', 'Rub_Cheek_R', { life: 0.1 }),
@@ -48,11 +78,11 @@ export const ACTS: Act[] = [
     lock: true,
     climb: (i) => [{}, { secs: 2.1, speed: 0.243 }, { secs: 1.6 }, { secs: (2.1 * 0.243) / 0.194, speed: -0.194 }, {}][i],
   }),
-  act('Groom', 'sit', 'Groom_Paw'),
-  act('Groom', 'sit', 'Groom_Body'),
-  act('Groom', 'sit', 'Groom_Leg'),
-  act('WashFace', 'sit', 'Wash_Face'),
-  act('WashFace', 'sit', 'Groom_Paw'),
+  act('Groom', 'sit', 'Groom_Paw', { wash: true }),
+  act('Groom', 'sit', 'Groom_Body', { wash: true }),
+  act('Groom', 'sit', 'Groom_Leg', { wash: true }),
+  act('WashFace', 'sit', 'Wash_Face', { wash: true }),
+  act('WashFace', 'sit', 'Groom_Paw', { wash: true }),
   act('ScratchEar', 'sit', 'Scratch_Ear', { life: 0 }),
   act('Yawn', 'sit', 'Yawn', { life: 0 }),
   act('BlinkSlow', 'sit', 'Blink_Slow', { life: 0.2 }),
@@ -75,8 +105,8 @@ export const STANCES: Record<string, Stance> = { Idle: 'stand', Stand: 'stand', 
 const key = (n: string) => n.replace(/_/g, '').toLowerCase();
 export const stanceOf = (n: string): Stance | undefined => Object.entries(STANCES).find(([k]) => key(k) === key(n))?.[1];
 
-/** 仕草の選びやすさ。[重み, 忘れるまでの秒数]。x は 0-1 の状態 */
-interface Mind {
+/** 気持ちと体の欲求。0-1 */
+export interface Mind {
   tired: number;
   dirty: number;
   bored: number;
@@ -86,8 +116,10 @@ interface Mind {
   urge: number;
   mood: Emotion;
 }
+const FRESH: Readonly<Mind> = { tired: 0.25, dirty: 0.4, bored: 0, hungry: 0.45, thirsty: 0.4, urge: 0.2, mood: 'calm' };
 type Weigh = (m: Mind) => number;
 const up = (e: Emotion, m: Mind, k: number) => (m.mood === e ? k : 1);
+/** 仕草の選びやすさ。[名前, 重み, 忘れるまでの秒数] */
 const GESTURES: Record<Stance, [string, Weigh, number][]> = {
   stand: [
     ['LookAround', (m) => 1.1 * up('alert', m, 2.4) * up('curious', m, 2), 20],
@@ -154,8 +186,8 @@ const PAUSE: Record<Stance, number> = { stand: 5, sit: 7, lie: 9, loaf: 14, curl
 /** 毛づくろいは、手・顔・脇腹・脚と、短い間をはさんでひとしきり続ける */
 const WASH = ['Groom', 'Groom', 'WashFace'];
 
-/** 間を置かずに続ける用事：穴の上へ進んでしゃがむ、向き直って砂をかける */
-const SOON: Record<string, true> = { squat: true, bury: true };
+/** 次にすること：動作か姿勢の名前、または手順そのもの。soon なら、間を置かずに始める */
+export type Step = string | { run: () => void; soon?: boolean };
 
 /** クリップではなく、舵や視線で行う仕草 */
 const OWN = new Set(['wander', 'visit', 'LookAround']);
@@ -163,8 +195,8 @@ const OWN = new Set(['wander', 'visit', 'LookAround']);
 export const PLACE: Record<string, World['spots'][number]['kind']> = { Eat: 'food', Drink: 'water', Toilet: 'toilet', Rub: 'scratch' };
 
 export class Mindset {
-  readonly mind: Mind = { tired: 0.25, dirty: 0.4, bored: 0, hungry: 0.45, thirsty: 0.4, urge: 0.2, mood: 'calm' };
-  /** 性格。0-1 */ readonly nature = { lazy: 0.5, clean: 0.6, curious: 0.6 };
+  readonly mind: Mind = { ...FRESH };
+  /** 性格。0-1 */ readonly nature = { lazy: 0.5, clean: 0.6 };
   private clock = 0;
   private next = 4;
   private seen = new Map<string, number>();
@@ -176,7 +208,7 @@ export class Mindset {
   private was: Stance = 'stand';
   /** 毛づくろいをひとしきり続ける終わりの時刻 */ private bout = 0;
   /** 決めた順に続ける用事（跳び乗ったあと、嗅いで座って見回す、など） */
-  private plan: string[] = [];
+  private plan: Step[] = [];
   private idle = true;
   constructor(
     private dice: Dice,
@@ -184,7 +216,7 @@ export class Mindset {
     /** その種類の場所が、歩いて行ける所にあるか */ private near: (kind: World['spots'][number]['kind']) => boolean = () => false,
   ) {}
   reset() {
-    Object.assign(this.mind, { tired: 0.25, dirty: 0.4, bored: 0, hungry: 0.45, thirsty: 0.4, urge: 0.2 });
+    Object.assign(this.mind, FRESH);
     this.clock = 0;
     this.next = 4;
     this.seen.clear();
@@ -193,10 +225,9 @@ export class Mindset {
     this.stance = this.was = 'stand';
     this.plan.length = 0;
     this.idle = true;
-    this.mind.mood = 'calm';
   }
   /** このあと続ける用事を決める */
-  then(...steps: string[]) {
+  then(...steps: Step[]) {
     this.plan = steps;
   }
   /** 名前に合う動作を 1 つ選ぶ。同じ名前の候補は、前と違うものを選びやすい */
@@ -221,11 +252,8 @@ export class Mindset {
   did(a: Act) {
     this.seen.set(a.name, this.clock);
     this.seen.set(a.clips[0], this.clock);
-    const m = this.mind;
-    if (a.name === 'Eat') [m.hungry, m.thirsty, m.urge] = [0, clamp(m.thirsty + 0.3), clamp(m.urge + 0.3)];
-    if (a.name === 'Drink') [m.thirsty, m.urge] = [0, clamp(m.urge + 0.25)];
-    if (a.name === 'Toilet') m.urge = 0;
-    if (a.stance === 'sit' && /Groom|Wash/.test(a.name)) {
+    a.after?.(this.mind);
+    if (a.wash) {
       if (this.clock > this.bout) this.bout = this.clock + this.dice.range(18, 80);
       this.mind.dirty = clamp(this.mind.dirty - 0.09);
     }
@@ -237,10 +265,10 @@ export class Mindset {
       calm = m.mood === 'alert' || m.mood === 'curious' || m.mood === 'hunting' ? 0.6 : 0.8 + 0.6 * m.tired;
     return clamp(PAUSE[stance] * calm * Math.exp(0.95 * n), 1.1, PAUSE[stance] * 7);
   }
-  /** 刻みごとの気持ちの移り変わり。仕草を始めるときだけ名前（動作か姿勢）を返す */
-  tick(h: number, stance: Stance, speed: number, free: boolean): string | null {
+  /** 刻みごとの気持ちの移り変わり。何かを始めるときだけ、それを返す */
+  tick(h: number, stance: Stance, speed: number, free: boolean): Step | null {
     const m = this.mind,
-      asleep = stance === 'curl' || stance === 'side',
+      { asleep } = REST[stance],
       { nature, dice } = this;
     this.clock += h;
     m.tired = clamp(m.tired + h * (asleep ? -1 / 170 : speed > 2 ? 1 / 90 : lerp(1 / 2400, 1 / 900, nature.lazy)));
@@ -260,8 +288,9 @@ export class Mindset {
     }
     // 間は、前の仕草が終わったときに決める
     if (!this.idle) {
+      const step = this.plan[0];
       this.idle = true;
-      this.next = Math.max(this.next, this.clock + (this.plan[0] in SOON ? dice.range(0.1, 0.4) : this.plan.length || this.clock < this.bout ? dice.range(0.35, 2.2) : this.pause(stance)));
+      this.next = Math.max(this.next, this.clock + (typeof step === 'object' && step.soon ? dice.range(0.1, 0.4) : this.plan.length || this.clock < this.bout ? dice.range(0.35, 2.2) : this.pause(stance)));
     }
     if (this.clock < this.next) return null;
     this.next = this.clock + this.pause(stance);
@@ -272,7 +301,7 @@ export class Mindset {
     const list = GESTURES[stance].map(([n, w, fade]) => {
         let k = w(m);
         // 姿勢は、しばらく落ち着いてから替える。いま替わったばかりの姿勢へは、すぐに戻らない
-        if (n in HOLD) k *= !settled || this.clock < this.pinned || (n === this.was && this.clock - this.since < 30) || (n !== 'stand' && !this.M.clips.has(HOLD[n as Stance])) ? 0 : 1;
+        if (n in REST) k *= !settled || this.clock < this.pinned || (n === this.was && this.clock - this.since < 30) || (n !== 'stand' && !this.M.clips.has(REST[n as Stance].clip)) ? 0 : 1;
         else {
           const ago = this.clock - (this.seen.get(n) ?? -999);
           k *= 1 - 0.95 * Math.exp(-ago / fade);

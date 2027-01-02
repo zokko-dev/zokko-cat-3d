@@ -278,7 +278,8 @@ export class Limb {
   readonly end = new Vector3();
   readonly upper = new Quaternion();
   readonly lower = new Quaternion();
-  constructor(A: Vector3, B: Vector3, C: Vector3) {
+  /** margin = 伸びきる手前で滑らかに頭打ちにする幅（長さに対する割合）。膝・肘が急に伸びて弾けるのを防ぐ */
+  constructor(A: Vector3, B: Vector3, C: Vector3, private readonly margin: number) {
     this.la = A.distanceTo(B);
     this.lb = B.distanceTo(C);
     this.dir = C.clone().sub(A).normalize();
@@ -288,8 +289,6 @@ export class Limb {
     hinge(this.B1, w.clone().normalize(), ax).conjugate();
     hinge(this.B2, C.clone().sub(B).normalize(), ax).conjugate();
   }
-  /** 伸びきる手前で滑らかに頭打ちにした長さ（膝・肘が急に伸びて弾けるのを防ぐ） */
-  static margin = 0.03;
   /** 膝・肘の曲がる向きが 1 刻みに回ってよい角度（度） */
   static swivel = 10;
   /** 体から見た曲がる向き：この刻みと、決まった前の刻み */
@@ -313,9 +312,10 @@ export class Limb {
   get tight() {
     return Math.sqrt(this.la ** 2 + this.lb ** 2 - 2 * this.la * this.lb * Math.cos(30 * RAD));
   }
+  /** 伸びきる手前で滑らかに頭打ちにした長さ */
   soft(d: number): number {
     const L = this.length,
-      w = Limb.margin * L,
+      w = this.margin * L,
       a = 0.9915 * L - w;
     return d <= a ? d : a + w * (1 - Math.exp(-(d - a) / w));
   }
@@ -385,8 +385,6 @@ const TAG = ['_l', '_r'] as const,
   LID_LO = 21;
 
 export class CatSolver {
-  /** 半目のとき、上まぶたの目尻側を先に下げる角度（度）。scripts/catpose.py と同じ値 */
-  static lidRoll = 15;
   /** 骨ごとの位置と、静止姿勢からの回転（作業空間） */
   readonly P: Vector3[];
   readonly Q: Quaternion[];
@@ -406,12 +404,16 @@ export class CatSolver {
   private off: Vector3[];
   private arm: Limb[];
   private leg: Limb[];
+  private limbs: Limb[];
+  /** 半目のとき、上まぶたの目尻側を先に下げる角度（度） */ private lidRoll: number;
   private soleF: Vector3[][];
   private soleH: Vector3[][];
   private lid: Vector3[];
   private eyeAx: Vector3[];
   private fur: [number, number][];
-  constructor(readonly rig: Rig) {
+  /** 既定の margin と lidRoll は scripts/catpose.py と同じ値 */
+  constructor(readonly rig: Rig, { margin = 0.03, lidRoll = 15 } = {}) {
+    this.lidRoll = lidRoll;
     const V = (a: number[]) => new Vector3(a[0], a[1], a[2]),
       side = (a: number[], s: number) => new Vector3(a[0] * SIGN[s], a[1], a[2]);
     this.H = rig.head.map(V);
@@ -421,11 +423,12 @@ export class CatSolver {
     rig.names.forEach((n, i) => (this.id[n] = i));
     this.off = this.H.map((h, i) => (rig.parent[i] < 0 ? h.clone() : h.clone().sub(this.H[rig.parent[i]])));
     const id = this.id,
-      limb = (a: string, b: string, c: string) => TAG.map((t) => new Limb(this.H[id[a + t]], this.H[id[b + t]], this.H[id[c + t]]));
+      limb = (a: string, b: string, c: string) => TAG.map((t) => new Limb(this.H[id[a + t]], this.H[id[b + t]], this.H[id[c + t]], margin));
     this.spine = new Chain([id.spine_01, id.spine_02, id.spine_03], id.chest, this.H);
     this.neck = new Chain([id.neck_01, id.neck_02], id.head, this.H);
     this.arm = limb('upperarm', 'forearm', 'hand');
     this.leg = limb('thigh', 'calf', 'foot');
+    this.limbs = [...this.arm, ...this.leg];
     this.tail = rig.names.flatMap((n, i) => (/^tail_\d+$/.test(n) ? [i] : []));
     this.tailLen = this.tail.map((b) => this.H[b].distanceTo(this.T[b]));
     this.soleF = [0, 1].map((s) => rig.sole_f.map((p) => side(p, s)));
@@ -447,7 +450,7 @@ export class CatSolver {
   private b: ReturnType<CatSolver['sideBones']>[];
   /** 刻みの終わりに 1 度だけ呼ぶ。置き直したときは still = false */
   commit(still = true) {
-    for (const l of [...this.arm, ...this.leg]) still ? l.commit() : l.forget();
+    for (const l of this.limbs) still ? l.commit() : l.forget();
   }
   private sideBones(t: string) {
     const g = (n: string) => this.id[n + t],
@@ -774,7 +777,7 @@ export class CatSolver {
     this.hang(b.lidUp);
     Q[b.lidUp]
       .copy(Rh)
-      .multiply(q[1].setFromAxisAngle(this.eyeAx[s], -G * CatSolver.lidRoll * 4 * bh * (1 - bh) * RAD))
+      .multiply(q[1].setFromAxisAngle(this.eyeAx[s], -G * this.lidRoll * 4 * bh * (1 - bh) * RAD))
       .multiply(q[2].setFromAxisAngle(this.lid[s], (LID_UP * bl + 0.62 * gz) * G * RAD));
     this.hang(b.lidLo);
     Q[b.lidLo].copy(Rh).multiply(q[1].setFromAxisAngle(this.lid[s], (-LID_LO * lo + 0.38 * gz) * G * RAD));

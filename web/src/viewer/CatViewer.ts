@@ -1,5 +1,6 @@
 /** 画面の本体。描画の用意・毎フレームの流れ・人の操作と猫のつなぎ・撮影と計測の入口。 */
 import * as THREE from 'three/webgpu';
+import { ease } from '../cat/CatMath';
 import type { CatApi, CatLook, CoatId, Emotion, Quality, Style } from '../cat/types';
 import { CatProxy } from './CatProxy';
 import { Debug, LAYERS } from './Debug';
@@ -31,6 +32,8 @@ export type CatFactory = (stage: Stage, renderer: THREE.WebGPURenderer) => Promi
 
 export class CatViewer {
   readonly settings: Settings = { quality: 'high', time: 'studio', light: 'soft', turn: 0, brightness: 1, props: true };
+  /** 猫の骨。名前で引く。猫を読むまでは空（orbit が始めに狙いを聞くので、先に用意する） */
+  private readonly bones = new Map<string, THREE.Bone>();
   readonly scene = new THREE.Scene();
   readonly light = new Light(this.scene);
   readonly stage = new Stage(this.scene, this.light);
@@ -139,6 +142,7 @@ export class CatViewer {
     this.applyLight();
     this.cat = await make(this.stage, this.renderer);
     this.ready.add((this.style_ = this.drawn = this.cat.model.look.style));
+    for (const b of this.cat.model.skeleton.bones) this.bones.set(b.name, b);
     this.scene.add(this.cat.model.group);
     this.cat.update(1 / 120);
     this.proxy = new CatProxy(this.cat.model.group, this.cat.model.skeleton);
@@ -197,7 +201,7 @@ export class CatViewer {
     this.advance(dt);
     this.orbit.update(dt);
     const revision = this.cat.model.visualVersion;
-    if (!this.cat.debug.paused || revision === undefined || this.marker.visible || this.aim.group.visible) this.pausedFrame.invalidate();
+    if (!this.cat.debug.paused || this.marker.visible || this.aim.group.visible) this.pausedFrame.invalidate();
     else if (!this.pausedFrame.needsDraw(this.orbit.camera, revision + this.debug.version)) return;
     this.draw(dt);
   }
@@ -206,7 +210,7 @@ export class CatViewer {
   private swat(on: boolean): void {
     const { cat } = this, held = this.pressed;
     this.pressed = on ? 0 : -1;
-    if (on && /Slap$/.test(cat.debug.action)) {
+    if (on && cat.slapping) {
       this.pressed = -1;
       cat.slap(true);
     } else if (!on && held >= 0) {
@@ -242,21 +246,21 @@ export class CatViewer {
   /** 猫がいじった置き物：掘った穴と、舐めた水面 */
   private meddle(dt: number): void {
     const { stage } = this, { clip } = this.cat.debug, h = stage.hole.value, step = dt * this.cat.debug.timeScale;
-    stage.fit((this.cat.model as { scale?: number }).scale ?? 1);
+    stage.fit(this.cat.model.scale);
     if (clip === 'Dig') h.z = Math.min(0.016, h.z + step * 0.005);
     else if (clip === 'Cover') h.z = Math.max(-0.003, h.z - step * 0.0042);
-    stage.ripple.value += ((clip === 'Drink' ? 1 : 0) - stage.ripple.value) * (1 - Math.exp(-step / 0.25));
+    stage.ripple.value += ((clip === 'Drink' ? 1 : 0) - stage.ripple.value) * ease(step, 0.25);
   }
 
   /** 溜めている間は、少し引いて狙う所のほうへ寄せる。溜めの姿勢が小さくなりすぎない所まで */
   private lean(dt: number): void {
     const a = this.hints ? this.cat.aim : null;
     if (a) this.there.set(a.x, a.y, a.z);
-    this.widen += ((a ? 1 : 0) - this.widen) * (1 - Math.exp(-dt / (a ? 0.25 : 0.5)));
+    this.widen += ((a ? 1 : 0) - this.widen) * ease(dt, a ? 0.25 : 0.5);
     if (this.widen < 1e-3) this.widen = 0;
     // 前足を頭より高く上げている間も、手先まで枠に収める
     const reach = Math.max(this.height('hand_l'), this.height('hand_r')) - this.height('head');
-    this.tall += (THREE.MathUtils.clamp(reach / 0.1, 0, 1) - this.tall) * (1 - Math.exp(-dt / 0.12));
+    this.tall += (THREE.MathUtils.clamp(reach / 0.1, 0, 1) - this.tall) * ease(dt, 0.12);
     this.orbit.room = 1 + 0.5 * this.widen + 0.24 * this.tall;
     this.aim.update(a, dt, this.orbit.camera);
   }
@@ -270,7 +274,7 @@ export class CatViewer {
     this.proxy.update(stage);
     stage.unveil(orbit.camera.position, held ? 0 : dt);
     cat.model.updateLod(orbit.camera, this.canvas.height);
-    if (held) cat.model.settle?.();
+    if (held) cat.model.settle();
     cat.model.updateVisual(held ? 0 : dt * cat.debug.timeScale, this.time);
     this.debug.update();
     if (this.markerAge < 0.9) {
@@ -324,7 +328,7 @@ export class CatViewer {
   // --- 猫 -------------------------------------------------------------------
 
   private bone(name: string): THREE.Bone | undefined {
-    return this.cat?.model.skeleton.getBoneByName(name);
+    return this.bones.get(name);
   }
   /** カメラの狙い */
   private watchPoint(id: FocusId, out: THREE.Vector3): void {
@@ -372,7 +376,6 @@ export class CatViewer {
     cat[c]();
   }
   look(change: Partial<CatLook>): void {
-    if (change.coat) this.cat.setCoat(change.coat);
     this.cat.model.setLook(change);
   }
 
@@ -390,10 +393,10 @@ export class CatViewer {
     this.aimRay(x, y);
     const place = !this.proxy.hit(this.ray.ray) && this.stage.pick(this.ray, this.spot);
     if (place) this.mark(this.spot);
-    this.lookAt(place ? { x: this.spot.x, y: this.spot.y + 0.03, z: this.spot.z } : { ...this.orbit.camera.position });
+    this.lookAt(place ? { x: this.spot.x, y: this.spot.y + 0.03, z: this.spot.z } : this.orbit.camera.position);
   }
   lookAt(p: { x: number; y: number; z: number }, seconds = 4): void {
-    this.cat.lookAt({ x: p.x, y: p.y, z: p.z });
+    this.cat.lookAt(p);
     this.lookLeft = seconds;
   }
   private mark(p: THREE.Vector3): void {
@@ -444,7 +447,7 @@ export class CatViewer {
       let live = true;                                                                              // 失敗したあとも残りの素材は届くので、終わってからの進み具合は捨てる
       this.onStyle?.(0, style);
       try {
-        await Promise.all([this.cat.model.prepare?.(style, (r) => live && this.onStyle?.(r, style)), style === 'paint' && (this.painting ??= this.makePaint().catch((e: unknown) => { this.painting = null; throw e; }))]);
+        await Promise.all([this.cat.model.prepare(style, (r) => live && this.onStyle?.(r, style)), style === 'paint' && (this.painting ??= this.makePaint().catch((e: unknown) => { this.painting = null; throw e; }))]);
         this.ready.add(style);
       } catch (e) {
         if (this.style_ === style) this.style_ = this.drawn;                                        // 待つ間に別の画風を選んでいたら、そちらを待つ
@@ -455,7 +458,7 @@ export class CatViewer {
       }
     } else if (style === 'real' && this.drawn !== 'real') {
       // 中・低から画質を上げて写実に戻した直後の撮影も、毛が届いてから始める。
-      await this.cat.model.prepare?.('real');
+      await this.cat.model.prepare('real');
     }
     // 待つ間にまた切り替えられていたら、最後に選んだほうに合わせる
     if (!this.ready.has(this.style_)) return;
@@ -539,11 +542,11 @@ export class CatViewer {
       if ([x, z, yaw].every(Number.isFinite)) {
         const floor = { y: 0, nx: 0, ny: 1, nz: 0, surface: 'floor' };
         this.stage.ground(x, z, Infinity, floor);
-        cat.place?.(x, floor.y, z, (yaw * Math.PI) / 180);
+        cat.place(x, floor.y, z, (yaw * Math.PI) / 180);
       }
     }
     if (q.has('emotion')) cat.setEmotion(get('emotion') as Emotion);
-    if (q.has('tail')) cat.setTail?.(get('tail') as Emotion);
+    if (q.has('tail')) cat.setTail(get('tail') as Emotion);
     const point = (k: string) => {
       const [x, y, z] = get(k)!.split(',').map(Number);
       return { x, y, z };
@@ -574,7 +577,7 @@ export class CatViewer {
   async shot(): Promise<void> {
     for (let i = 0; i < 2; i++) {
       this.draw(0);
-      this.cat.model.settle?.();
+      this.cat.model.settle();
       await this.finished();
     }
     this.draw(0);

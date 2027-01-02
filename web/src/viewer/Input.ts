@@ -27,8 +27,8 @@ export interface InputHandlers {
 const dead = (v: number) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
 
 export class Input {
-  /** 画面座標での移動。x 右、z 奥が負 */
-  readonly state: CatInput = { moveX: 0, moveZ: 0, run: false, stalk: false, jump: false };
+  /** 画面座標での移動。x 右、z 奥が負。ジャンプは on.jump で伝える */
+  private readonly state: Omit<CatInput, 'jump'> = { moveX: 0, moveZ: 0, run: false, stalk: false };
   /** 画面のスティック。指で操作する時だけ使う */
   readonly stick = { x: 0, y: 0 };
 
@@ -74,7 +74,7 @@ export class Input {
   }
 
   /** 毎フレーム。押しっぱなしの物とゲームパッドを state にまとめる */
-  poll(dt: number): CatInput {
+  poll(dt: number): Readonly<Omit<CatInput, 'jump'>> {
     const h = this.held, s = this.state, has = (c: string) => (h.has(c) ? 1 : 0);
     // 画面のパッドは、半分ほど倒せば普通の速さで歩く
     const tilt = Math.hypot(this.stick.x, this.stick.y), push = tilt ? Math.min(1, tilt * 1.8) / tilt : 0;
@@ -103,7 +103,6 @@ export class Input {
     s.moveZ = z * k;
     s.run = run;
     s.stalk = stalk;
-    s.jump = h.has('Space');
     return s;
   }
 

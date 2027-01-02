@@ -31,7 +31,8 @@ export class StageWorld implements World {
 }
 
 export class Dummy {
-  scale?: number;
+  scale = 1;
+  readonly headSize = 1;
   a!: Pose;
   b!: Pose;
   t = 0;

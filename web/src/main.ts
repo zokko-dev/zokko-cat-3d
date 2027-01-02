@@ -1,5 +1,6 @@
 import './viewer/style.css';
 import { Cat } from './cat/Cat';
+import { loadMotion } from './cat/CatAnimation';
 import { CatModel } from './cat/CatModel';
 import type { Style } from './cat/types';
 import { CatViewer, STYLES } from './viewer/CatViewer';
@@ -49,6 +50,8 @@ async function start(): Promise<void> {
   if (!query.has('style') && !query.has('t')) query.set('style', remembered() ?? (phone() ? 'lite' : 'real'));
   const asked = query.get('style') ?? '', style = Object.hasOwn(STYLES, asked) ? (asked as Style) : 'real';
   await viewer.load(async (stage, renderer) => {
+    // 動きの素材は、体や毛と並べて読み始めておく。失敗したら Cat.create が読み直す
+    loadMotion('./cat/').catch(() => {});
     const load = (s: Style) => CatModel.load('./cat/', renderer, (r) => tell(r * 0.8, t.loadingBody), s, viewer.settings.quality);
     const model = await load(style).catch((e: unknown) => {
       if (style !== 'paint') throw e;

@@ -2,23 +2,19 @@
 import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, QUATS, SCALARS, channel, type Ctl, type Rig } from './CatSkeleton.ts';
 import { type Gait, GAITS } from './CatLocomotion.ts';
-import { unpack, type Squeezed } from './unpack.ts';
-import { RAD, clamp, fromRotVec, rotZ, smooth, toRotVec } from './CatMath.ts';
+import type { Mind } from './CatBehavior.ts';
+import { once, unpack, type Squeezed } from './unpack.ts';
+import { RAD, clamp, fromRotVec, rotZ, toRotVec } from './CatMath.ts';
 
 interface ClipFile {
   frames: number;
   loop: boolean;
-  rm: boolean;
-  speed: number;
-  prop: string;
-  ja: string;
   base: number[];
   move: number[];
   span: number[];
   offset: number;
 }
 interface MotionFile extends Squeezed {
-  scale: number;
   fps: number;
   channels: [string, number][];
   rig: Rig;
@@ -136,14 +132,7 @@ export function parseMotion(f: MotionFile, bin: ArrayBuffer): Motion {
 }
 // 再生位置やブレンドは猫ごと。読み取り専用のクリップと歩容の表は読み込み中から共有する。
 const motions = new Map<string, Promise<Motion>>();
-export function loadMotion(base: string): Promise<Motion> {
-  let p = motions.get(base);
-  if (!p) {
-    motions.set(base, (p = readMotion(base)));
-    p.catch(() => motions.delete(base));
-  }
-  return p;
-}
+export const loadMotion = (base: string): Promise<Motion> => once(motions, base, () => readMotion(base));
 async function readMotion(base: string): Promise<Motion> {
   const get = async (n: string) => {
     const r = await fetch(base + n);
@@ -179,6 +168,12 @@ export function place(c: Ctl, a: Anchor): Ctl {
   }
   for (const o of QUATS) _q.fromArray(c, o).premultiply(_r).toArray(c, o);
   return c;
+}
+/** place の逆：世界の点 p を、a に立って見た座標で表す */
+export function toLocal(p: Readonly<{ x: number; y: number; z: number }>, a: Anchor, out = new Vector3()): Vector3 {
+  const c = Math.cos(a.yaw * RAD),
+    n = Math.sin(a.yaw * RAD);
+  return out.set((p.x - a.x) * c + (p.y - a.y) * n, -(p.x - a.x) * n + (p.y - a.y) * c, p.z - a.z);
 }
 
 /** 足先の位置は FootKeeper と歩容が受け持つので、混ぜない */
@@ -304,8 +299,25 @@ export class Blend {
 
 /** 落ち着いていられる姿勢。クリップの始まりと終わりは、必ずこのどれか */
 export type Stance = 'stand' | 'sit' | 'lie' | 'loaf' | 'curl' | 'side' | 'rear';
-/** 姿勢ごとの、保つときのクリップと、姿勢から姿勢への渡り（クリップが無ければ足を踏み替えながら混ぜる） */
-export const HOLD: Record<Stance, string> = { stand: '', sit: 'Sit', lie: 'Lie', loaf: 'Loaf', curl: 'Curl', side: 'Sleep_Side', rear: 'Rear' };
+interface Rest {
+  /** 保つときのクリップ */ clip: string;
+  /** 頭を自由に向けてよい度合い */ turn: number;
+  /** 体のゆらぎの大きさ */ sway: number;
+  /** ときどき腰の置き方を直すときに、ずらす量 */ shift: number;
+  /** 眠る姿勢 */ asleep?: boolean;
+  /** 保っている間もクリップを流し、体を揺らし続ける */ alive?: boolean;
+}
+/** 姿勢ごとの、落ち着いている間の過ごし方 */
+export const REST: Record<Stance, Rest> = {
+  stand: { clip: '', turn: 1, sway: 1, shift: 0.5 },
+  sit: { clip: 'Sit', turn: 1, sway: 1, shift: 1 },
+  lie: { clip: 'Lie', turn: 1, sway: 0.9, shift: 1 },
+  loaf: { clip: 'Loaf', turn: 0.7, sway: 0.6, shift: 0.5 },
+  curl: { clip: 'Curl', turn: 0, sway: 0.35, shift: 0.5, asleep: true },
+  side: { clip: 'Sleep_Side', turn: 0, sway: 0.35, shift: 0.5, asleep: true },
+  rear: { clip: 'Rear', turn: 1, sway: 0.8, shift: 0.5, alive: true },
+};
+/** 姿勢から姿勢への渡り（クリップが無ければ足を踏み替えながら混ぜる） */
 const EDGES: [Stance, Stance, string, number?][] = [
   ['stand', 'sit', 'Sit_Down'],
   ['sit', 'stand', 'Sit_Up'],
@@ -343,6 +355,11 @@ export interface Act {
   /** 続けるとき、[戻る時刻, 戻り始める時刻]。2 つの時刻の姿勢は同じ */ again?: readonly [number, number];
   /** 繰り返すクリップは、必ず切れ目まで流してから次へ移る（噛む・舐める・掘る途中で切らない） */ whole?: boolean;
   /** クリップごとの上下の動き（登る） */ climb?: (clip: number) => { secs?: number; speed?: number };
+  /** 重ねて出すときに、クリップの値を整える */ shape?: (now: Ctl) => void;
+  /** 舌で鼻をなでる */ lick?: boolean;
+  /** 床の器へ口を下ろす */ bowl?: boolean;
+  /** 毛づくろいの続きに数える */ wash?: boolean;
+  /** 行ったあとの、気持ちの変化 */ after?: (m: Mind) => void;
 }
 interface Step {
   clip: Clip;
@@ -354,7 +371,6 @@ interface Step {
   to: Stance;
   /** 動作を途中でやめて、戻りの部分を流している */ leaving?: boolean;
   act: Act | null;
-  index: number;
   blend: number;
   speed: number;
 }
@@ -384,7 +400,7 @@ export class Player {
     return this.queue.length > 0 || (this.step !== null && !this.step.hold);
   }
   has(s: Stance) {
-    return s === 'stand' || this.M.clips.has(HOLD[s]);
+    return s === 'stand' || this.M.clips.has(REST[s].clip);
   }
   reset() {
     this.stance = 'stand';
@@ -464,7 +480,7 @@ export class Player {
       const c = this.M.clips.get(w.clip);
       this.queue.push(
         c
-          ? { clip: c, hold: false, secs: 0, rate: hurry, range: hurry > 1 ? c.active : [0, c.seconds], from: w.from, to: w.to, act: null, index: 0, blend: 0.24, speed: 0 }
+          ? { clip: c, hold: false, secs: 0, rate: hurry, range: hurry > 1 ? c.active : [0, c.seconds], from: w.from, to: w.to, act: null, blend: 0.24, speed: 0 }
           : { ...this.holding(w.to, (w.secs ?? 1) / hurry, ((w.secs ?? 1) * 1.2) / hurry), from: w.from, hold: false },
       );
     }
@@ -477,7 +493,7 @@ export class Player {
           const want = act.secs ? dice.range(...act.secs) : c!.seconds;
           secs = act.whole || this.whole(c!, act.stance) ? (Math.max(1, Math.round(want / c!.seconds)) * c!.seconds) / rate : want;
         }
-        this.queue.push({ clip: c!, hold: false, secs, rate, range: [0, c!.seconds], from: to, to, act, index: i, blend: i ? 0.22 : (act.blend ?? 0.26), speed: k.speed ?? 0 });
+        this.queue.push({ clip: c!, hold: false, secs, rate, range: [0, c!.seconds], from: to, to, act, blend: i ? 0.22 : (act.blend ?? 0.26), speed: k.speed ?? 0 });
       }
     if (to !== 'stand') this.queue.push(this.holding(to, Infinity, 0.4));
     if (!this.moving && !stay) this.next = true;
@@ -486,11 +502,11 @@ export class Player {
   /** 次の刻みで次の段へ移る */
   next = false;
   private holding(s: Stance, secs: number, blend: number): Step {
-    return { clip: this.M.clips.get(HOLD[s])!, hold: true, secs, rate: 0, range: [0, 0], from: s, to: s, act: null, index: 0, blend, speed: 0 };
+    return { clip: this.M.clips.get(REST[s].clip)!, hold: true, secs, rate: 0, range: [0, 0], from: s, to: s, act: null, blend, speed: 0 };
   }
   /** 繰り返しの切れ目が姿勢そのもの（毛づくろいなど）なら、切れ目で終える */
   private whole(c: Clip, s: Stance) {
-    const h = s === 'stand' ? this.M.std : this.M.clips.get(HOLD[s])!.base,
+    const h = s === 'stand' ? this.M.std : this.M.clips.get(REST[s].clip)!.base,
       a = c.sample(0, _whole);
     let d = 0;
     for (const o of [K.pel_p, K.che_p, KS.fp[0], KS.fp[1]]) d = Math.max(d, Math.hypot(a[o] - h[o], a[o + 1] - h[o + 1], a[o + 2] - h[o + 2]));
@@ -534,7 +550,7 @@ export class Player {
     }
     const k = this.step!;
     if (k.hold || k.rate === 0) {
-      const sway = k.hold && k.to === 'rear'; // 立ち上がっている間は、体を揺らし続ける
+      const sway = k.hold && REST[k.to].alive;
       k.clip.sample(sway ? this.t : 0, c);
       if (k.hold && !sway) this.idle(h, k.clip, c);
     } else k.clip.sample(this.u, c);
@@ -598,21 +614,7 @@ export class Overlay {
     this.w = clamp(this.w + h / 0.12);
     clip.sample(this.t, now);
     const w = this.w * clamp((clip.seconds - this.t) / 0.12);
-    if (this.act?.name === 'Meow') {
-      // 唇の開きはあごに連動する。鳴くときは口角をあまり引かず、舌先を前へ。
-      now[K.jaw] *= 11 / 14;
-      now[K.tong] *= 3;
-      for (const o of KS.lip) {
-        now[o] *= 0.08;
-        now[o + 1] *= 0.08;
-      }
-    } else if (this.act?.name === 'LickNose') {
-      // 先に口を開けておき、鼻をなでた舌先を引っ込めてから閉じる。
-      const reach = now[K.tong] / 0.038, slide = smooth(0.15, 0.79, reach);
-      now[K.jaw] = 10 * smooth(0.04, 0.40, reach);
-      now[K.tong] = 0.038 * slide;
-      now[K.tcurl] *= smooth(0.63, 1, slide) / Math.max(0.1, reach);
-    }
+    this.act?.shape?.(now);
     for (const o of FACE_ONLY) c[o] += (now[o] - zero[o]) * w;
     rotZ(_r, this.yaw(c, K.root_q) / RAD);
     _v.set(now[K.hd_p] - zero[K.hd_p], now[K.hd_p + 1] - zero[K.hd_p + 1], now[K.hd_p + 2] - zero[K.hd_p + 2])

@@ -243,12 +243,9 @@ export class Tail {
       }
     }
     const p = _b.copy(root);
-    const D = S.Q[S.tail[0]].copy(S.Q[S.id.pelvis]);
     for (let i = 0; i < n; i++) {
       const b = S.tail[i],
-        Q = S.Q[b];
-      if (i) Q.copy(S.Q[S.tail[i - 1]]);
-      else Q.copy(D);
+        Q = S.Q[b].copy(S.Q[i ? S.tail[i - 1] : S.id.pelvis]);
       _a.subVectors(S.T[b], S.H[b]).normalize().applyQuaternion(Q);
       const t = arc[i],
         low = clamp((Math.min(floor[i] + 0.03 - 0.0012 * i, X[i].z) - p.z) / S.tailLen[i], -0.98, 0.98); // 台の縁で床の高さが変わっても跳ばないよう、鎖の位置より上へは上げない

@@ -1,7 +1,7 @@
 /** 溜めて高く跳ぶ：溜めの姿勢、狙う所の探し方、縁へのぶら下がりとよじ登り。踏み切ってから着くまでは CatJump が受け持つ。長さは作業寸法、角度は度。 */
 import { Quaternion, Vector3 } from 'three';
 import { CTL_SIZE, K, KS, SCALE, SIGN, type CatSolver, type Ctl } from './CatSkeleton.ts';
-import { type Anchor, type Clip, type Motion, place } from './CatAnimation.ts';
+import { type Anchor, type Clip, type Motion, place, toLocal } from './CatAnimation.ts';
 import type { Foot, Terrain } from './CatFootIK.ts';
 import { type Dip, type JumpPlan, type Spring, Trunk } from './CatJump.ts';
 import { Curve, RAD, bump, clamp, euler, lerp, rotX, rotZ, smooth, track, wrap } from './CatMath.ts';
@@ -225,11 +225,11 @@ export class Coil {
     place(c, at);
     for (const [i, s] of this.steps.entries()) {
       const front = i > 1,
-        o = (front ? KS.fp : KS.bp)[i & 1];
-      s.at.toArray(c, o);
+        f = this.feet[i];
+      s.at.toArray(c, f.pos);
       rotZ(q, s.yaw + (front ? 0 : 10 * SIGN[i & 1] * smooth(0.1, 0.4, this.t)));
       if (s.u < 1) q.multiply(rotX(r, (front ? 30 : 12) * clamp(s.span / 0.08) * Math.sin(Math.PI * s.u) ** 2));
-      q.toArray(c, (front ? KS.f_q : KS.b_q)[i & 1]);
+      q.toArray(c, f.rot);
     }
     return c;
   }
@@ -238,17 +238,16 @@ export class Coil {
     const [a, b] = this.steps,
       v = this.v.copy(a.at).add(b.at).multiplyScalar(0.5),
       c = Math.cos(yaw * RAD),
-      n = Math.sin(yaw * RAD),
-      local = (p: Vector3) => new Vector3((p.x - o.x) * c + (p.y - o.y) * n, -(p.x - o.x) * n + (p.y - o.y) * c, p.z - o.z);
+      n = Math.sin(yaw * RAD);
     Object.assign(o, { x: v.x + HIND[1] * n, y: v.y - HIND[1] * c, z: this.at.z, yaw });
     const y = this.at.yaw * RAD,
       w = this.com;
     return {
-      com: local(new Vector3(this.at.x + w.x * Math.cos(y) - w.y * Math.sin(y), this.at.y + w.x * Math.sin(y) + w.y * Math.cos(y), this.at.z + w.z)),
+      com: toLocal({ x: this.at.x + w.x * Math.cos(y) - w.y * Math.sin(y), y: this.at.y + w.x * Math.sin(y) + w.y * Math.cos(y), z: this.at.z + w.z }, o),
       phi: this.phi,
       kap: this.kap,
       nose: this.nose,
-      feet: this.steps.map((s) => local(s.at)),
+      feet: this.steps.map((s) => toLocal(s.at, o)),
       mp: this.mp,
       hp: this.hp,
       from: wrap(this.at.yaw - yaw),
@@ -442,6 +441,10 @@ const SHIFTS = [-0.45, -0.3, -0.15, 0, 0.15, 0.3].flatMap((f) => [-0.3, -0.15, 0
 /** 狙いを探す向き（正面から近い順、度） */
 const RAYS = [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35];
 
+/** 跳ぶ向き yaw から見た、向き face の縁の傾き（右へ 1 進むと手前へ出る量） */
+const skewed = (face: number, yaw: number) => Math.tan(clamp(wrap(face - yaw), -45, 45) * RAD);
+/** travel 先の、高さ rise の縁へ跳び乗るときの、重心の頂点の高さ */
+const arching = (rise: number, travel: number) => rise + 0.39 + 0.015 * travel;
 /** 狙い a へ跳ぶ計画を作る。o には跳ぶ向きの座標の原点が入る */
 export function launch(coil: Coil, a: Aim, q: number, o: Anchor): JumpPlan {
   const [l, r] = coil.steps,
@@ -455,47 +458,43 @@ export function launch(coil: Coil, a: Aim, q: number, o: Anchor): JumpPlan {
     ty = a.kind === 'climb' ? a.y - ny * grip.y : a.kind === 'wall' ? 0 : a.y,
     yaw = a.kind === 'wall' ? a.yaw : a.kind === 'climb' ? Math.atan2(tx - hx, hy - ty) / RAD : bearing(a.yaw, tx, ty, hx, hy),
     s = coil.release(yaw, o),
-    c = Math.cos(yaw * RAD),
-    n = Math.sin(yaw * RAD),
-    // 跳ぶ向きの座標での、世界の点の前後と左右
-    fore = (x: number, y: number) => -(x - o.x) * n + (y - o.y) * c,
-    side = (x: number, y: number) => (x - o.x) * c + (y - o.y) * n,
-    rise = a.kind === 'wall' ? 0 : a.z - o.z;
-  const p: Spring = { ...s, kind: a.kind, travel: -fore(a.x, a.y), side: a.kind === 'leap' || a.kind === 'free' ? side(a.x, a.y) : 0, wall: 0, skew: 0, top: rise, apex: 0, yaw: [s.from, 0] };
-  const skew = (face: number) => Math.tan(clamp(wrap(face - yaw), -45, 45) * RAD);
+    rise = a.kind === 'wall' ? 0 : a.z - o.z,
+    // 跳ぶ向きの座標での、世界の点 (x, y) と、踏み切った床からの高さ z
+    local = (x: number, y: number, z: number) => toLocal({ x, y, z: 0 }, o).setZ(z),
+    goal = local(a.x, a.y, rise);
+  const p: Spring = { ...s, kind: a.kind, travel: -goal.y, side: a.kind === 'leap' || a.kind === 'free' ? goal.x : 0, wall: 0, skew: 0, top: rise, apex: 0, yaw: [s.from, 0] };
   if (a.kind === 'leap') {
     p.wall = p.travel - a.rim!;
-    p.skew = Number.isNaN(a.face!) ? 0 : skew(a.face!);
-    p.apex = rise + 0.39 + 0.015 * p.travel;
+    p.skew = Number.isNaN(a.face!) ? 0 : skewed(a.face!, yaw);
+    p.apex = arching(rise, p.travel);
   } else if (a.kind === 'free') {
     const d = Math.max(0, p.travel - 0.2);
     p.apex = 0.4 + clamp(0.24 * d, 0.08 + 0.5 * q, 0.7);
   } else if (a.kind === 'climb') {
-    const turn = wrap(a.yaw - yaw);
-    p.skew = skew(a.yaw);
+    p.skew = skewed(a.yaw, yaw);
     // 斜めに跳ぶと掴む点は進行軸から横へずれる。壁と進行軸の交点を足の接触に使う。
-    p.wall = -fore(a.x, a.y) + side(a.x, a.y) * p.skew;
-    p.yaw[1] = turn;
+    p.wall = -goal.y + goal.x * p.skew;
+    p.yaw[1] = wrap(a.yaw - yaw);
     p.hold = [0, 1].map((k) => {
       const sx = HOLD.x * SIGN[k],
         // 縁に沿って左右、壁の向きへ奥
         wx = a.x + Math.cos(a.yaw * RAD) * sx + nx * -HOLD.y,
         wy = a.y + Math.sin(a.yaw * RAD) * sx + ny * -HOLD.y;
-      return new Vector3(side(wx, wy), fore(wx, wy), rise + HOLD.z);
+      return local(wx, wy, rise + HOLD.z);
     });
-    p.grip = new Vector3(side(tx, ty), fore(tx, ty), rise + grip.z);
+    p.grip = local(tx, ty, rise + grip.z);
   } else {
-    p.wall = -fore(a.x, a.y);
+    p.wall = -goal.y;
     // 落ちる間に壁から離れ、頭が触れずに立てる所へ着く
     p.travel = p.wall - 0.74;
     p.apex = lerp(GRIP[0], GRIP[1], q) - 0.18;
   }
-  return { dist: 0, rise, run: 0, aim: 0, spring: p };
+  return { dist: 0, rise, run: 0, spring: p };
 }
 /** 溜めずに、前や台へ跳ぶ計画。沈んだ勢いのまま蹴る。travel は立ち位置から立ち位置まで、rim は乗る面の縁 */
-export function hop(travel: number, rise: number, dip: Dip, aim: number, rim: { d: number; face: number } | null, yaw: number): JumpPlan {
+export function hop(travel: number, rise: number, dip: Dip, rim: { d: number; face: number } | null, yaw: number): JumpPlan {
   // 高い所へ跳ぶほど、深く沈んで腰を落とし、胸を起こす
-  const apex = rim ? rise + 0.39 + 0.015 * travel : Math.max(rise, 0) + 0.4 + clamp(0.24 * Math.max(0, travel - 0.2), 0.08, 0.7),
+  const apex = rim ? arching(rise, travel) : Math.max(rise, 0) + 0.4 + clamp(0.24 * Math.max(0, travel - 0.2), 0.08, 0.7),
     e = clamp((apex - 0.5) / 0.95);
   dip.knee = lerp(6, 16, e);
   const spring: Spring = {
@@ -510,12 +509,12 @@ export function hop(travel: number, rise: number, dip: Dip, aim: number, rim: { 
     travel,
     side: 0,
     wall: rim?.d ?? 0,
-    skew: rim && !Number.isNaN(rim.face) ? Math.tan(clamp(wrap(rim.face - yaw), -45, 45) * RAD) : 0,
+    skew: rim && !Number.isNaN(rim.face) ? skewed(rim.face, yaw) : 0,
     top: rise,
     apex,
     yaw: [dip.from, 0],
   };
-  return { dist: 0, rise, run: 0, aim, spring, dip };
+  return { dist: 0, rise, run: 0, spring, dip };
 }
 /** 掴む瞬間の重心（縁から見た 手前, 高さ）と、前足を掛ける所（左右, 手前, 高さ）。HOLD は Ledge_Hang の前足と同じ */
 const GRAB = { y: 0.27, z: -0.42 },
@@ -589,7 +588,6 @@ export class Ledge {
       this.haul = true;
       this.t = SAG / this.pace; // 体が沈むところは、ぶら下がる間に済んでいる
       out = 'haul';
-
     }
     if (this.haul) {
       const u = this.t * this.pace;
@@ -673,18 +671,16 @@ export class Ledge {
       n = Math.sin(at.yaw * RAD),
       off = 0.76;
     Object.assign(o, { x: rim.x - n * off, y: rim.y + c * off, z: floor, yaw: at.yaw });
-    const local = (x: number, y: number, z: number) => new Vector3((x - o.x) * c + (y - o.y) * n, -(x - o.x) * n + (y - o.y) * c, z - o.z),
-      feet = [0, 1, 2, 3].map((i) => {
-        const s = SIGN[i & 1],
-          [x, y, z] = i < 2 ? [0.08 * s, 0.03, rim.z - 0.75] : [HOLD.x * s, 0.03, rim.z - 0.02];
-        return local(rim.x + x * c - y * n, rim.y + x * n + y * c, z);
-      });
+    const feet = [0, 1, 2, 3].map((i) => {
+      const s = SIGN[i & 1],
+        [x, y, z] = i < 2 ? [0.08 * s, 0.03, rim.z - 0.75] : [HOLD.x * s, 0.03, rim.z - 0.02];
+      return toLocal({ x: rim.x + x * c - y * n, y: rim.y + x * n + y * c, z }, o);
+    });
     return {
       dist: 0,
       rise: 0,
       run: 0,
-      aim: 0,
-      spring: { kind: 'drop', com: local(com.x, com.y, com.z), phi: -86, kap: 4, nose: -40, feet, mp: 0, hp: -20, travel: 0, side: 0, wall: off, skew: 0, top: rim.z - floor, apex: 0, yaw: [0, 0] },
+      spring: { kind: 'drop', com: toLocal(com, o), phi: -86, kap: 4, nose: -40, feet, mp: 0, hp: -20, travel: 0, side: 0, wall: off, skew: 0, top: rim.z - floor, apex: 0, yaw: [0, 0] },
     };
   }
 }

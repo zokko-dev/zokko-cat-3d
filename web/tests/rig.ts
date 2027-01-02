@@ -1,8 +1,16 @@
-/** 検査用の床・段・坂 */
+/** 検査用の床・段・坂と、測るための小さな関数 */
+import { Vector3 } from 'three';
 import type { Ground, World } from '../src/cat/types.ts';
 import { headlessCat, readMotion } from '../tools/headless.ts';
 
 export const { motion, motionJson } = readMotion();
+
+/** 点 b で折れる角度（度。180 = まっすぐ） */
+export const bend = (a: Vector3, b: Vector3, c: Vector3) => (_a.subVectors(a, b).angleTo(_c.subVectors(c, b)) * 180) / Math.PI;
+const _a = new Vector3(),
+  _c = new Vector3();
+/** 種を決めた乱数 0-1。同じ種なら毎回同じ並び */
+export const lehmer = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 export interface Box {
   x: number;

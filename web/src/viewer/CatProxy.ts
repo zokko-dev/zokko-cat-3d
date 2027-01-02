@@ -25,9 +25,14 @@ export class CatProxy {
 
   constructor(group: THREE.Object3D, skeleton: THREE.Skeleton) {
     let most: number[][] = [], bones = 0;
+    const seen = new Set<unknown>();
     group.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isSkinnedMesh || !m.geometry.getAttribute('skinWeight')) return;
+      // 同じ頂点を使う網目（体と毛の層）は、1 度だけ調べる
+      const points = m.geometry.getAttribute('skinIndex');
+      if (seen.has(points)) return;
+      seen.add(points);
       const list = byBone(m, skeleton.bones.length), n = list.filter((l) => l.length).length;
       if (n <= bones) return;
       bones = n;

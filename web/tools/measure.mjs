@@ -1,11 +1,10 @@
 // 画質ごとの 1 枚あたりの時間と、長く動かした時のメモリを測る。
 //   node tools/measure.mjs [--size 1440x860] [--dpr 2] [--clip Walk] [--quality ultra,high,medium,low] [--view whole] [--soak 秒]
-import { open, options, server } from './browser.mjs';
+import { options, visit } from './browser.mjs';
 
 const { named } = options(process.argv.slice(2));
 const [width, height] = (named.size ?? '1440x860').split('x').map(Number), dpr = Number(named.dpr ?? 2);
-const { url, close } = await server(named.url);
-const { browser, page, log } = await open(url, { width, height, dpr, query: `ui=0&clip=${named.clip ?? 'Walk'}&view=${named.view ?? 'whole'}${named.query ? `&${named.query}` : ''}` });
+const { page, log, close } = await visit(named.url, { width, height, dpr, query: `ui=0&clip=${named.clip ?? 'Walk'}&view=${named.view ?? 'whole'}${named.query ? `&${named.query}` : ''}` });
 const f = (x, w = 7) => (x === null ? 'なし' : x.toFixed(2)).padStart(w);
 console.log(`${width}x${height} 画素比 ${dpr}  ${await page.evaluate(() => window.kiji.backend)}  （ミリ秒。16.7 以下で毎秒 60 枚）`);
 console.log('画質        合計     p95     CPU     GPU   Draw Call   ポリゴン      毛');
@@ -42,6 +41,4 @@ if (named.soak) {
   console.log('終わり', JSON.stringify(await read()));
 }
 if (log.length) console.log([...new Set(log)].slice(0, 12).join('\n'));
-await page.evaluate(() => window.kiji.dispose());
-await browser.close();
 await close();

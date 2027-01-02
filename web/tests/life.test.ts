@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Emotion, World } from '../src/cat/types.ts';
 import { ACTS, STANCES } from '../src/cat/CatBehavior.ts';
-import { type Box, Ground3, makeCat, motion } from './rig.ts';
+import { type Box, Ground3, lehmer, makeCat, motion } from './rig.ts';
 
 const boxes: Box[] = [
   { x: 1.4, z: 0.5, w: 0.5, d: 0.5, h: 0.34 },
@@ -24,8 +24,7 @@ function yard() {
 function storm(minutes: number) {
   const w = yard(),
     { cat, model } = makeCat(w);
-  let s = 7;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647,
+  const r = lehmer(7),
     names = [...ACTS.map((a) => a.name), ...Object.keys(STANCES), 'Walk', 'Trot', 'Run', 'Sprint', 'Stalk', 'TurnLeft', 'TurnRight', 'Jump', 'RunJump', 'Sleep', 'Purr'],
     mood: Emotion[] = ['calm', 'happy', 'curious', 'alert', 'irritated', 'hunting', 'startled', 'sleepy'];
   const seen = new Set<string>();

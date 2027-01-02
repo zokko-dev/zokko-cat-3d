@@ -1,15 +1,14 @@
 /** 無地のスタジオと、試すための置き物。動きの側が問い合わせる World を満たす。 */
 import * as THREE from 'three/webgpu';
-import * as TSL from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ease } from '../cat/CatMath';
+import { T, type N } from '../cat/tsl';
 import type { Ground, World } from '../cat/types';
 import { CARTON, DISHES, FILL, FOOT, HIGH, LANDING, LOW, PLATFORMS, POST, RAMP, SOLIDS, SPOTS, STAIRS, TRAY, blocked, collide, fitDishes, ground, type Solid } from './Solids';
 import { floorRadiance, type Light } from './Light';
 
-// biome-ignore lint: TSL の型は組み合わせが深く、ここでは any で受ける
-type N = any;
-const { Fn, If, Loop, float, int, vec2, vec3, max, min, mix, smoothstep, uniform, uniformArray, cameraPosition, positionWorld, positionGeometry, normalWorld, normalLocal, mx_noise_float, mx_fractal_noise_float } = TSL as unknown as Record<string, N>;
+const { Fn, If, Loop, atan, float, fog, int, vec2, vec3, max, min, mix, rangeFogFactor, smoothstep, texture, time, transformNormalToView, uniform, uniformArray, uv, cameraPosition, positionWorld, positionWorldDirection, positionGeometry, normalWorld, normalLocal, mx_noise_float, mx_fractal_noise_float } = T;
 
 /** 影を付ける猫の太い所（骨ごとのカプセル）の最大数 */
 export const CAPSULES = 48;
@@ -17,6 +16,8 @@ export const CAPSULES = 48;
 const BLOCKS = SOLIDS.filter((s) => s.surface !== 'dish');
 /** 足もとの陰りの絵の一辺（画素）と、写す範囲 (m) */
 const SHADE = 640, SHADE_SPAN = 1.5;
+/** 置き物どうしの陰りを調べる、面からの高さ (m) と効き。REACH は陰りの届く距離：高さ h の点で h より近い物だけが効くので、いちばん高い所の 2 倍と少し */
+const PROBES = [[0.02, 5], [0.06, 2.6], [0.14, 1.1], [0.28, 0.5]] as const, REACH = 0.62;
 
 export class Stage implements World {
   readonly group = new THREE.Group();
@@ -33,6 +34,8 @@ export class Stage implements World {
   /** 置き物の網目。絵画調では StagePaint.ts が材質を取り替える */
   readonly props = new THREE.Group();
   private readonly shown = uniform(1);
+  /** 材質の名前 → それを使う置き物 */
+  private readonly made = new Map<string, Solid[]>();
   /** 砂に掘った穴。世界の x, z と深さ (m)。負なら盛り上がり */
   readonly hole = uniform(new THREE.Vector3(TRAY.x, TRAY.z, 0));
   /** 水を舐めている間の、水面の波の強さ (0-1) */
@@ -50,17 +53,16 @@ export class Stage implements World {
   private readonly shader = new THREE.QuadMesh(new THREE.NodeMaterial());
 
   constructor(readonly scene: THREE.Scene, readonly light: Light) {
-    const at = (TSL.uv() as N).sub(0.5).mul(SHADE_SPAN);
+    const at = uv().sub(0.5).mul(SHADE_SPAN);
     (this.shader.material as N).fragmentNode = this.catOcclusion(vec3(this.center.x.add(at.x), 0, this.center.z.add(at.y)), vec3(0, 1, 0));
     this.floor = this.makeFloor();
     this.makeProps();
     this.group.add(this.floor, this.props);
     scene.add(this.group);
     // 奥の壁は、上へ行くほど少しだけ暗い
-    const dir = TSL.positionWorldDirection as N;
-    (scene as N).backgroundNode = this.back.mul(mix(1, 0.86, smoothstep(0, 0.75, dir.y)));
+    (scene as N).backgroundNode = this.back.mul(mix(1, 0.86, smoothstep(0, 0.75, positionWorldDirection.y)));
     // 遠く離れた置き物は、影の範囲から出る前に壁へ溶かす
-    (scene as N).fogNode = TSL.fog(this.back as never, TSL.rangeFogFactor(5, 11) as never);
+    (scene as N).fogNode = fog(this.back, rangeFogFactor(5, 11));
     this.showProps(true);
   }
 
@@ -95,7 +97,7 @@ export class Stage implements World {
       if (blocked(this.solids, eye, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)) lost += weight;
     }
     const want = all && lost / all > 0.35 ? 1 : 0;
-    this.veil.value = dt > 0 ? this.veil.value + (want - this.veil.value) * (1 - Math.exp(-dt / 0.08)) : want;
+    this.veil.value = dt > 0 ? this.veil.value + (want - this.veil.value) * ease(dt, 0.08) : want;
     if (this.veil.value < 1e-4) this.veil.value = 0;
   }
 
@@ -130,7 +132,7 @@ export class Stage implements World {
   // --- 陰り ----------------------------------------------------------------
 
   /** 猫の体が空をさえぎる量。カプセルごとの解析式 */
-  catOcclusion(p: N, n: N): N {
+  private catOcclusion(p: N, n: N): N {
     return Fn(() => {
       const out = float(1).toVar();
       If(p.sub(this.center).length().lessThan(SHADE_SPAN / 2), () => {
@@ -166,18 +168,24 @@ export class Stage implements World {
     })();
   }
 
-  /** 置き物どうしの陰り。距離の関数を法線の向きへ 4 回たどる */
-  propOcclusion(p: N, n: N): N {
+  /** 置き物どうしの陰り。距離の関数を法線の向きへ 4 回たどる。name は、陰らせる材質の名前 */
+  private propOcclusion(name: string, p: N, n: N): N {
     return Fn(() => {
-      const out = float(1).toVar(), field = Fn(([q]: N[]) => {
+      const near = this.around(name), out = float(1).toVar(), field = Fn(([q]: N[]) => {
         const d = q.y.toVar();
-        for (const s of BLOCKS) d.assign(min(d, distance(q, s)));
+        for (const s of near) d.assign(min(d, distance(q, s)));
         return d;
       });
-      for (const [h, k] of [[0.02, 5], [0.06, 2.6], [0.14, 1.1], [0.28, 0.5]])
+      for (const [h, k] of PROBES)
         out.subAssign(float(h).sub(field(p.add(n.mul(h + 0.004)))).max(0).mul(k));
       return out.clamp(0.15, 1);
     })();
+  }
+
+  /** その材質の置き物に、陰りの届くことがある置き物（自分も含む）。遠くの物まで全画素で調べずに済ませる */
+  private around(name: string): Solid[] {
+    const size = (s: Solid) => Math.hypot(s.hx, s.hz), own = this.made.get(name) ?? [];
+    return BLOCKS.filter((s) => own.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < size(o) + size(s) + REACH));
   }
 
   // --- 形と材質 ------------------------------------------------------------
@@ -185,12 +193,12 @@ export class Stage implements World {
   /** 床の上の点が、猫と置き物に空をさえぎられる量。猫の分は、先に描いた小さな絵から読む */
   floorShade(p: N): N {
     const spot = p.xz.sub(this.center.xz).div(SHADE_SPAN).add(0.5), rim = spot.sub(0.5).abs();
-    const cat = mix(TSL.texture(this.shade.texture, spot).r, float(1), smoothstep(0.42, 0.5, max(rim.x, rim.y)));
+    const cat = mix(texture(this.shade.texture, spot).r, float(1), smoothstep(0.42, 0.5, max(rim.x, rim.y)));
     return cat.mul(this.floorOcclusion(p));
   }
 
   private makeFloor(): THREE.Mesh {
-    const m = new THREE.MeshBasicNodeMaterial(), p = positionWorld as N, ao = this.floorShade(p);
+    const m = new THREE.MeshBasicNodeMaterial(), p = positionWorld, ao = this.floorShade(p);
     // 紙のような、ごく弱いむら。動いたことが分かる手がかりにもなる
     const mottle = mx_noise_float(vec3(p.x, p.z, 0).mul(2.3)).mul(0.012).add(mx_noise_float(vec3(p.x, p.z, 3).mul(38)).mul(0.012)).add(mx_noise_float(vec3(p.x, p.z, 7).mul(210)).mul(0.016)).add(1);
     // 遠くは壁の色へ溶かし、水平線を出さない
@@ -213,13 +221,14 @@ export class Stage implements World {
       mesh.rotation.y = s.yaw;
       mesh.castShadow = mesh.receiveShadow = true;
       this.props.add(mesh);
+      this.made.set(material.name, [...(this.made.get(material.name) ?? []), s]);
     };
     const block = (s: Solid) => new RoundedBoxGeometry(s.hx * 2, s.y1, s.hz * 2, 3, Math.min(0.006, s.y1 * 0.2));
     for (const s of [...STAIRS, LANDING, ...PLATFORMS]) add(s, block(s), wood, s.y1 / 2);
     for (const s of [LOW, FOOT]) add(s, block(s), ply, s.y1 / 2);
     add(CARTON, block(CARTON), carton, CARTON.y1 / 2);
     // ご飯と水。器・中身とも、中心の床を原点に作る
-    const china = this.prop('china', mix(vec3(0.74, 0.73, 0.7), vec3(0.2, 0.27, 0.34), smoothstep(0.0006, 0, (positionGeometry as N).y.sub(0.0285).abs().sub(0.0011)).mul(smoothstep(0.047, 0.049, (positionGeometry as N).xz.length()))), float(0.22));
+    const china = this.prop('china', mix(vec3(0.74, 0.73, 0.7), vec3(0.2, 0.27, 0.34), marks().band), float(0.22));
     for (const [i, [body, stuff]] of ([[bowl(), [kibble(), this.kibble()]], [bowl(), [pond(), this.water()]]] as const).entries()) {
       const s = DISHES[i], inside = stuff as [THREE.BufferGeometry, THREE.Material];
       add(s, body, china);
@@ -243,19 +252,18 @@ export class Stage implements World {
   }
 
   private kibble(): THREE.Material {
-    const l = positionGeometry as N, tone = mx_noise_float(l.mul(170)).mul(0.5).add(0.5);
-    return this.prop('kibble', mix(vec3(0.2, 0.085, 0.035), vec3(0.36, 0.19, 0.085), tone).mul(mx_noise_float(l.mul(900)).mul(0.18).add(1)), float(0.82));
+    return this.prop('kibble', mix(vec3(0.2, 0.085, 0.035), vec3(0.36, 0.19, 0.085), marks().grain).mul(mx_noise_float(positionGeometry.mul(900)).mul(0.18).add(1)), float(0.82));
   }
   /** 水面。底の色が透け、舐めている間は輪が広がる */
   private water(): THREE.Material {
-    const l = positionGeometry as N, m = this.prop('water', mix(vec3(0.5, 0.54, 0.54), vec3(0.34, 0.4, 0.42), smoothstep(0.045, 0.01, l.xz.length())), float(0.04)) as N;
-    m.normalNode = this.waves(l);
+    const m = this.prop('water', mix(vec3(0.5, 0.54, 0.54), vec3(0.34, 0.4, 0.42), marks().deep), float(0.04)) as N;
+    m.normalNode = this.waves(positionGeometry);
     return m;
   }
   /** 舌の触れる所から広がる輪の傾き */
   waves(l: N): N {
-    const c = l.xz.sub(vec2(0, 0.012)), d = c.length().max(0.002), slope = d.mul(620).sub((TSL.time as N).mul(22)).sin().mul(0.16).mul(this.ripple).mul(smoothstep(0.05, 0.004, d));
-    return (TSL.transformNormalToView as N)(vec3(c.x.div(d).mul(slope), 1, c.y.div(d).mul(slope)).normalize());
+    const c = l.xz.sub(vec2(0, 0.012)), d = c.length().max(0.002), slope = d.mul(620).sub(time.mul(22)).sin().mul(0.16).mul(this.ripple).mul(smoothstep(0.05, 0.004, d));
+    return transformNormalToView(vec3(c.x.div(d).mul(slope), 1, c.y.div(d).mul(slope)).normalize());
   }
   /** 砂。粒の色むらに、掘った穴と、縁に盛り上がった砂 */
   private sand(): THREE.Material {
@@ -264,7 +272,7 @@ export class Stage implements World {
     return m;
   }
   grains(light: N, dark: N): N {
-    const l = positionGeometry as N, fine = mx_noise_float(vec3(l.x.mul(900), l.z.mul(900), 1)).mul(0.5).add(0.5), drift = mx_noise_float(vec3(l.x.mul(26), l.z.mul(26), 4)).mul(0.5).add(0.5);
+    const l = positionGeometry, fine = mx_noise_float(vec3(l.x.mul(900), l.z.mul(900), 1)).mul(0.5).add(0.5), drift = mx_noise_float(vec3(l.x.mul(26), l.z.mul(26), 4)).mul(0.5).add(0.5);
     return mix(dark, light, fine.mul(0.55).add(drift.mul(0.45))).mul(float(1).sub(this.pit(positionWorld).max(0).mul(34)));
   }
   /** 穴の深さ (m)。縁では負（盛り上がり） */
@@ -273,9 +281,9 @@ export class Stage implements World {
     return this.hole.z.mul(d.div(0.045).pow(2).negate().exp().sub(d.sub(0.075).div(0.02).pow(2).negate().exp().mul(0.35)));
   }
   dig(m: N): void {
-    const l = positionGeometry as N, c = Math.cos(TRAY.yaw), n = Math.sin(TRAY.yaw), at = (q: N) => vec3(q.x.mul(c).add(q.z.mul(n)).add(TRAY.x), 0, q.z.mul(c).sub(q.x.mul(n)).add(TRAY.z)), h = (q: N) => this.pit(at(q)), e = 0.004;
+    const l = positionGeometry, c = Math.cos(TRAY.yaw), n = Math.sin(TRAY.yaw), at = (q: N) => vec3(q.x.mul(c).add(q.z.mul(n)).add(TRAY.x), 0, q.z.mul(c).sub(q.x.mul(n)).add(TRAY.z)), h = (q: N) => this.pit(at(q)), e = 0.004;
     m.positionNode = l.sub(vec3(0, h(l), 0));
-    m.normalNode = (TSL.transformNormalToView as N)((normalLocal as N).add(vec3(h(l.add(vec3(e, 0, 0))).sub(h(l)).div(e), 0, h(l.add(vec3(0, 0, e))).sub(h(l)).div(e))).normalize());
+    m.normalNode = transformNormalToView(normalLocal.add(vec3(h(l.add(vec3(e, 0, 0))).sub(h(l)).div(e), 0, h(l.add(vec3(0, 0, e))).sub(h(l)).div(e))).normalize());
   }
 
   private prop(name: string, color: N, roughness: N): THREE.Material {
@@ -284,17 +292,27 @@ export class Stage implements World {
     m.colorNode = color;
     m.roughnessNode = roughness;
     m.metalness = 0;
-    m.alphaToCoverage = true;
-    m.opacityNode = this.cutaway(positionWorld);
+    const { ao, apply } = this.nearby(name, 1.35);
+    m.aoNode = ao;
+    return apply(m);
+  }
+  /** 置き物の材質に共通の、まわりの物との関わり。ao は空をさえぎられる量（power は、猫の体による陰りの濃さ）。apply は、隠れた猫の前を透かし、体のすぐ近くの主光を弱める */
+  nearby(name: string, power: number): { ao: N; apply<M extends THREE.NodeMaterial>(m: M): M } {
     const cat = this.catOcclusion(positionWorld, normalWorld);
-    m.aoNode = this.propOcclusion(positionWorld, normalWorld).mul(cat.pow(1.35));
-    // 床と同じく、体が触れるほど近い所は主光の面も隠れる
-    m.receivedShadowNode = Fn(([lit]: N[]) => lit.mul(mix(1, cat, 0.4)));
-    return m;
+    return {
+      ao: this.propOcclusion(name, positionWorld, normalWorld).mul(cat.pow(power)),
+      apply: (m) => {
+        m.alphaToCoverage = true;
+        m.opacityNode = this.cutaway(positionWorld);
+        // 床と同じく、体が触れるほど近い所は主光の面も隠れる
+        m.receivedShadowNode = Fn(([lit]: N[]) => lit.mul(mix(1, cat, 0.4))) as never;
+        return m;
+      },
+    };
   }
 
   /** 猫を隠す所だけを、体の形に沿って抜く。カメラから見て、その点の奥に体のカプセルがあるかで決める。影はそのまま残る */
-  cutaway(p: N): N {
+  private cutaway(p: N): N {
     return Fn(() => {
       const hide = float(0).toVar();
       // 猫が家具に隠れたときだけ、画素ごとに体の各部との距離を調べる。
@@ -318,8 +336,8 @@ export class Stage implements World {
 
   /** 白樺。薄い板の側面には、合板の層を見せる */
   private wood(layered: boolean): THREE.Material {
-    const l = positionGeometry as N, n = (normalLocal as N).abs();
-    const along = vec3(l.x.mul(1.1), l.y.mul(7), l.z.mul(7)).add((positionWorld as N).x.floor().mul(0.37));
+    const l = positionGeometry, n = normalLocal.abs();
+    const along = vec3(l.x.mul(1.1), l.y.mul(7), l.z.mul(7)).add(positionWorld.x.floor().mul(0.37));
     const ring = mx_fractal_noise_float(along, 3).mul(3.2).fract();
     const grain = mx_noise_float(vec3(l.x.mul(14), l.y.mul(420), l.z.mul(420)));
     const face = mix(vec3(0.62, 0.49, 0.35), vec3(0.54, 0.405, 0.27), smoothstep(0.1, 1, ring).mul(0.5)).mul(grain.mul(0.08).add(1));
@@ -329,26 +347,41 @@ export class Stage implements World {
   }
 
   private cardboard(): THREE.Material {
-    const l = positionGeometry as N, n = (normalLocal as N).abs();
+    const l = positionGeometry, n = normalLocal.abs();
     const fibre = mx_noise_float(l.mul(vec3(90, 260, 90))).mul(0.06).add(mx_noise_float(l.mul(11)).mul(0.07)).add(1);
     const flute = l.x.add(l.z).mul(1150).sin().mul(0.012).mul(float(1).sub(n.y));
-    const lid = smoothstep(0.7, 0.9, n.y), z = l.z.abs();
-    const seam = lid.mul(float(1).sub(smoothstep(0.0008, 0.0022, z))).mul(0.6);
-    const tape = smoothstep(0.0265, 0.0255, z).mul(max(lid, smoothstep(0.7, 0.9, n.x).mul(smoothstep(CARTON.y1 / 2 - 0.07, CARTON.y1 / 2 - 0.068, l.y))));
+    const seam = smoothstep(0.7, 0.9, n.y).mul(float(1).sub(smoothstep(0.0008, 0.0022, l.z.abs()))).mul(0.6), { tape } = marks();
     const base = vec3(0.47, 0.305, 0.17).mul(fibre.add(flute));
     return this.prop('cardboard', mix(base.mul(float(1).sub(seam)), vec3(0.52, 0.36, 0.21), tape.mul(0.7)), mix(float(0.85), float(0.38), tape));
   }
 
   /** 皮をむいた丸太。上は年輪、胴の中ほどは爪の跡で白い */
   private log(): THREE.Material {
-    const l = positionGeometry as N, up = smoothstep(0.6, 0.9, (normalLocal as N).y);
-    const a = TSL.atan(l.z, l.x) as N;
+    const l = positionGeometry, { worn, cut } = marks(), a = atan(l.z, l.x);
     const fibre = mx_noise_float(vec3(a.mul(26), l.y.mul(5), 0)).mul(0.5).add(mx_noise_float(vec3(a.mul(9), l.y.mul(1.6), 4)).mul(0.5));
-    const worn = smoothstep(0.22, 0.34, l.y).mul(smoothstep(0.66, 0.5, l.y)).mul(smoothstep(-0.35, 0.5, l.z.div(POST.hx)));
     const side = mix(vec3(0.4, 0.255, 0.145), vec3(0.55, 0.38, 0.23), fibre.mul(0.5).add(0.5)).mul(mix(1, 1.22, worn));
     const rings = l.xz.length().add(mx_noise_float(l.mul(18)).mul(0.004)).mul(620).sin().mul(0.5).add(0.5);
-    return this.prop('log', mix(side, mix(vec3(0.6, 0.42, 0.25), vec3(0.42, 0.27, 0.15), rings.mul(0.6)), up), float(0.78));
+    return this.prop('log', mix(side, mix(vec3(0.6, 0.42, 0.25), vec3(0.42, 0.27, 0.15), rings.mul(0.6)), cut), float(0.78));
   }
+}
+
+/** 置き物の形に合わせた模様。どれも 0-1。色は画風ごとに付ける（絵画調は StagePaint.ts） */
+export function marks() {
+  const l = positionGeometry, n = normalLocal.abs(), d = l.xz.length(), face = (k: N) => smoothstep(0.7, 0.9, k);
+  return {
+    /** 器の外側を回る帯 */
+    band: smoothstep(0.0006, 0, l.y.sub(0.0285).abs().sub(0.0011)).mul(smoothstep(0.047, 0.049, d)),
+    /** 水の、底が見えるほど真ん中の所 */
+    deep: smoothstep(0.045, 0.01, d),
+    /** ご飯の粒ごとの色むら */
+    grain: mx_noise_float(l.mul(170)).mul(0.5).add(0.5),
+    /** 段ボールの口を留めるテープ。上の面と、左右の面の上の端 */
+    tape: smoothstep(0.0265, 0.0255, l.z.abs()).mul(max(face(n.y), face(n.x).mul(smoothstep(CARTON.y1 / 2 - 0.07, CARTON.y1 / 2 - 0.068, l.y)))),
+    /** 丸太の、爪の跡で白くなった所 */
+    worn: smoothstep(0.22, 0.34, l.y).mul(smoothstep(0.66, 0.5, l.y)).mul(smoothstep(-0.35, 0.5, l.z.div(POST.hx))),
+    /** 丸太の上の切り口 */
+    cut: smoothstep(0.6, 0.9, normalLocal.y),
+  };
 }
 
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -424,13 +457,13 @@ function postGeometry(s: Solid): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(s.hx, s.hx * 1.04, s.y1, 160, 90).translate(0, s.y1 / 2, 0);
   const p = g.getAttribute('position');
   const hash = (i: number) => ((Math.sin(i * 127.1) * 43758.5453) % 1 + 1) % 1;
+  const cuts = Array.from({ length: 26 }, (_, k) => { const y0 = 0.3 + hash(k + 40) * 0.2; return { at: Math.PI / 2 + (hash(k) - 0.5) * 1.9, y0, y1: y0 + 0.06 + hash(k + 80) * 0.14 }; });
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
     if (r < s.hx * 0.9) continue;
     const a = Math.atan2(z, x);
     let cut = 0.0016 * Math.sin(a * 3 + y * 4) + 0.0008 * Math.sin(a * 11 - y * 9);
-    for (let k = 0; k < 26; k++) {
-      const at = Math.PI / 2 + (hash(k) - 0.5) * 1.9, y0 = 0.3 + hash(k + 40) * 0.2, y1 = y0 + 0.06 + hash(k + 80) * 0.14;
+    for (const { at, y0, y1 } of cuts) {
       if (y < y0 || y > y1) continue;
       const w = (a - at) / 0.03, t = (y - y0) / (y1 - y0);
       cut -= 0.0026 * Math.exp(-w * w) * Math.sin(Math.PI * t);

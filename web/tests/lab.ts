@@ -2,34 +2,34 @@
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import type { Cat } from '../src/cat/Cat.ts';
-import { SCALE } from '../src/cat/CatSkeleton.ts';
-import type { Solid } from '../src/viewer/Solids.ts';
+import { type CatSolver, SCALE } from '../src/cat/CatSkeleton.ts';
+import { Pack } from '../src/cat/unpack.ts';
+import { type Solid, topAt } from '../src/viewer/Solids.ts';
 import { StageWorld, type Dummy } from '../tools/headless.ts';
 import { makeCat } from './rig.ts';
 export { StageWorld };
 
-const file = (n: string) => readFileSync(new URL(`../public/cat/${n}`, import.meta.url)),
-  meta = JSON.parse(file('mesh.json').toString()) as { arrays: Record<string, [string, number, number, number]> },
-  raw = file('mesh.bin'),
-  bin = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
-  at = (n: string) => meta.arrays[n];
-const POS = new Float32Array(bin, at('body.pos')[3], at('body.pos')[2] * 3),
-  JOINT = new Uint8Array(bin, at('body.joint')[3], at('body.joint')[2] * 4),
-  WEIGHT = new Uint8Array(bin, at('body.weight')[3], at('body.weight')[2] * 4);
-const order = (JSON.parse(file('skeleton.json').toString()) as { bones: { name: string }[] }).bones.map((b) => b.name);
+const file = (n: string) => new Uint8Array(readFileSync(new URL(`../public/cat/${n}`, import.meta.url))),
+  json = (n: string) => JSON.parse(new TextDecoder().decode(file(n))),
+  mesh = new Pack(json('mesh.json'), file('mesh.bin').buffer),
+  POS = mesh.get('body.pos'),
+  JOINT = mesh.get<Uint8Array>('body.joint'),
+  WEIGHT = mesh.get<Uint8Array>('body.weight'),
+  order = (json('skeleton.json') as { bones: { name: string }[] }).bones.map((b) => b.name);
 
-const top = (s: Solid, lx: number) => (s.y2 === undefined ? s.y1 : s.y2 + ((s.y1 - s.y2) * (lx + s.hx)) / (2 * s.hx));
 const height = (solids: readonly Solid[], x: number, z: number) => {
   let y = 0;
   for (const s of solids) {
     if (s.surface === 'dish') continue; // 器の中は空いている。食べるときは、口が縁より下へ入る
+    const dx = x - s.x,
+      dz = z - s.z,
+      far = s.hx + s.hz;
+    if (Math.abs(dx) > far || Math.abs(dz) > far) continue;
     const c = Math.cos(s.yaw),
       n = Math.sin(s.yaw),
-      dx = x - s.x,
-      dz = z - s.z,
       lx = dx * c - dz * n,
       lz = dx * n + dz * c;
-    if (s.round ? lx * lx + lz * lz < s.hx * s.hx : Math.abs(lx) < s.hx && Math.abs(lz) < s.hz) y = Math.max(y, top(s, lx));
+    if (s.round ? lx * lx + lz * lz < s.hx * s.hx : Math.abs(lx) < s.hx && Math.abs(lz) < s.hz) y = Math.max(y, topAt(s, lx));
   }
   return y;
 };
@@ -40,6 +40,27 @@ export function depth(solids: readonly Solid[], x: number, y: number, z: number)
   for (let d = 0.004; d < up; d += 0.004)
     for (let k = 0; k < 8; k++) if (height(solids, x + d * Math.cos((k * Math.PI) / 4), z + d * Math.sin((k * Math.PI) / 4)) < y + 0.004) return d;
   return up;
+}
+
+/** 皮膚の点ごとの、影響する骨・重み・骨から見た静止位置と、いちばん重い骨の名前。毎刻み変わらないので、始めに 1 度だけ作る */
+interface Skin {
+  name: string;
+  on: { bone: number; weight: number; at: Vector3 }[];
+}
+/** step 個おきに選ぶ。口の中・耳・ひげ・まぶたの点は調べない */
+function skinOf(S: CatSolver, step: number): Skin[] {
+  const own = order.map((n) => S.id[n] ?? -1),
+    out: Skin[] = [];
+  for (let i = 0; i < POS.length / 3; i += step) {
+    const on = [0, 1, 2, 3].flatMap((k) => {
+      const weight = WEIGHT[i * 4 + k] / 255,
+        bone = own[JOINT[i * 4 + k]];
+      return weight ? [{ bone, weight, at: new Vector3(POS[i * 3] / SCALE, -POS[i * 3 + 2] / SCALE, POS[i * 3 + 1] / SCALE).sub(S.H[bone]) }] : [];
+    });
+    const name = S.rig.names[on.reduce((a, b) => (b.weight > a.weight ? b : a)).bone];
+    if (!/^(tongue|jaw|ear|whisker|lid|lip)/.test(name)) out.push({ name, on });
+  }
+  return out;
 }
 
 export interface Peak {
@@ -62,15 +83,14 @@ export class Lab {
   private since = [0, 0, 0, 0];
   private was = [true, true, true, true];
   private speed = 0;
-  private readonly own: Int32Array;
-  private readonly step3: number;
+  private readonly skin: Skin[];
+  /** skin = めり込みを調べる皮膚の点の間隔。0 なら調べない */
   constructor(world = new StageWorld(), { skin = 5 } = {}) {
     const { cat, model } = makeCat(world);
     this.cat = cat;
     this.model = model;
     this.world = world;
-    this.own = Int32Array.from(order, (n) => cat.solver.id[n] ?? -1);
-    this.step3 = skin;
+    this.skin = skin ? skinOf(cat.solver, skin) : [];
   }
   place(x: number, z: number, yaw: number, y = 0) {
     this.cat.place(x, y, z, (yaw * Math.PI) / 180);
@@ -95,7 +115,7 @@ export class Lab {
   run(seconds: number, each?: (t: number) => void): this {
     const S = this.cat.solver,
       id = S.id,
-      u = SCALE * (this.model.scale ?? 1),
+      u = SCALE * this.model.scale,
       v = new Vector3(),
       d = new Vector3(),
       q = new Quaternion(),
@@ -109,29 +129,11 @@ export class Lab {
         D = this.cat.debug,
         solids = this.world.solids;
       // 皮膚
-      if (this.step3)
-        for (let i = 0; i < POS.length / 3; i += this.step3) {
-          v.set(0, 0, 0);
-          let big = 0,
-            bone = 0;
-          for (let k = 0; k < 4; k++) {
-            const w = WEIGHT[i * 4 + k] / 255;
-            if (!w) continue;
-            const b = this.own[JOINT[i * 4 + k]];
-            if (w > big) {
-              big = w;
-              bone = b;
-            }
-            d.set(POS[i * 3] / SCALE, -POS[i * 3 + 2] / SCALE, POS[i * 3 + 1] / SCALE)
-              .sub(S.H[b])
-              .applyQuaternion(S.Q[b])
-              .add(S.P[b]);
-            v.addScaledVector(d, w);
-          }
-          const name = S.rig.names[bone];
-          if (/^(tongue|jaw|ear|whisker|lid|lip)/.test(name)) continue;
-          this.note(name.startsWith('tail') ? P.tailPen : P.pen, depth(solids, v.x * u, v.z * u, -v.y * u) * 1000, name);
-        }
+      for (const { name, on } of this.skin) {
+        v.set(0, 0, 0);
+        for (const { bone, weight, at } of on) v.addScaledVector(d.copy(at).applyQuaternion(S.Q[bone]).add(S.P[bone]), weight);
+        this.note(name.startsWith('tail') ? P.tailPen : P.pen, depth(solids, v.x * u, v.z * u, -v.y * u) * 1000, name);
+      }
       for (const [i, f] of D.feet.entries()) {
         if (f.planted && this.was[i]) this.note(P.slip, (f.slip / 120) * 1000, f.name);
         if (f.planted !== this.was[i]) {
@@ -165,7 +167,7 @@ export class Lab {
       for (const name of bones) {
         const o = this.turn.get(name),
           c = S.Q[id[name]];
-        if (o) this.note(P.spin, 2 * Math.acos(Math.min(1, Math.abs(o.dot(c)))) * 57.3 * 120, name);
+        if (o) this.note(P.spin, o.angleTo(c) * 57.3 * 120, name);
         this.turn.set(name, c.clone());
       }
       S.tail.forEach((b, i) => {
@@ -173,7 +175,7 @@ export class Lab {
           o = this.turn.get(key),
           c = S.Q[b],
           p = this.prev.get(key);
-        if (o) this.note(P.tailTurn, 2 * Math.acos(Math.min(1, Math.abs(o.dot(c)))) * 57.3, `尾${i + 1}`);
+        if (o) this.note(P.tailTurn, o.angleTo(c) * 57.3, `尾${i + 1}`);
         this.turn.set(key, q.copy(c).clone());
         const tip = v.copy(S.T[b]).sub(S.H[b]).applyQuaternion(c).add(S.P[b]).sub(S.P[id.pelvis]).multiplyScalar(u);
         if (p) this.note(P.tail, tip.distanceTo(p) * 120, `尾${i + 1}`);

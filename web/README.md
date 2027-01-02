@@ -107,7 +107,7 @@ await renderer.setAnimationLoop((now: number) => {
 | `cat.aim` / `cat.cancelCharge()` | 着地点・跳び方・溜め具合を取得（候補なしなら `null`） / 溜めを解除 |
 | `cat.sit()` `loaf()` `lie()` `sleep()` `stand()` | 座る、香箱、伏せる、眠る、立つ |
 | `cat.meow()` `purr()` `hiss()` `groom()` `scratch()` `stretch()` | 鳴く、喉を鳴らす、威嚇、毛づくろい、爪とぎ、伸び |
-| `cat.swat()` / `cat.slap(true)` → `cat.slap(false)` | 軽く叩く / 振りかぶって叩く |
+| `cat.swat()` / `cat.slap(true)` → `cat.slap(false)` | 軽く叩く / 振りかぶって叩く。`cat.slapping` は、振りかぶって叩いている間だけ `true` |
 | `cat.rear()` | 後ろ足で立つ。この状態で `swat()` を続けると連打。`stand()` や `move()` で四つ足に戻る |
 | `cat.eat()` `drink()` `toilet()` `rub()` | `world.spots` の器・トイレ・柱に向かって動作する |
 | `cat.play('Pounce')` | 動作名またはクリップ名で再生。ジャンプ中は着地後に開始 |

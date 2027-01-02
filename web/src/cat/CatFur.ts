@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, DepthTexture, DoubleSide, InstancedBuf
 import { IndirectStorageBufferAttribute, NodeMaterial, RenderTarget, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import type { CatAssets } from './CatAssets';
 import { LONG, RISE, RUST, TIERS, strandCount } from './CatConfig';
-import { HairMaterial, belowBody, bodyMaterial, coatColor, type LookUniforms, type PerCat, type SkinMaterial } from './CatMaterials';
+import { HairMaterial, belowBody, bodyMaterial, coatColor, offscreen, type LookUniforms, type PerCat, type SkinMaterial } from './CatMaterials';
 import { T, byte, cover, hash, ss, type N } from './tsl';
 
 const { Fn, If, Loop, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, cross, dot, exp, float, floatBitsToUint, instanceIndex, int, ivec2, max, min, mix, modelWorldMatrix, modelWorldMatrixInverse, packUnorm4x8, screenSize, select, sin, sqrt, storage, textureLoad, uint, uintBitsToFloat, uniform, uniformArray, unpackUnorm4x8, uvec4, varyingProperty, vec3, vec4, vertexIndex, vogelDiskSample } = T;
@@ -105,7 +105,7 @@ export class CatFur {
   private readonly bones: StorageBufferAttribute;
   private readonly u = {
     K: uniform(HIGH_POINTS, 'uint'), width: uniform(1), minPixels: uniform(1), length: uniform(1), soft: uniform(0), fade: uniform(1), rust: uniform(RUST), drawn: uniform(1), clip: uniform(new Matrix4()), eye: uniform(new Vector3()), puff: uniform(0), fat: uniform(0), grow: uniform(0), wind: uniform(0), dt: uniform(0), time: uniform(0), start: uniform(1),
-    world: uniform(new Matrix4()), toLight: uniform(new Matrix4()), range: uniform(1), span: uniform(1), texel: uniform(0.001), stage: uniform(new Matrix4()), stageSize: uniform(1), stageBias: uniform(0.0003),
+    world: uniform(new Matrix4()), toLight: uniform(new Matrix4()), span: uniform(1), texel: uniform(0.001), stage: uniform(new Matrix4()), stageSize: uniform(1), stageBias: uniform(0.0003),
   };
   private readonly kernels: Record<'skin' | 'normal' | 'spring' | 'points' | 'none' | 'split' | 'shade' | 'color', N>;
   private readonly shadow: { target: RenderTarget; scene: Scene; camera: OrthographicCamera; hair: Mesh<InstancedBufferGeometry, NodeMaterial>; body: Mesh };
@@ -268,7 +268,7 @@ export class CatFur {
     hair.alphaToCoverage = false;                                                                                                       // 薄さは cover が受け持つ
     hair.colorNode = Fn(() => {
       cover(vColor.w.mul(u.fade), vSeed.add(T.interleavedGradientNoise(T.screenCoordinate.xy))).toStack();
-      return mix(vec3(dot(vColor.xyz, vec3(0.2126, 0.7152, 0.0722))), vColor.xyz, 0.86);                                               // 毛の中と毛どうしの散乱で色が濃く出るぶんを、先に引いておく
+      return mix(vec3(T.luminance(vColor.xyz)), vColor.xyz, 0.86);                                               // 毛の中と毛どうしの散乱で色が濃く出るぶんを、先に引いておく
     })();
     hair.side = DoubleSide;
     this.hair = new Mesh(instanced(ribbon(s, HIGH_POINTS - 1), M), hair);
@@ -299,7 +299,7 @@ export class CatFur {
       const sum = float(0).toVar();
       for (let k = 0; k < 5; k++) {
         const xy = q.xy.add(vogelDiskSample(k, 5, turn).mul(float(0.0024).div(u.span))).mul(size).clamp(0, size.sub(1));
-        sum.addAssign(exp(q.z.sub(textureLoad(map, ivec2(xy)).x).mul(u.range).sub(0.0009).max(0).mul(-260)));
+        sum.addAssign(exp(q.z.sub(textureLoad(map, ivec2(xy)).x).mul(u.span).sub(0.0009).max(0).mul(-260)));
       }
       return sum.div(5);
     };
@@ -410,16 +410,11 @@ export class CatFur {
     cam.coordinateSystem = renderer.coordinateSystem;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    u.range.value = u.span.value = radius * 2;
+    u.span.value = radius * 2;
     u.texel.value = (radius * 2) / sh.target.width;
     u.toLight.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).premultiply(this.bias).multiply(world);
     for (const m of [sh.hair, sh.body]) m.matrixWorld.copy(world);
-    const before = renderer.getRenderTarget(), mrt = renderer.getMRT();
-    renderer.setMRT(null);
-    renderer.setRenderTarget(sh.target);
-    renderer.render(sh.scene, cam);
-    renderer.setRenderTarget(before);
-    renderer.setMRT(mrt);
+    offscreen(renderer, () => { renderer.setRenderTarget(sh.target); renderer.render(sh.scene, cam); });
     this.readStage(this.light);
     renderer.compute(this.kernels.shade);
   }

@@ -1,12 +1,11 @@
 // npm run assets が保存した Python の毛色と、WebGPU で計算した毛色を比べる。
 import { existsSync, readFileSync } from 'node:fs';
-import { open, server } from './browser.mjs';
+import { visit } from './browser.mjs';
 
 const file = new URL('../.work/coat_check.bin', import.meta.url);
 if (!existsSync(file)) throw new Error('比較用の毛色データがありません。先に npm run assets を実行してください');
 const want = new Float32Array(new Uint8Array(readFileSync(file)).buffer);
-const { url, close } = await server();
-const { browser, page } = await open(url, { query: 'ui=0&style=real&quality=high&view=face&t=0' });
+const { page, close } = await visit(undefined, { query: 'ui=0&style=real&quality=high&view=face&t=0' });
 try {
   const got = await page.evaluate(async (n) => {
     const { cat, renderer } = window.kiji, fur = cat.model.fur;
@@ -27,7 +26,5 @@ try {
   console.log(`毛の色の差（√、0-1）: 中央 ${at(0.5).toFixed(4)}  95% ${at(0.95).toFixed(4)}  99% ${at(0.99).toFixed(4)}`);
   if (at(0.95) > 0.01) throw new Error('coat.py の band と CatMaterials.ts の coatColor を照合してください');
 } finally {
-  await page.evaluate(() => window.kiji.dispose());
-  await browser.close();
   await close();
 }

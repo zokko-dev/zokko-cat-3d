@@ -6,7 +6,7 @@ import type { Motion, Player } from '../src/cat/CatAnimation.ts';
 import { ACTS } from '../src/cat/CatBehavior.ts';
 import { Dice } from '../src/cat/CatMath.ts';
 import { type Ctl, K, KS, SCALE } from '../src/cat/CatSkeleton.ts';
-import { Ground3, makeCat } from './rig.ts';
+import { bend, Ground3, lehmer, makeCat } from './rig.ts';
 
 const MM = SCALE * 1000,
   DEG = 180 / Math.PI,
@@ -23,10 +23,10 @@ function corr(a: number[], b: number[]) {
     y = mean(b);
   return mean(a.map((k, i) => (k - x) * (b[i] - y))) / Math.sqrt(mean(a.map((k) => (k - x) ** 2)) * mean(b.map((k) => (k - y) ** 2)));
 }
-/** b で折れる角度（度。180 = まっすぐ） */
-function bend(cat: Cat, a: string, b: string, c: string) {
+/** 骨 b で折れる角度（度。180 = まっすぐ） */
+function joint(cat: Cat, a: string, b: string, c: string) {
   const { P, id } = cat.solver;
-  return u.subVectors(P[id[a]], P[id[b]]).angleTo(v.subVectors(P[id[c]], P[id[b]])) * DEG;
+  return bend(P[id[a]], P[id[b]], P[id[c]]);
 }
 /** 背骨 1 関節の、いちばん大きい横折れ（度） */
 function side(cat: Cat) {
@@ -66,8 +66,8 @@ describe('後脚の遊脚', () => {
         for (let n = 0; n < 480; n++) {
           cat.debug.step(1);
           if (!f.planted) {
-            a.push(bend(cat, 'thigh' + t, 'calf' + t, 'foot' + t));
-            b.push(bend(cat, 'calf' + t, 'foot' + t, 'toes' + t));
+            a.push(joint(cat, 'thigh' + t, 'calf' + t, 'foot' + t));
+            b.push(joint(cat, 'calf' + t, 'foot' + t, 'toes' + t));
           } else if (a.length) {
             if (whole) {
               const i = a.indexOf(Math.min(...a));
@@ -141,9 +141,8 @@ test('でたらめに向きを変えても、足滑りは増えず、背骨は�
       worst = 0;
     for (let seed = 1; seed <= 16; seed++) {
       const { cat } = makeCat();
-      let s = seed * 7919,
-        next = 0;
-      const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      const r = lehmer(seed * 7919);
+      let next = 0;
       for (let n = 0; n < 7200; n++) {
         if (n / 120 >= next) {
           next = n / 120 + 0.4 + 1.6 * r();

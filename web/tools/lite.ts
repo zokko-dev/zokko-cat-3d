@@ -1,18 +1,16 @@
 /**
  * 軽量版の形: 毛を絵に焼いて描くので、mesh.bin より三角形を減らし、値を粗く丸めた lite.{json,bin} を作る。node tools/lite.ts public/cat
- * 目次の形は mesh と同じ（読むのは src/cat/CatAssets.ts の Pack）。口の中と補正シェイプは残す。あくび・威嚇で口が抜けず、座る・丸まるで関節がつぶれない。
+ * 目次の形は mesh と同じ（読むのは src/cat/unpack.ts の Pack）。口の中と補正シェイプは残す。あくび・威嚇で口が抜けず、座る・丸まるで関節がつぶれない。
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import type { Entry } from '../src/cat/unpack.ts';
+import { readMesh, thinner } from './thin.ts';
 
-/** 目次の 1 行。steps があれば、整数 × 刻み + 始まり が値になる */
-type Entry = [type: string, size: number, count: number, offset: number, step?: number, from?: number[]];
 type Ints = Uint8Array | Uint16Array | Int16Array;
-const TYPES = { f4: Float32Array, u4: Uint32Array, u2: Uint16Array, u1: Uint8Array, i2: Int16Array } as const;
-const dir = process.argv[2], meta = JSON.parse(readFileSync(`${dir}/mesh.json`, 'utf8')) as { morphs: string[]; morphScale: number; kinds: Record<string, number>; arrays: Record<string, Entry> };
-const file = readFileSync(`${dir}/mesh.bin`), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
-const get = (n: string): ArrayLike<number> => { const [type, size, count, at] = meta.arrays[n]; return new TYPES[type as keyof typeof TYPES](bytes, at, size * count); };
-await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]);
+const dir = process.argv[2], mesh = readMesh(dir), { meta } = mesh, get = (n: string): ArrayLike<number> => mesh.get(n);
+const thin = await thinner(mesh);
+await MeshoptEncoder.ready;
 
 /** 近く用と遠く用の三角形の数、ひげ以外の小物を残す割合 */
 const NEAR = 14000, FAR = 3500, SMALL = 0.3;
@@ -47,14 +45,8 @@ const place = (name: string, points: number[][]) => {
 };
 
 // ---------------------------------------------------------------- 体
-const vid = get('body.vid'), uv = get('body.uv'), pos = get('body.pos'), joint = get('body.joint'), weight = get('body.weight'), N = vid.length;
-const P = new Float32Array(N * 3), A = new Float32Array(N * 4);
-for (let i = 0; i < N; i++) {
-  P.set(row(pos, vid[i], 3), i * 3);
-  A.set([uv[i * 2] / 65535, uv[i * 2 + 1] / 65535, weight[vid[i] * 4] / 255, joint[vid[i] * 4] / 97], i * 4);                           // tools/lod.ts と同じ見積もり方
-}
-const thin = (index: Uint32Array, count: number) => MeshoptSimplifier.simplifyWithAttributes(index, P, 3, A, 4, [0.4, 0.4, 0.08, 0.05], null, count * 3, 0.05, ['Prune']);
-const [near, e1] = thin(Uint32Array.from(get('body.index')), NEAR), [far, e2] = thin(near, FAR);
+const vid = get('body.vid'), uv = get('body.uv'), pos = get('body.pos'), joint = get('body.joint'), weight = get('body.weight');
+const [near, e1] = thin(mesh.get<Uint32Array>('body.index'), NEAR, 0.05), [far, e2] = thin(near, FAR, 0.05);
 /** 三角形を、隣どうしが続く順に並べる。頂点の番号は変えない */
 const sorted = (index: Uint32Array): Uint32Array => { const a = index.slice(), [remap] = MeshoptEncoder.reorderMesh(a, true, true), back = new Map([...new Set(index)].map((v) => [remap[v], v])); return a.map((v) => back.get(v)!); };
 const n1 = sorted(near), n2 = sorted(far), corners = [...new Set(n1)], points = [...new Set(corners.map((c) => vid[c]))];

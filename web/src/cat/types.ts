@@ -1,5 +1,6 @@
 /** 猫と画面の間の約束。長さは実寸 m、Y が上、猫は +Z を向く、+X が猫の左。 */
-import type { Object3D, Camera, Skeleton } from 'three';
+import type { Camera, DirectionalLight, Object3D, Scene, Skeleton } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 
 export type Quality = 'ultra' | 'high' | 'medium' | 'low';
 export type Emotion = 'calm' | 'happy' | 'curious' | 'alert' | 'irritated' | 'hunting' | 'startled' | 'sleepy';
@@ -39,25 +40,50 @@ export interface Pose {
   morphs: Record<string, number>;
 }
 
+/** 写実のほかの画風（CatPaint.ts, CatLite.ts）が満たす形。骨・補正シェイプ・見た目の値は CatModel の物を使い、網目と材質だけを替える */
+export interface Drawn {
+  readonly style: Style;
+  readonly group: Object3D;
+  /** 子猫の目を大きくしてよいか（まぶたの広がりが無い網目では、しない） */
+  readonly close: boolean;
+  /** 頭と目の骨の大きさに掛ける倍率 */
+  readonly headSize: number;
+  readonly eyeSize: number;
+  /** 主光を知らせる。陰影を主光で分ける画風だけが使う */
+  setLight?(l: DirectionalLight | null): void;
+  /** fat はふくらみ (m)、eyeGrow は子猫の目の足し分。repaint なら毛色を塗り直す */
+  setLook(look: CatLook, furLength: number, fat: number, eyeGrow: number, repaint?: boolean): void;
+  /** 描く網目を選ぶ。lod は距離だけで決めた段階、tier は描画品質の上限も入れた段階 */
+  show(tier: number, lod: number): void;
+  update(renderer: WebGPURenderer): void;
+  /** すべての段階の材質を先に作っておく */
+  compile(renderer: WebGPURenderer, scene: Scene): Promise<void>;
+  stats(): { triangles: number; drawCalls: number };
+  dispose(): void;
+}
+
 /** 描画側（CatModel.ts）が満たす形 */
 export interface CatModelApi {
   readonly group: Object3D;
   readonly skeleton: Skeleton;
   readonly look: Readonly<CatLook>;
+  /** 成猫を 1 とした、体全体の大きさと、そのうえでの頭の大きさ（子猫は体が小さく、頭が大きい） */
+  readonly scale: number;
+  readonly headSize: number;
   /** 姿勢か見た目が変わるたびに増える。一時停止中の再描画の判定に使う。 */
-  readonly visualVersion?: number;
+  readonly visualVersion: number;
   /** a→b を t(0-1) で補間した姿勢を骨へ書く。毎フレームのメモリ確保はしない */
   applyPose(a: Pose, b: Pose, t: number): void;
   setLook(look: Partial<CatLook>): void;
   /** その画風の素材と材質を用意し、描き始められたら返す。画面は止めない */
-  prepare?(style: Style, onProgress?: (ratio: number) => void): Promise<void>;
+  prepare(style: Style, onProgress?: (ratio: number) => void): Promise<void>;
   setQuality(q: Quality): void | Promise<void>;
   /** 距離と画面の大きさで段階を選ぶ。見えないときは毛を止める */
   updateLod(camera: Camera, viewportHeight: number): void;
   /** 描かずに時間だけ進めるときは simulateOnly で毛の揺れだけを更新する */
   updateVisual(dt: number, time: number, simulateOnly?: boolean): void;
   /** 段階の切り替えを、待たずに終わらせる（撮影のため） */
-  settle?(): void;
+  settle(): void;
   compile(): Promise<void>;
   stats(): { strands: number; triangles: number; lod: number; drawCalls: number };
   dispose(): void;
@@ -109,6 +135,8 @@ export interface CatApi {
   swat(): void;
   /** 片手の大きな猫パンチ。true で振りかぶったまま溜め、false で振り下ろす（2 発）。叩いている間にもう一度呼ぶと、同じ手で続ける */
   slap(on?: boolean): void;
+  /** 大きな猫パンチの最中。この間の slap(true) は、同じ手の続きになる */
+  readonly slapping: boolean;
   /** 近くの器まで歩いて行き、しゃがんで食べる・飲む。器が無ければ、その場で行う */
   eat(): void; drink(): void;
   /** 近くのトイレへ行き、掘って用を足し、向き直って砂をかける。無ければ、その場でしゃがむ */
@@ -123,9 +151,9 @@ export interface CatApi {
   setEmotion(e: Emotion): void;
   setCoat(c: CoatId): void;
   /** 尾の表情だけを感情と別に決める。null で感情に合わせる */
-  setTail?(e: Emotion | null): void;
+  setTail(e: Emotion | null): void;
   /** その場所へ置き直し、姿勢・速度・行動・乱数を始めの状態に戻す（撮影と再現のため）。yaw 0 で +Z を向く */
-  place?(x: number, y: number, z: number, yaw: number): void;
+  place(x: number, y: number, z: number, yaw: number): void;
   /** 可変の dt を受け取り、内部で固定 120Hz に刻む */
   update(dt: number): void;
   /** デバッグ表示用。読み取り専用 */

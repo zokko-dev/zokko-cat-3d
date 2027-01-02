@@ -1,5 +1,6 @@
 /** 猫のまわりを回るカメラ。猫には付いていくが、向きは人が動かした時だけ変わる。 */
 import * as THREE from 'three/webgpu';
+import { RAD, ease } from '../cat/CatMath';
 
 export type ViewId = 'whole' | 'front' | 'left' | 'right' | 'back' | 'top' | 'three' | 'face' | 'profile' | 'paws' | 'soles' | 'low';
 export type FocusId = 'body' | 'head' | 'paw';
@@ -20,9 +21,6 @@ export const VIEWS: Record<ViewId, View> = {
   soles: { focus: 'paw', yaw: 160, pitch: -62, dist: 0.36, fov: 24, under: true },
   low: { focus: 'body', yaw: 150, pitch: 5, dist: 0.88, fov: 42 },
 };
-
-const RAD = Math.PI / 180;
-const ease = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
 
 export class Orbit {
   readonly camera = new THREE.PerspectiveCamera(26, 1, 0.02, 90);

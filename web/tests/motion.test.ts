@@ -399,7 +399,7 @@ test('歩きの形：後足は同じ側の前足跡の近くに着き、頭は�
 test('子猫の大きさでも足が滑らない', () => {
   const w = new Ground3(),
     { cat, model } = makeCat(w);
-  (model as { scale?: number }).scale = 0.55;
+  model.scale = 0.55;
   const r = watch(cat, w, 5, (t) => {
     if (t === 0) cat.move(0, 1, 0.4);
   });

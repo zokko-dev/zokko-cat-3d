@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { open, options, server, sheet } from './browser.mjs';
+import { options, sheet, visit } from './browser.mjs';
 
 const { named, rest } = options(process.argv.slice(2)), [out, keys = ''] = rest;
 const [width, height] = (named.size ?? '350x240').split('x').map(Number), [from, to, step] = (named.t ?? '0:4:0.25').split(':').map(Number);
@@ -18,8 +18,7 @@ const cues = [
   }),
   ...(named.js ? [named.js].flat().map((c) => ({ t: parseFloat(c), js: c.slice(c.indexOf(':') + 1) })) : []),
 ];
-const { url, close } = await server(named.url);
-const { browser, page, log } = await open(url, { width, height, query: 'ui=0&t=0' });
+const { browser, page, log, close } = await visit(named.url, { width, height, query: 'ui=0&t=0' });
 const scene = { t: '0', quality: 'high', props: '1', view: named.view ?? 'whole', ...Object.fromEntries(new URLSearchParams(named.base ?? '')) };
 await page.evaluate((q) => window.kiji.apply(new URLSearchParams(q)), scene);
 await page.evaluate((list) => {
@@ -59,5 +58,4 @@ for (let i = 0; from + i * step <= to + 1e-6; i++, count++) {
 if (film) await (video.stdin.end(), once(video, 'close'));
 else await sheet(browser, images, out, width, named.cols);
 console.log(`${out}  ${count} 枚`, [...new Set(log)].slice(0, 8).join('\n'));
-await browser.close();
 await close();
