@@ -1,26 +1,123 @@
 /** 素材の配列から描画の網目を作る。どの画風（CatModel, CatPaint, CatLite）も使う。 */
-import { BufferAttribute, BufferGeometry, PerspectiveCamera, Sphere, Vector3, type Object3D, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, DetachedBindMode, InstancedBufferGeometry, Matrix4, PerspectiveCamera, SkinnedMesh, Sphere, Vector3, type Material, type Object3D, type Scene, type Skeleton } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import type { CatAssets } from './CatAssets';
+import type { BodyAssets } from './CatAssets';
 
 export const attr = (a: Float32Array | Uint8Array | Int16Array | Uint16Array, n: number, norm = false) => new BufferAttribute(a, n, norm);
 
-/** 補正シェイプの、頂点のずれ。写実の素材は頂点ごと、軽量版は形ごとに並んでいる。pick は、網目の頂点の順に並べ直す */
-function morphsOf(m: CatAssets['mesh'], pick: (at: Float32Array) => Float32Array): Float32Array[] {
-  const n = m.get('body.pos').length, list = m.meta.morphs.map(() => new Float32Array(n));
-  if (m.has('body.morphAt')) {
-    const count = m.get<Uint16Array>('body.morphCount'), at = m.get<Uint16Array>('body.morphAt'), by = m.get('body.morphBy');
-    let j = 0;
-    list.forEach((a, k) => { for (const end = j + count[k]; j < end; j++) a.set(by.subarray(j * 3, j * 3 + 3), at[j] * 3); });
-  } else {
-    const start = m.get<Uint32Array>('body.morphStart'), data = m.get<Int16Array>('body.morph'), k = m.meta.morphScale! / 32767;
-    for (let v = 0; v < n / 3; v++) for (let j = start[v]; j < start[v + 1]; j++) list[data[j * 4]].set([data[j * 4 + 1] * k, data[j * 4 + 2] * k, data[j * 4 + 3] * k], v * 3);
-  }
-  return list.map(pick);
+/** 変形する頂点だけを補正シェイプ別にまとめる。体と絵画調の毛束は頂点順、軽量版は形順で届く。 */
+interface Delta { at: Uint32Array; by: Float32Array }
+const corrections = new WeakMap<BufferAttribute, Delta[]>();
+
+export function setCorrections(g: BufferGeometry, slots: number, start: Uint32Array, data: Int16Array, scale: number, ids?: Uint32Array): void {
+  const pos = g.getAttribute('position') as BufferAttribute, counts = new Uint32Array(slots);
+  const each = (put: (slot: number, i: number, j: number) => void) => {
+    for (let i = 0; i < pos.count; i++) {
+      const v = ids ? ids[i] : i;
+      for (let j = start[v]; j < start[v + 1]; j++) put(data[j * 4], i, j * 4);
+    }
+  };
+  each((slot) => counts[slot]++);
+  const list = Array.from(counts, (n) => ({ at: new Uint32Array(n), by: new Float32Array(n * 3) }));
+  counts.fill(0);
+  each((slot, i, j) => {
+    const { at, by } = list[slot], k = counts[slot]++;
+    at[k] = i * 3;
+    for (let c = 0; c < 3; c++) by[k * 3 + c] = data[j + c + 1] * scale;
+  });
+  corrections.set(pos, list);
+}
+
+function bodyCorrections(g: BufferGeometry, m: BodyAssets['mesh'], ids: Uint32Array): void {
+  const slots = m.meta.morphs.length;
+  if (!m.has('body.morphAt')) return setCorrections(g, slots, m.get('body.morphStart'), m.get('body.morph'), m.meta.morphScale! / 32767, ids);
+
+  // 軽量版。UV の継ぎ目では、同じ頂点から複数の描画頂点ができる。
+  const count = m.get<Uint16Array>('body.morphCount'), at = m.get<Uint16Array>('body.morphAt'), by = m.get('body.morphBy');
+  const map: number[][] = [];
+  ids.forEach((v, i) => (map[v] ??= []).push(i * 3));
+  let j = 0;
+  const list = Array.from(count, (n) => {
+    const offsets: number[] = [], moves: number[] = [];
+    for (const end = j + n; j < end; j++) for (const i of map[at[j]] ?? []) {
+      offsets.push(i);
+      moves.push(by[j * 3], by[j * 3 + 1], by[j * 3 + 2]);
+    }
+    return { at: new Uint32Array(offsets), by: new Float32Array(moves) };
+  });
+  corrections.set(g.getAttribute('position') as BufferAttribute, list);
+}
+
+/** 1 匹ぶんの頂点位置。姿勢が変わったときだけ、効いている補正を足す。
+ * 体と毛の層、影と本体で同じ結果を使う。骨による変形は従来どおり GPU が行う。 */
+function corrected(rest: BufferAttribute, list: Delta[], weights: number[]) {
+  // DynamicDrawUsage では影を描くたびに再転送される。書き換えたときだけ needsUpdate で送る。
+  const pos = rest.clone(), out = pos.array as Float32Array;
+  const last = new Float64Array(list.length);
+  const update = () => {
+    let dirty = false;
+    for (let k = 0; k < list.length; k++) if (weights[k] !== last[k]) { dirty = true; break; }
+    if (!dirty) return;
+    last.set(weights);
+    out.set(rest.array);
+    for (let k = 0; k < list.length; k++) {
+      const w = weights[k];
+      if (!w) continue;
+      const { at, by } = list[k];
+      for (let j = 0; j < at.length; j++) {
+        const i = at[j], p = j * 3;
+        out[i] += by[p] * w;
+        out[i + 1] += by[p + 1] * w;
+        out[i + 2] += by[p + 2] * w;
+      }
+    }
+    pos.needsUpdate = true;
+  };
+  return { pos, update };
+}
+
+/** 骨と材質を結び、補正のある網目だけ位置を猫ごとに持つ。 */
+export function skinFor(skeleton: Skeleton, weights: number[]) {
+  const positions = new Map<BufferAttribute, ReturnType<typeof corrected>>();
+  const privateMeshes: BufferGeometry[] = [];
+  const skin = (shared: BufferGeometry, material: Material) => {
+    const rest = shared.getAttribute('position') as BufferAttribute, list = corrections.get(rest);
+    let g = shared, update;
+    if (list) {
+      let local = positions.get(rest);
+      if (!local) positions.set(rest, (local = corrected(rest, list, weights)));
+      if (shared instanceof InstancedBufferGeometry) {
+        const instances = new InstancedBufferGeometry();
+        instances.instanceCount = shared.instanceCount;
+        g = instances;
+      } else g = new BufferGeometry();
+      g.setIndex(shared.index);
+      g.attributes = { ...shared.attributes, position: local.pos };
+      g.boundingSphere = shared.boundingSphere;
+      privateMeshes.push(g);
+      update = local.update;
+    }
+    const o = new SkinnedMesh(g, material);
+    o.bindMode = DetachedBindMode;
+    o.bind(skeleton, new Matrix4());
+    if (update) o.onBeforeRender = o.onBeforeShadow = update;
+    return o;
+  };
+  const dispose = () => {
+    // 同じ網目を使う別の猫の索引と属性は破棄しない。
+    for (const g of privateMeshes) {
+      g.setIndex(null);
+      g.attributes = { position: g.getAttribute('position') };
+      g.dispose();
+    }
+    privateMeshes.length = 0;
+    positions.clear();
+  };
+  return { skin, dispose };
 }
 
 /** 段階の網目: 使う頂点だけを抜き出し、骨・補正シェイプ・毛の値を付ける */
-export function skinned(assets: CatAssets, indexName: string, morphs: boolean): BufferGeometry {
+export function skinned(assets: BodyAssets, indexName: string, morphs: boolean): BufferGeometry {
   const m = assets.mesh, index = m.get<Uint32Array>(indexName), vid = m.get<Uint32Array>('body.vid'), uv = m.get<Uint16Array>('body.uv'), used = [...new Set(index)], at = new Map(used.map((v, i) => [v, i])), n = used.length;
   const pick = <A extends Float32Array | Uint8Array | Int16Array>(a: A, size: number): A => { const o = new (a.constructor as new (n: number) => A)(n * size); used.forEach((v, i) => { for (let k = 0; k < size; k++) o[i * size + k] = a[vid[v] * size + k]; }); return o; };
   const g = new BufferGeometry(), pos = m.get('body.pos'), tri = m.has('body.tri') ? m.get<Uint32Array>('body.tri') : m.get<Uint16Array>('body.index').map((v) => vid[v]), full = new BufferGeometry();
@@ -34,14 +131,11 @@ export function skinned(assets: CatAssets, indexName: string, morphs: boolean): 
   g.setAttribute('position', attr(pick(pos, 3), 3)).setAttribute('normal', attr(pick(full.getAttribute('normal').array as Float32Array, 3), 3)).setAttribute('tangent', attr(tangent, 4)).setAttribute('uv', attr(uvs, 2, true));
   g.setAttribute('skinIndex', attr(pick(m.get<Uint8Array>('body.joint'), 4), 4)).setAttribute('skinWeight', attr(pick(m.get<Uint8Array>('body.weight'), 4), 4, true));
   g.setAttribute('coat', attr(coat, 4));
-  if (morphs) {
-    g.morphAttributes.position = morphsOf(m, (at) => pick(at, 3)).map((a) => attr(a, 3));
-    g.morphTargetsRelative = true;
-  }
+  if (morphs) bodyCorrections(g, m, Uint32Array.from(used, (v) => vid[v]));
   g.boundingSphere = new Sphere(new Vector3(), 1);
   return g;
 }
-export function small(assets: CatAssets, name: 'parts' | 'eye', extra: 1 | 4): BufferGeometry {
+export function small(assets: BodyAssets, name: 'parts' | 'eye', extra: 1 | 4): BufferGeometry {
   const m = assets.mesh, g = new BufferGeometry(), get = <A extends Float32Array | Uint8Array | Int16Array | Uint16Array>(k: string) => m.get<A>(`${name}.${k}`);
   g.setIndex(new BufferAttribute(m.get<Uint32Array>(`${name}.index`), 1));
   g.setAttribute('position', attr(get('pos'), 3)).setAttribute('normal', attr(Float32Array.from(get<Int16Array>('normal'), (v) => v / 32767), 3)).setAttribute('uv', attr(get('uv'), 2, true));

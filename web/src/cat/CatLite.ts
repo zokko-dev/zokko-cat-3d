@@ -2,11 +2,11 @@
  * 軽量版の猫。毛を絵に焼き込んだ体・ひげや爪・目だけを描く。骨・補正シェイプ・毛色・体格・目の動きは写実の版と同じで、違うのは、毛が 1 本ずつではないこと。
  * 素材（lite*）は約 0.6 MB で、毛 1 本ずつの計算もしないので、通信の遅い所や GPU の弱い機器に向く。
  */
-import { Color, DetachedBindMode, Group, Matrix4, Mesh, SkinnedMesh, type BufferGeometry, type Material, type Scene, type Skeleton } from 'three';
+import { Color, Group, Mesh, SkinnedMesh, type BufferGeometry, type Material, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { CatAssets } from './CatAssets';
 import { COATS } from './CatConfig';
-import { eyeballs, skinned, small, warm } from './CatGeometry';
+import { eyeballs, type skinFor, skinned, small, warm } from './CatGeometry';
 import { CoatBake, bodyMaterial, eyeMaterial, partsMaterial, type EyeFrame, type LookUniforms, type PerCat } from './CatMaterials';
 import type { CatLook } from './types';
 
@@ -19,7 +19,7 @@ function share(assets: CatAssets, webgpu: boolean): Shared {
   return s;
 }
 
-export interface LiteHost { assets: CatAssets; look: LookUniforms; eyes: EyeFrame; skeleton: Skeleton; weights: number[]; webgpu: boolean }
+export interface LiteHost { assets: CatAssets; look: LookUniforms; eyes: EyeFrame; skin: ReturnType<typeof skinFor>['skin']; webgpu: boolean }
 
 export class CatLite {
   readonly group = new Group();
@@ -33,8 +33,8 @@ export class CatLite {
   private readonly eye: Mesh;
   private fresh = false;
 
-  constructor({ assets, look, eyes, skeleton, weights, webgpu }: LiteHost) {
-    const s = share(assets, webgpu), skin = (g: BufferGeometry, m: Material) => { const o = new SkinnedMesh(g, m); o.bindMode = DetachedBindMode; o.bind(skeleton, new Matrix4()); if (g.morphAttributes.position) o.morphTargetInfluences = weights; return o; };
+  constructor({ assets, look, eyes, skin, webgpu }: LiteHost) {
+    const s = share(assets, webgpu);
     this.bake = new CoatBake(assets.textures, look);
     this.perCat = { bake: this.bake, skin: new Color(), furLength: 1, density: 1, fat: 0, shells: 1 };
     this.near = skin(s.near, s.fur);

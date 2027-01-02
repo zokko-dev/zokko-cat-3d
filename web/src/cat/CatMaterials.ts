@@ -1,7 +1,7 @@
 /** 材質: 毛の色の式、毛・皮膚・目・小物の光り方。毛色と目の色はすべて uniform なので、変えても作り直しは起きない。 */
 import { Color, CustomBlending, DataTexture, LinearMipmapLinearFilter, Matrix3, OneFactor, Vector3, Vector4, ZeroFactor } from 'three';
 import { LightingModel, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, NodeMaterial, PhysicalLightingModel, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import type { CatAssets } from './CatAssets';
+import type { BodyAssets, CatAssets } from './CatAssets';
 import { COATS, EYES, LONG, RISE, RUST, type Palette, type RGB } from './CatConfig';
 import type { CatLook } from './types';
 import { T, cover, ss, type N } from './tsl';
@@ -20,7 +20,7 @@ export class LookUniforms {
   private readonly ramp = Array.from({ length: 12 }, () => new Vector3());
   readonly iris: N = uniformArray(this.ramp, 'vec3');
 
-  constructor(private readonly assets: CatAssets) {}
+  constructor(private readonly assets: BodyAssets) {}
 
   set(look: CatLook): void {
     const c = COATS[look.coat], own = this.assets.palette;

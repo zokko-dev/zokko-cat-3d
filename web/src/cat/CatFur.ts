@@ -20,6 +20,7 @@ const KIDS = 8;
 const BED = 0.3;
 /** 描く 1 かたまりの本数。小さな実体を何十万も並べるより速い */
 const BUNDLE = 64;
+const SHADE_GROUP = 64;
 const ROW_BITS = 4; // 帯 1 本の頂点番号に下位 4 ビットを使う（最大 8 点 × 左右）
 const HIGH_POINTS = TIERS.high.segments + 1;
 
@@ -29,9 +30,9 @@ const buffer = (n: number, size: number, type: string, whole = false) => {
   const a = new StorageBufferAttribute(whole ? new Uint32Array(n * size) : new Float32Array(n * size), size);
   return { w: storage(a, type) as N, r: storage(a, type).toReadOnly() as N, a };
 };
-/** 毎回書き直す配列。画質を上げたときだけ拡張し、読み書きの両方を新しい配列へ向ける */
+/** 毎回書き直す配列。段階をまたいだときだけ、読み書きの両方を新しい配列へ向ける */
 function reserve(b: ReturnType<typeof buffer>, count: number): void {
-  if (count <= b.a.count) return;
+  if (count === b.a.count) return;
   const old = b.a;
   b.a = b.w.value = b.r.value = new StorageBufferAttribute(new Uint32Array(count * old.itemSize), old.itemSize);
   old.dispose();
@@ -51,13 +52,6 @@ function share(assets: CatAssets): Shared {
   const { mesh } = assets, fur = assets.fur!, pos = mesh.get('body.pos'), n = pos.length / 3, tri = mesh.get<Uint32Array>('body.tri'), words = (k: string) => new Uint32Array(mesh.get<Uint8Array>(k).slice().buffer), joint = words('body.joint'), weight = words('body.weight'), fat = mesh.get('body.fat');
   const rest = new Float32Array(n * 4), vertex = new Uint32Array(n * 2);
   for (let i = 0; i < n; i++) { rest.set(pos.subarray(i * 3, i * 3 + 3), i * 4); rest[i * 4 + 3] = fat[i]; vertex[i * 2] = joint[i]; vertex[i * 2 + 1] = weight[i]; }
-  // 語ごとに並んだファイル → 1 本ずつ
-  const { count, first, geoWords, colWords } = fur.meta;
-  const weave = (name: string, w: number) => {
-    const out = new Uint32Array(count * w);
-    [0, first].forEach((from, half) => { const a = fur.get<Uint32Array>(`${name}${half}`), m = a.length / w; for (let k = 0; k < w; k++) for (let i = 0; i < m; i++) out[(from + i) * w + k] = a[k * m + i]; });
-    return out;
-  };
   const body = new BufferGeometry(), vid = mesh.get<Uint32Array>('body.vid'), still = new Float32Array(vid.length * 3);
   vid.forEach((v, i) => still.set(pos.subarray(v * 3, v * 3 + 3), i * 3));
   body.setIndex(new BufferAttribute(mesh.get<Uint32Array>('body.index'), 1));
@@ -69,7 +63,7 @@ function share(assets: CatAssets): Shared {
     thick: read(Float32Array.from({ length: n * 2 }, (_, i) => (i & 1 ? longs : highs)[i >> 1]), 2, 'vec2'),
     rest: read(rest, 4, 'vec4'), vertex: read(vertex, 2, 'uvec2'), morphStart: read(mesh.get<Uint32Array>('body.morphStart'), 1, 'uint'), morph: read(new Uint32Array(mesh.get<Int16Array>('body.morph').slice().buffer), 2, 'uvec2'),
     tri: read(tri, 1, 'uint'), ringStart: read(mesh.get<Uint32Array>('body.ringStart'), 1, 'uint'), ring: read(mesh.get<Uint32Array>('body.ring'), 1, 'uint'),
-    geo: read(weave('geo', geoWords), 1, 'uint'), col: read(weave('col', colWords), 1, 'uint'), clump: read(fur.get<Uint32Array>('clump'), 1, 'uint'),
+    geo: read(fur.geo, 1, 'uint'), col: read(fur.col, 1, 'uint'), clump: read(fur.clump, 1, 'uint'),
     vertices: n, body, ribbons: new Map(),
   };
   sharedOf.set(assets, s);
@@ -117,6 +111,7 @@ export class CatFur {
   private readonly shadow: { target: RenderTarget; scene: Scene; camera: OrthographicCamera; hair: Mesh<InstancedBufferGeometry, NodeMaterial>; body: Mesh };
   private readonly buffers: StorageBufferAttribute[];
   private readonly points: ReturnType<typeof buffer>;
+  private readonly seen: ReturnType<typeof buffer>;
   private readonly color: ReturnType<typeof buffer>;
   private readonly lit: ReturnType<typeof buffer>;
   private readonly frame: N[];
@@ -138,8 +133,10 @@ export class CatFur {
     const high = strandCount(TIERS.high.strands, M), capacity = high * HIGH_POINTS;
     const points = this.points = buffer(capacity, 4, 'uvec4', true), color = this.color = buffer(capacity, 1, 'uint', true), lit = this.lit = buffer(capacity, 1, 'uint', true);
     // 見える毛の番号と数、描く数（間接描画の引数）、[見える本数, 分ける数, 分ける割合, 幅の補正]
-    const seen = buffer(M, 1, 'uint', true), counter = new StorageBufferAttribute(new Uint32Array(1), 1), found = storage(counter, 'uint').toAtomic() as N, call = new IndirectStorageBufferAttribute(new Uint32Array(5), 1), args = storage(call, 'uint') as N, split = buffer(4, 1, 'uint', true);
-    this.buffers = [this.bones, pos.a, nrm.a, spring.a, seen.a, counter, call, split.a];
+    const seen = this.seen = buffer(high, 1, 'uint', true), counter = new StorageBufferAttribute(new Uint32Array(1), 1), found = storage(counter, 'uint').toAtomic() as N, call = new IndirectStorageBufferAttribute(new Uint32Array(5), 1), args = storage(call, 'uint') as N, split = buffer(4, 1, 'uint', true);
+    // 見える点の数は GPU だけが知っている。描画と同時に、影の計算のグループ数も決める。
+    const dispatch = new IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1]), 1), groups = storage(dispatch, 'uint') as N;
+    this.buffers = [this.bones, pos.a, nrm.a, spring.a, counter, call, split.a, dispatch];
     const eye = assets.skeleton.eye, along = (k: N) => float(k).div(float(u.K.sub(one)));
 
     // ---- 皮膚: 補正シェイプ → 目の大きさ → 骨
@@ -235,6 +232,7 @@ export class CatFur {
       const n = T.atomicLoad(found.element(uint(0))).toVar(), r = u.drawn.div(float(n).max(1)).clamp(1, KIDS).toVar(), kids = uint(r.ceil()).toVar();
       args.element(uint(0)).assign(u.K.sub(one).mul(uint(BUNDLE * 6)));
       args.element(one).assign(n.mul(kids).add(uint(BUNDLE - 1)).div(uint(BUNDLE)));
+      groups.element(uint(0)).assign(n.mul(u.K).add(uint(SHADE_GROUP - 1)).div(uint(SHADE_GROUP)));
       // 幅の補正は全頂点で同じ。1 枚につき一度だけ求める。
       [n, kids, floatBitsToUint(r), floatBitsToUint(r.pow(-0.92))].forEach((v, k) => split.w.element(uint(k)).assign(v));
     });
@@ -325,7 +323,7 @@ export class CatFur {
     const kernel = (f: N, count: number, name: string) => f().compute(count).setName(name);
     this.kernels = {
       skin: kernel(skin, s.vertices, '皮膚'), normal: kernel(normal, s.vertices, '法線'), spring: kernel(swing, meta.clumps, '毛束の揺れ'),
-      points: kernel(curve, high, '毛の点'), none: kernel(Fn(() => { T.atomicStore(found.element(uint(0)), uint(0)); }), 1, '数え直し'), split: kernel(divide, 1, '分ける数'), shade: kernel(this.makeShade(null), capacity, '毛の影'), color: kernel(paint, high, '毛の色'),
+      points: kernel(curve, high, '毛の点'), none: kernel(Fn(() => { T.atomicStore(found.element(uint(0)), uint(0)); }), 1, '数え直し'), split: kernel(divide, 1, '分ける数'), shade: this.makeShade(null)().compute(dispatch, [SHADE_GROUP]).setName('毛の影'), color: kernel(paint, high, '毛の色'),
     };
     this.simulation = [this.kernels.skin, this.kernels.normal, this.kernels.spring];
     this.frame = [...this.simulation, this.kernels.none, this.kernels.points, this.kernels.split];
@@ -362,19 +360,18 @@ export class CatFur {
     }
     if (Math.abs(u.soft.value - soft) > 0.04) { u.soft.value = soft; this.colored = 0; }
     u.width.value = width;
+    const capacity = K === HIGH_POINTS ? strandCount(TIERS.high.strands, this.available) : this.available;
     u.minPixels.value = minPixels;
     u.drawn.value = drawn;
     this.hair.geometry.instanceCount = 1;                                                                                               // 数は間接描画の引数が決める。0 だと three が描画を飛ばす
     // 影の地図は半分の本数でも形が変わらない
     this.shadow.hair.geometry.instanceCount = Math.ceil(n * 0.5);
     this.kernels.points.count = n * BUNDLE;
-    this.kernels.shade.count = n * BUNDLE * K;
-    if (n * BUNDLE * K > this.points.a.count) {
-      // 撮影用まで一度に広げ、カメラの移動で何度も確保し直さない
-      const size = this.available * K;
-      reserve(this.points, size);
-      reserve(this.color, size);
-      reserve(this.lit, size);
+    if (capacity * K !== this.points.a.count) {
+      reserve(this.seen, capacity);
+      reserve(this.points, capacity * K);
+      reserve(this.color, capacity * K);
+      reserve(this.lit, capacity * K);
       this.colored = 0;
     }
     if (this.shadow.target.width !== shadow) { this.shadow.target.setSize(shadow, shadow); this.mapSize.value = shadow; }
@@ -396,7 +393,7 @@ export class CatFur {
     // 色は、描く本数が増えたときと毛色を変えたときだけ
     const n = this.kernels.points.count as number;
     if (this.colored < n) {
-      this.kernels.color.count = this.colored = Math.min(this.available, Math.floor(this.color.a.count / u.K.value), Math.max(n, 65536));
+      this.kernels.color.count = this.colored = Math.min(this.available, Math.floor(this.color.a.count / u.K.value), Math.ceil(n / 32768) * 32768);
       renderer.compute(this.kernels.color);
     }
     renderer.compute(this.frame);
@@ -431,9 +428,9 @@ export class CatFur {
   private readStage(light: DirectionalLight): void {
     const map = light.shadow.map?.depthTexture ?? null, u = this.u, { near, far } = light.shadow.camera;
     if (map !== this.outer) {
-      const count = this.kernels.shade.count;
+      const dispatch = this.kernels.shade.dispatchSize;
       this.kernels.shade.dispose();
-      this.kernels.shade = this.makeShade(this.outer = map)().compute(count).setName('毛の影');
+      this.kernels.shade = this.makeShade(this.outer = map)().compute(dispatch, [SHADE_GROUP]).setName('毛の影');
     }
     u.stage.value.copy(light.shadow.matrix);
     u.stageSize.value = light.shadow.mapSize.x;
@@ -446,6 +443,6 @@ export class CatFur {
     for (const m of [this.hair, this.body, this.shadow.hair, this.shadow.body]) (m.material as NodeMaterial).dispose();
     for (const k of Object.values(this.kernels)) k.dispose();
     for (const b of this.buffers) b.dispose();
-    for (const b of [this.points, this.color, this.lit]) b.a.dispose();
+    for (const b of [this.seen, this.points, this.color, this.lit]) b.a.dispose();
   }
 }

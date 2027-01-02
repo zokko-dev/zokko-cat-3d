@@ -93,6 +93,16 @@ export class CatViewer {
     this.renderer.toneMapping = THREE.CustomToneMapping;
     // GPU へ送る値は「フレーム」ごとに 1 度しか書き換わらない。時計を止めた撮影でも進むように、こちらで数える
     this.renderer.frameAutoUpdate = false;
+    // 4 標本の色と深度を次のパスでは読まない。合成後に捨ててよいと伝えると、
+    // 対応する GPU ではタイル内で処理でき、画面全体の標本をメモリに書き戻さずに済む。
+    this.scene.onBeforeRender = () => {
+      const target = this.renderer.getRenderTarget();
+      if (target?.samples) {
+        target.storeMultisampledColorBuffer = false;
+        target.storeMultisampledDepthBuffer = false;
+        target.resolveDepthBuffer = false;
+      }
+    };
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const report = this.renderer.onDeviceLost.bind(this.renderer);
@@ -138,6 +148,11 @@ export class CatViewer {
     this.orbit.snap();
     this.resize();
     onProgress(0.9, t.preparing);
+    if (this.drawn === 'paint') {
+      this.paint = await this.makePaint();
+      this.paint.set(true);
+      this.renderer.toneMapping = FLAT;
+    }
     await this.cat.model.compile();
     // 影の地図は 1 枚描いてから出来るので、それを読む計算も含めて、始まる前にすべて作らせておく
     for (let i = 0; i < 4; i++) {
@@ -568,15 +583,16 @@ export class CatViewer {
   /** n フレーム分を画面の周期を待たずに描き、1 枚あたりの時間を返す */
   async measure(frames = 120): Promise<{ total: number; cpu: number; gpu: number | null; p95: number; calls: number; triangles: number }> {
     await this.renderer.setAnimationLoop(null);
-    const all: number[] = [], timer = new THREE.GPUTimer(this.renderer);
+    // WebGL の時間クエリはブラウザーに制御を返すまで完了しない。同期計測では合計と CPU だけを出す。
+    const all: number[] = [], timer = this.backend === 'WebGPU' ? new THREE.GPUTimer(this.renderer) : null;
     let cpu = 0, gpu: number | null = 0, calls = 0, triangles = 0;
     for (let i = 0; i < frames + 10; i++) {
       const from = performance.now();
       this.advance(1 / 60);
       this.orbit.update(1 / 60);
-      timer.begin();
+      timer?.begin();
       this.draw(1 / 60);
-      const result = timer.end(), mid = performance.now();
+      const result = timer?.end(), mid = performance.now();
       await this.finished();
       if (i === frames + 9) ({ drawCalls: calls, triangles } = this.renderer.info.render);
       // GPU の時刻は、フレームを進めた時に読み出される

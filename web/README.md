@@ -32,6 +32,8 @@ npm run dev  # http://127.0.0.1:5293/
 
 どの画風でも同じ骨格と動きを使います。絵画調と軽量では、風や逆立ちによる毛の動きはありません。`?gl` で WebGL 2 を試せます。言語は `?lang=ja` などで指定できます。翻訳と登録先は [src/viewer/i18n/](src/viewer/i18n/) にあります。
 
+写実の「高」では標準の密度で全身約 20 万本、「撮影用」では約 28 万本を目安に描きます。画面に映る毛を選び、その毛の点数に合わせて陰影を計算します。
+
 ## ゲームへの組み込み
 
 1. [src/cat/](src/cat/) と `public/cat/` をプロジェクトの同じ位置にコピーします。ビューアーの `src/viewer/` は不要です。
@@ -137,6 +139,7 @@ await model.setQuality('high');
 `prepare` で次の画風の素材と材質を準備できます。`setLook` だけでも読み込みが終わると切り替わります。`setQuality` では `ultra`、`high`、`medium`、`low` を指定できます。`pupilBase` は明るい場所での瞳孔の開きです。`pupil` に 0〜1 を指定すると固定し、`null` で自動調整に戻ります。
 
 - 軽量だけで始める場合は `CatModel.load('./cat/', renderer, undefined, 'lite')` を使います。必要なファイルは `lite*`、`skeleton.json`、`coat.json`、`motion.json`、`motion.bin` です。
+- 絵画調で始める場合は `CatModel.load('./cat/', renderer, undefined, 'paint')` を使います。写実専用のテクスチャと毛は、写実に切り替えるまで読みません。
 - `public/cat/` の代わりにビルド時に圧縮した `dist/cat/` も使えます。コードと素材は同じビルドのものを配布してください。
 - Blender やほかのエンジン用の GLB は [Releases](https://github.com/zokko-dev/zokko-cat-3d/releases) から取得できます。
 
@@ -165,7 +168,11 @@ npm run assets:lite   # 軽量版のみ
 ```sh
 npm run sheets                               # 一覧画像を preview/ に保存
 node tools/measure.mjs                       # 画質ごとの描画時間
-node tools/check_work.mjs                    # WebGPU のメモリ使用量と再描画回数
+node tools/check_work.mjs                    # 毛の作業領域・影の計算量・再描画回数
+node tools/profile.mjs                       # WebGPU の割り当てと歩行時の描画時間
+node tools/profile.mjs --query style=paint   # 絵画調で起動して計測
 node tools/shoot.mjs preview/walk.jpg "clip=Walk&view=left&t=2:3:0.125"
 node tools/drive.mjs preview/jump.jpg "0:+D 1.5:Space" --t 0:3:0.25
 ```
+
+`profile.mjs` は既定で 1440×860、画素比 2、画質「高」で起動し、同じ歩行場面を 120 フレームずつ 3 回測ります。時間はミリ秒です。`heapMB` は起動後に GC を要求した時点の JS ヒープです。`buffers` と `textures` は WebGPU に要求したバイト数から明示的な破棄分を引いた概算です。描画中だけ使う指定ができた領域は `transient` に分けます。実際の物理メモリ使用量は GPU とブラウザによって異なります。

@@ -3,11 +3,11 @@
  * 初めて絵画調を選んだときに、この部品と素材（paint*）を読み込む。写実の版だけを使う間は、何も読まず、何も作らない。
  * 陰影は明暗の境目を 2 本持つやわらかい段で、陰に色を付け、縁だけを明るく取る。値の元は ../../../qa/paint_preview.py。
  */
-import { BufferAttribute, BufferGeometry, DetachedBindMode, DoubleSide, Group, InstancedBufferGeometry, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, Vector4, type DirectionalLight, type Material, type Scene, type Skeleton, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, NoColorSpace, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, Vector4, type DirectionalLight, type Material, type Scene, type Texture } from 'three';
 import { LightingModel, MeshStandardNodeMaterial, NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { reader, type CatAssets, type Pack } from './CatAssets';
+import { reader, type BodyAssets, type Pack } from './CatAssets';
 import { COATS, EYES, LONG, PAINT_COATS, PAINTS, RISE, type Paint } from './CatConfig';
-import { attr, breath, skinned, small, warm } from './CatGeometry';
+import { attr, breath, setCorrections, type skinFor, skinned, small, warm } from './CatGeometry';
 import { belowBody, eyeSurface, partsTable, pupilEdge, whisker, type EyeFrame, type LookUniforms } from './CatMaterials';
 import type { CatLook } from './types';
 import { T, cover, ss, type N } from './tsl';
@@ -16,17 +16,16 @@ const { Fn, attribute, cross, diffuseColor, dot, float, int, max, mix, normalGeo
 
 type PaintTexture = 'color' | 'tone' | 'mask' | 'surface' | 'normal' | 'eye';
 export interface PaintAssets { pack: Pack<{ morphScale: number; growScale: number; tufts: number }>; textures: Record<PaintTexture, Texture> }
-const cache = new Map<string, Promise<PaintAssets>>(), watching = new Set<(ratio: number) => void>();
+const cache = new Map<string, Promise<PaintAssets>>();
 /** 絵画調の素材（約 5 MB）。何匹いても 1 度だけ読む */
 export function loadPaint(base: string, onProgress?: (ratio: number) => void): Promise<PaintAssets> {
-  if (onProgress) watching.add(onProgress);                                                         // 先に読み始めていても、進み具合は後から来た人にも伝える
   let p = cache.get(base);
   if (!p) {
-    const { pack, image } = reader(base, (r) => watching.forEach((f) => f(r))), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
+    const { pack, image } = reader(base, onProgress), names: PaintTexture[] = ['color', 'tone', 'mask', 'surface', 'normal', 'eye'];
     p = Promise.all([pack<PaintAssets['pack']['meta']>('paint'), ...names.map((k) => image(`paint_${k}`, k === 'eye' ? SRGBColorSpace : NoColorSpace))] as const)
       .then(([pack, ...images]) => ({ pack: pack as PaintAssets['pack'], textures: Object.fromEntries(images.map((e, i) => [names[i], (e as readonly [string, Texture])[1]])) as PaintAssets['textures'] }));
     cache.set(base, p);
-    p.catch(() => cache.delete(base)).finally(() => watching.clear());
+    p.catch(() => cache.delete(base));
   }
   return p;
 }
@@ -109,7 +108,7 @@ class PaintBake {
   private readonly quad: QuadMesh;
   private fresh = false;
 
-  constructor(assets: CatAssets, paint: PaintAssets) {
+  constructor(assets: BodyAssets, paint: PaintAssets) {
     const at = uv(), own = texture(paint.textures.color, at).rgb, tone = texture(paint.textures.tone, at), mask = texture(paint.textures.mask, at), rnd = texture(paint.textures.surface, at).z.sub(0.5);
     const a = texture(assets.textures.coat1, at), b = texture(assets.textures.coat2, at), u = this.u, ramps = uniformArray(this.colors, 'vec3');
     // 柄の境目は一筆ごとにずらし、毛束の先の形でちぎれさせる
@@ -157,7 +156,7 @@ class PaintBake {
 // ---------------------------------------------------------------- 網目
 interface Shapes { body: readonly [BufferGeometry, BufferGeometry, BufferGeometry]; tufts: InstancedBufferGeometry; parts: BufferGeometry; eye: BufferGeometry }
 const shapesOf = new WeakMap<PaintAssets, Shapes>();
-function shapes(assets: CatAssets, paint: PaintAssets): Shapes {
+function shapes(assets: BodyAssets, paint: PaintAssets): Shapes {
   let s = shapesOf.get(paint);
   if (!s) {
     const body = (['body.index', 'body.index1', 'body.index2'] as const).map((k) => skinned(assets, k, true).deleteAttribute('tangent')) as unknown as Shapes['body'];      // tangent（毛の寝る向き）があると、法線の絵の軸に使われてしまう
@@ -166,7 +165,7 @@ function shapes(assets: CatAssets, paint: PaintAssets): Shapes {
   return s;
 }
 /** 頂点の配列は 8 本まで（WebGPU の既定の上限）なので、値を 4 つずつ詰める */
-function tuftGeometry(assets: CatAssets, p: PaintAssets['pack']): InstancedBufferGeometry {
+function tuftGeometry(assets: BodyAssets, p: PaintAssets['pack']): InstancedBufferGeometry {
   const g = new InstancedBufferGeometry(), n = p.get('pos').length / 3, info = p.get<Uint16Array>('info'), grow = p.get<Int16Array>('grow'), side = p.get<Int16Array>('side'), normal = p.get<Int16Array>('normal'), coat = p.get('coat');
   const a = [0, 1, 2].map(() => new Float32Array(n * 4)), k = p.meta.growScale / 32767;
   for (let i = 0; i < n; i++) {
@@ -178,10 +177,7 @@ function tuftGeometry(assets: CatAssets, p: PaintAssets['pack']): InstancedBuffe
   g.setAttribute('position', attr(p.get('pos'), 3)).setAttribute('normal', attr(Float32Array.from(normal, (v) => v / 32767), 3)).setAttribute('dab', attr(p.get<Uint16Array>('uv'), 4, true));
   g.setAttribute('skinIndex', attr(p.get<Uint8Array>('joint'), 4)).setAttribute('skinWeight', attr(p.get<Uint8Array>('weight'), 4, true));
   g.setAttribute('grow', attr(a[0], 4)).setAttribute('side', attr(a[1], 4)).setAttribute('coat', attr(a[2], 4));
-  const start = p.get<Uint32Array>('morphStart'), data = p.get<Int16Array>('morph'), m = p.meta.morphScale / 32767, list = assets.mesh.meta.morphs.map(() => new Float32Array(n * 3));
-  for (let i = 0; i < n; i++) for (let j = start[i]; j < start[i + 1]; j++) list[data[j * 4]].set([data[j * 4 + 1] * m, data[j * 4 + 2] * m, data[j * 4 + 3] * m], i * 3);
-  g.morphAttributes.position = list.map((x) => attr(x, 3));
-  g.morphTargetsRelative = true;
+  setCorrections(g, assets.mesh.meta.morphs.length, p.get('morphStart'), p.get('morph'), p.meta.morphScale / 32767);
   g.boundingSphere = new Sphere(new Vector3(), 1);
   return g;
 }
@@ -192,7 +188,7 @@ const STEPS = [{ body: 0, tufts: 1.2 }, { body: 0, tufts: 1.2 }, { body: 1, tuft
 /** 毛並みの厚みのこの割合だけ体をふくらませる。素肌のままだと痩せて見え、全部ふくらませると顔と指がつぶれる */
 const LIFT = 0.42;
 
-export interface PaintHost { assets: CatAssets; look: LookUniforms; eyes: EyeFrame; skeleton: Skeleton; weights: number[]; webgpu: boolean }
+export interface PaintHost { assets: BodyAssets; look: LookUniforms; eyes: EyeFrame; skin: ReturnType<typeof skinFor>['skin']; webgpu: boolean }
 
 export class CatPaint {
   readonly group = new Group();
@@ -209,7 +205,7 @@ export class CatPaint {
   private tier = 0;
 
   constructor(host: PaintHost, private readonly paint: PaintAssets) {
-    const { assets, skeleton, weights } = host, g = shapes(assets, paint), u = this.u, isKey = (l: unknown) => !this.light || l === this.light;
+    const { assets, skin } = host, g = shapes(assets, paint), u = this.u, isKey = (l: unknown) => !this.light || l === this.light;
     this.bake = new PaintBake(assets, paint);
     const tex = this.bake.target.texture, e = assets.skeleton.eye;
     // ---- 骨で動かす前のずれ: 体格・毛並みの厚み・子猫の目
@@ -260,7 +256,6 @@ export class CatPaint {
     this.materials = [near, far, leaf, bits, eye];
     for (const m of this.materials) m.userData.softShadow = 'even';                                                                      // 舞台の影の取り方の合図（Light.ts）
 
-    const skin = (shape: BufferGeometry, m: Material) => { const o = new SkinnedMesh(shape, m); o.bindMode = DetachedBindMode; o.bind(skeleton, new Matrix4()); if (shape.morphAttributes.position) o.morphTargetInfluences = weights; return o; };
     this.bodies = [skin(g.body[0], near), skin(g.body[1], near), skin(g.body[2], far)];
     this.tufts = skin(g.tufts, leaf);
     this.parts = skin(g.parts, bits);
@@ -271,7 +266,6 @@ export class CatPaint {
       this.group.add(o);
     }
     for (const o of this.bodies) o.castShadow = true;                                                                                    // 毛束は影を落とさない（落とすと鱗のように見える）
-    this.tufts.onBeforeRender = () => { g.tufts.setDrawRange(0, this.drawn); g.tufts.instanceCount = this.split; };                                                    // 網目は何匹でも共有するので、描く直前に決める
     this.show(0);
   }
 
@@ -310,6 +304,8 @@ export class CatPaint {
 
   update(renderer: WebGPURenderer): void {
     this.bake.render(renderer);
+    this.tufts.geometry.setDrawRange(0, this.drawn);
+    (this.tufts.geometry as InstancedBufferGeometry).instanceCount = this.split;
   }
 
   /** すべての段階の材質を先に作っておく。画面が止まらないよう、絵も網目も 1 つずつ、間に 1 コマ以上はさんで送る */

@@ -14,8 +14,11 @@ try {
     await k.setQuality('high');
     await k.shot();
     const fur = model.fur;
-    const bytes = () => [...fur.buffers, fur.points.a, fur.color.a, fur.lit.a].reduce((n, a) => n + a.array.byteLength, 0);
-    const high = { requests: requests(), bytes: bytes(), strands: model.stats().strands };
+    const bytes = () => [...fur.buffers, fur.seen.a, fur.points.a, fur.color.a, fur.lit.a].reduce((n, a) => n + a.array.byteLength, 0);
+    const sample = () => ({ requests: requests(), bytes: bytes(), strands: model.stats().strands });
+    const high = sample();
+    const groups = new Uint32Array(await renderer.getArrayBufferAsync(fur.kernels.shade.dispatchSize));
+    const shade = { threads: groups[0] * 64, points: fur.kernels.points.count * fur.u.K.value };
 
     // 動作を進めるための計算と、描くためだけの計算を分けて数える。
     const render = renderer.render.bind(renderer), compute = renderer.compute.bind(renderer);
@@ -45,14 +48,27 @@ try {
     const resumed = renders > 0 && points > 0;
     await k.setQuality('ultra');
     await k.shot();
-    return { medium, high, ultra: { requests: requests(), bytes: bytes(), strands: model.stats().strands }, shot, paused, resumed };
+    const ultra = sample();
+    await k.setQuality('high');
+    k.orbit.set('face');
+    k.orbit.snap();
+    await k.shot();
+    const face = sample();
+    k.orbit.set('whole');
+    k.orbit.snap();
+    await k.shot();
+    return { medium, high, shade, ultra, face, whole: sample(), shot, paused, resumed };
   });
   console.log(result);
   assert.deepEqual(result.medium, { requests: 0, allocated: false });
   assert.equal(result.high.requests, 1);
   assert.equal(result.ultra.requests, 1);
   assert.ok(result.high.strands > 0 && result.ultra.strands > result.high.strands);
-  assert.ok(result.high.bytes < 23e6 && result.ultra.bytes < 42e6);
+  assert.ok(result.high.bytes < 22e6 && result.ultra.bytes < 42e6);
+  assert.ok(result.shade.threads > 0 && result.shade.threads < result.shade.points);
+  assert.equal(result.high.strands, 200000);
+  assert.deepEqual(result.face, result.high);
+  assert.deepEqual(result.whole, result.high);
   assert.deepEqual(result.shot, { steps: 63, points: 3, shadows: 3 });
   assert.deepEqual(result.paused, { steps: 0, points: 0, shadows: 0, renders: 0 });
   assert.ok(result.resumed);

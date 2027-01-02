@@ -106,9 +106,23 @@ export class Light {
     this.taps.value = s.taps;
   }
 
-  /** 時間帯・光の組・向き(度)・強さから、すべてを作り直す */
+  private lastSky?: { time: TimeId; rig: RigId; turn: number };
+  /** 明るさだけの変更は露出と照度に反映し、環境の絵と反射用の畳み込みは使い回す。 */
   set(time: TimeId, rig: RigId, turn: number, brightness: number): void {
-    const t = TIMES[time], r = RIGS[rig];
+    const t = TIMES[time], last = this.lastSky;
+    if (!last || last.time !== time || last.rig !== rig || last.turn !== turn) {
+      this.illuminate(t, RIGS[rig], turn);
+      this.lastSky = { time, rig, turn };
+    }
+    const y = this.floorColor.r * 0.2126 + this.floorColor.g * 0.7152 + this.floorColor.b * 0.0722;
+    this.exposure = (t.shown / y) * brightness;
+    this.paintFloor = 0.53 * t.shown ** 0.72 * brightness;
+    this.paintDepth = 0.46 * (1 - THREE.MathUtils.smoothstep(t.shown, 0.3, 1));
+    this.paintExposure = this.paintFloor / y;
+    this.lux = t.lux * brightness;
+  }
+
+  private illuminate(t: Time, r: Rig, turn: number): void {
     const az = (r.azimuth + turn) * RAD, el = (r.elevation ?? t.elevation) * RAD;
     this.toKey.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const back = az + Math.PI * 0.86, up = 38 * RAD;
@@ -128,12 +142,6 @@ export class Light {
     this.floorKey.value.copy(this.key.color).multiplyScalar(this.key.intensity * k * this.toKey.y);
     this.floorRim.value.copy(this.rim.color).multiplyScalar(this.rim.intensity * k * this.toRim.y);
     this.floorColor.copy(this.floorEnv.value).add(this.floorKey.value).add(this.floorRim.value);
-    const y = this.floorColor.r * 0.2126 + this.floorColor.g * 0.7152 + this.floorColor.b * 0.0722;
-    this.exposure = (t.shown / y) * brightness;
-    this.paintFloor = 0.53 * t.shown ** 0.72 * brightness;
-    this.paintDepth = 0.46 * (1 - THREE.MathUtils.smoothstep(t.shown, 0.3, 1));
-    this.paintExposure = this.paintFloor / y;                                                                         // film を通した後の床の明るさにならう
-    this.lux = t.lux * brightness;
   }
 
   private apply(light: THREE.DirectionalLight, c: number[], share: number): void {

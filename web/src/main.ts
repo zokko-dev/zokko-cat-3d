@@ -48,17 +48,21 @@ async function start(): Promise<void> {
   // 前に選んだ画風で始める。無ければ、スマートフォンは軽量、ほかは写実。URL の指定と、撮影（t）が優先
   if (!query.has('style') && !query.has('t')) query.set('style', remembered() ?? (phone() ? 'lite' : 'real'));
   const asked = query.get('style') ?? '', style = Object.hasOwn(STYLES, asked) ? (asked as Style) : 'real';
-  if (style === 'paint') import('./cat/CatPaint').then((m) => m.loadPaint('./cat/')).catch(() => { /* 使うときにもう一度読む */ });      // 体と並べて先に読み始める
   await viewer.load(async (stage, renderer) => {
-    const model = await CatModel.load('./cat/', renderer, (r) => tell(r * 0.8, t.loadingBody), style, viewer.settings.quality);
+    const load = (s: Style) => CatModel.load('./cat/', renderer, (r) => tell(r * 0.8, t.loadingBody), s, viewer.settings.quality);
+    const model = await load(style).catch((e: unknown) => {
+      if (style !== 'paint') throw e;
+      console.error(e);
+      query.delete('style');
+      return load('real');
+    });
     model.keyLight = viewer.light.key;
     tell(0.82, t.loadingMotion);
     return Cat.create(model, stage, './cat/');
   }, tell);
   window.kiji = viewer;
   addEventListener('pagehide', (e) => !e.persisted && viewer.dispose());
-  if (query.get('style') === 'paint') viewer.onStyle = (r) => r !== null && tell(0.9 + 0.1 * r, t.loadingPaint);
-  await viewer.apply(query).catch((e: unknown) => { if (query.get('style') !== 'paint') throw e; console.error(e); query.delete('style'); return viewer.apply(query); });
+  await viewer.apply(query);
   if (!bare) {
     viewer.hints = true;
     const panel = new Panel(by('ui'), viewer);

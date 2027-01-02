@@ -49,11 +49,17 @@ const topAt = (s: Solid, lx: number): number => (s.y2 === undefined ? s.y1 : s.y
 
 /** 目 eye と点 (x, y, z) の間を、置き物がさえぎっているか */
 export function blocked(solids: readonly Solid[], eye: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
+  const x0 = Math.min(eye.x, x), x1 = Math.max(eye.x, x), z0 = Math.min(eye.z, z), z1 = Math.max(eye.z, z), y0 = Math.min(eye.y, y);
   return solids.some((s) => {
-    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), local = (px: number, pz: number) => [(px - s.x) * c - (pz - s.z) * n, (px - s.x) * n + (pz - s.z) * c];
-    const [ax, az] = local(eye.x, eye.z), [bx, bz] = local(x, z);
+    // どの向きでも収まる範囲で先に絞り、視線の近くにある物だけ局所座標で調べる。
+    const r = s.hx + s.hz, top = Math.max(s.y1, s.y2 ?? 0);
+    if (x0 > s.x + r || x1 < s.x - r || z0 > s.z + r || z1 < s.z - r || y0 > top) return false;
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), ex = eye.x - s.x, ez = eye.z - s.z, dx = x - s.x, dz = z - s.z;
     let from = 0, to = 1;
-    for (const [a, b, lo, hi] of [[ax, bx, -s.hx, s.hx], [eye.y, y, 0, Math.max(s.y1, s.y2 ?? 0)], [az, bz, -s.hz, s.hz]]) {
+    for (let axis = 0; axis < 3; axis++) {
+      const a = axis === 0 ? ex * c - ez * n : axis === 1 ? eye.y : ex * n + ez * c;
+      const b = axis === 0 ? dx * c - dz * n : axis === 1 ? y : dx * n + dz * c;
+      const hi = axis === 0 ? s.hx : axis === 1 ? top : s.hz, lo = axis === 1 ? 0 : -hi;
       const d = b - a;
       if (Math.abs(d) < 1e-9) {
         if (a < lo || a > hi) return false;
@@ -62,8 +68,9 @@ export function blocked(solids: readonly Solid[], eye: { x: number; y: number; z
       const p = (lo - a) / d, q = (hi - a) / d;
       from = Math.max(from, Math.min(p, q));
       to = Math.min(to, Math.max(p, q));
+      if (from >= to) return false;
     }
-    return from < to;
+    return true;
   });
 }
 
@@ -74,7 +81,9 @@ export function ground(solids: readonly Solid[], x: number, z: number, fromY: nu
   out.ny = 1;
   out.surface = 'floor';
   for (const s of solids) {
-    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.x, dz = z - s.z;
+    const dx = x - s.x, dz = z - s.z, reach = s.hx + s.hz;
+    if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
     const lx = dx * c - dz * n, lz = dx * n + dz * c;
     if (s.round ? lx * lx + lz * lz > s.hx * s.hx : Math.abs(lx) > s.hx || Math.abs(lz) > s.hz) continue;
     const y = topAt(s, lx);
@@ -93,7 +102,9 @@ export function ground(solids: readonly Solid[], x: number, z: number, fromY: nu
 export function collide(solids: readonly Solid[], position: { x: number; y: number; z: number }, radius: number): boolean {
   let hit = false;
   for (const s of solids) {
-    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = position.x - s.x, dz = position.z - s.z;
+    const dx = position.x - s.x, dz = position.z - s.z, reach = s.hx + s.hz + radius;
+    if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
     const lx = dx * c - dz * n, lz = dx * n + dz * c;
     const above = position.y - topAt(s, Math.max(-s.hx, Math.min(s.hx, lx)));
     if (above >= radius) continue;

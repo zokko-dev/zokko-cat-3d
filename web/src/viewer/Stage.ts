@@ -86,6 +86,7 @@ export class Stage implements World {
 
   /** 胴が隠れたかを見て、透かす度合いをなめらかに変える。置き物の横に張り付いているだけのときは透かさない */
   unveil(eye: THREE.Vector3, dt: number): void {
+    if (!this.props.visible) { this.veil.value = 0; return; }
     let all = 0, lost = 0;
     for (let i = 0; i < this.capCount.value; i++) {
       const a = this.capA[i], b = this.capB[i], weight = a.w * a.w;
@@ -95,6 +96,7 @@ export class Stage implements World {
     }
     const want = all && lost / all > 0.35 ? 1 : 0;
     this.veil.value = dt > 0 ? this.veil.value + (want - this.veil.value) * (1 - Math.exp(-dt / 0.08)) : want;
+    if (this.veil.value < 1e-4) this.veil.value = 0;
   }
 
   /** 画面の点から見える場所。猫以外 */
@@ -294,17 +296,21 @@ export class Stage implements World {
   /** 猫を隠す所だけを、体の形に沿って抜く。カメラから見て、その点の奥に体のカプセルがあるかで決める。影はそのまま残る */
   cutaway(p: N): N {
     return Fn(() => {
-      const ray = p.sub(cameraPosition).toVar(), here = ray.length().toVar(), hide = float(0).toVar();
-      ray.divAssign(here);
-      Loop({ start: int(0), end: this.capCount, type: 'int' }, ({ i }: N) => {
-        const a = this.a.element(i).toVar(), b = this.b.element(i).toVar(), pa = a.xyz.sub(cameraPosition).toVar(), pb = b.xyz.sub(cameraPosition).toVar(), da = pa.dot(ray).toVar(), db = pb.dot(ray).toVar();
-        // 視線に直角な面へ写して、線分までの距離を測る
-        pa.subAssign(ray.mul(da));
-        pb.subAssign(ray.mul(db).add(pa));
-        const h = pa.dot(pb).negate().div(pb.dot(pb).max(1e-6)).clamp(0, 1).toVar();
-        const near = smoothstep(0.011, 0.002, pa.add(pb.mul(h)).length().sub(a.w)), behind = smoothstep(0.02, 0.05, mix(da, db, h).sub(a.w).sub(here));
-        // 足先のカプセル（b.w = 1）では、足を載せている台の縁を抜かない
-        hide.assign(max(hide, near.mul(behind).mul(mix(1, smoothstep(0.035, 0.06, p.y.sub(mix(a.y, b.y, h)).add(a.w)), b.w))));
+      const hide = float(0).toVar();
+      // 猫が家具に隠れたときだけ、画素ごとに体の各部との距離を調べる。
+      If(this.veil.greaterThan(0), () => {
+        const ray = p.sub(cameraPosition).toVar(), here = ray.length().toVar();
+        ray.divAssign(here);
+        Loop({ start: int(0), end: this.capCount, type: 'int' }, ({ i }: N) => {
+          const a = this.a.element(i).toVar(), b = this.b.element(i).toVar(), pa = a.xyz.sub(cameraPosition).toVar(), pb = b.xyz.sub(cameraPosition).toVar(), da = pa.dot(ray).toVar(), db = pb.dot(ray).toVar();
+          // 視線に直角な面へ写して、線分までの距離を測る
+          pa.subAssign(ray.mul(da));
+          pb.subAssign(ray.mul(db).add(pa));
+          const h = pa.dot(pb).negate().div(pb.dot(pb).max(1e-6)).clamp(0, 1).toVar();
+          const near = smoothstep(0.011, 0.002, pa.add(pb.mul(h)).length().sub(a.w)), behind = smoothstep(0.02, 0.05, mix(da, db, h).sub(a.w).sub(here));
+          // 足先のカプセル（b.w = 1）では、足を載せている台の縁を抜かない
+          hide.assign(max(hide, near.mul(behind).mul(mix(1, smoothstep(0.035, 0.06, p.y.sub(mix(a.y, b.y, h)).add(a.w)), b.w))));
+        });
       });
       return hide.mul(this.veil).oneMinus();
     })();

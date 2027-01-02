@@ -54,6 +54,8 @@ export class Debug {
       o.bindMode = skin.bindMode;
       o.bind(skin.skeleton, skin.bindMatrix);
       o.morphTargetInfluences = skin.morphTargetInfluences;
+      o.onBeforeRender = skin.onBeforeRender;
+      o.onBeforeShadow = skin.onBeforeShadow;
       o.frustumCulled = false;
       o.castShadow = m === ground;
       this.net.push(o);

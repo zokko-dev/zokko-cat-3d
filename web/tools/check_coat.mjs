@@ -27,6 +27,7 @@ try {
   console.log(`毛の色の差（√、0-1）: 中央 ${at(0.5).toFixed(4)}  95% ${at(0.95).toFixed(4)}  99% ${at(0.99).toFixed(4)}`);
   if (at(0.95) > 0.01) throw new Error('coat.py の band と CatMaterials.ts の coatColor を照合してください');
 } finally {
+  await page.evaluate(() => window.kiji.dispose());
   await browser.close();
   await close();
 }

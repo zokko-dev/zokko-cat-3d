@@ -13,7 +13,7 @@ export async function server(url = process.env.KIJI_URL ?? 'http://127.0.0.1:529
 }
 
 /** ビューワーを開いて、始められる所まで待つ。戻り値の log は、出たエラーと警告 */
-export async function open(url, { width = 480, height = 360, dpr = 1, query = '', touch = false } = {}) {
+export async function open(url, { width = 480, height = 360, dpr = 1, query = '', touch = false, initScript } = {}) {
   const browser = await chromium.launch({ channel: process.env.KIJI_BROWSER ?? 'chrome', args: FLAGS });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch });
   const log = [];
@@ -22,6 +22,7 @@ export async function open(url, { width = 480, height = 360, dpr = 1, query = ''
   page.on('response', (r) => r.status() >= 400 && log.push(`${r.status()} ${r.url()}`));
   // 撮影中の Vite の自動リロードを防ぐ
   await page.routeWebSocket(/./, () => {});
+  if (initScript) await page.addInitScript(initScript);
   await page.goto(`${url}?${query}`);
   await page.waitForFunction(() => document.body.dataset.state !== 'loading', null, { timeout: 90000 }).catch(() => log.push('読み込みが 90 秒で終わらない'));
   const state = await page.evaluate(() => document.body.dataset.state);

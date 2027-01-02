@@ -29,34 +29,56 @@ export class Pack<M> {
 }
 export interface MeshMeta { morphs: string[]; /** 軽量版には無い */ morphScale?: number; kinds: Record<string, number> }
 export interface FurMeta { count: number; first: number; clumps: number; geoWords: number; colWords: number; maxLength: number; maxWidth: number; maxHigh: number; sink: number }
+/** 復号済みの毛。Worker で GPU が読む順にまとめ、ファイル順の大きな配列は残さない。 */
+export interface FurData { meta: FurMeta; geo: Uint32Array; col: Uint32Array; clump: Uint32Array }
 export type TextureName = 'coat0' | 'coat1' | 'coat2' | 'surface' | 'mask' | 'skin' | 'normal' | 'iris';
 const TEXTURES: Record<TextureName, ColorSpace> = {
   coat0: NoColorSpace, coat1: NoColorSpace, coat2: NoColorSpace, surface: NoColorSpace, mask: NoColorSpace, skin: SRGBColorSpace, normal: NoColorSpace, iris: NoColorSpace,
 };
 
-export interface CatAssets {
-  kit: Kit;
+/** 絵画調と写実で共有する体と模様。 */
+export interface BodyAssets {
   skeleton: SkeletonFile;
   mesh: Pack<MeshMeta>;
-  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない。絵画調で始めたときは、写実に替えたときに loadFur で足す。軽量版には無い */
-  fur: Pack<FurMeta> | null;
   palette: Palette;
   iris: RGB[];
+  textures: Record<'coat1' | 'coat2', Texture>;
+}
+export interface CatAssets extends BodyAssets {
+  kit: Kit;
+  /** 毛 1 本ずつの素材。WebGPU の無い環境では使わないので読まない。絵画調で始めたときは、写実に替えたときに loadFur で足す。軽量版には無い */
+  fur: FurData | null;
   /** normal は、軽量版には無い */
   textures: Record<Exclude<TextureName, 'normal'>, Texture> & { normal?: Texture };
 }
-/** 素材の組。full = 写実と絵画調が使う全部、bald = 毛 1 本ずつの分を除いた全部、lite = 軽量版（約 0.6 MB。tools/lite.ts と lite_textures.py） */
+/** 素材の組。full = 写実が使う全部、bald = 毛 1 本ずつの分を除いた全部、lite = 軽量版（約 0.6 MB。tools/lite.ts と lite_textures.py） */
 export type Kit = 'full' | 'bald' | 'lite';
+
+const bodies = new Map<string, Promise<BodyAssets>>();
+export function loadBody(base: string, onProgress?: (ratio: number) => void): Promise<BodyAssets> {
+  let p = bodies.get(base);
+  if (!p) {
+    p = readBody(base, false, onProgress);
+    bodies.set(base, p);
+    p.catch(() => bodies.delete(base));
+  }
+  return p;
+}
 
 const cache = new Map<string, Promise<CatAssets>>();
 export function loadAssets(base: string, onProgress?: (ratio: number) => void, kit: Kit = 'full'): Promise<CatAssets> {
-  const key = `${base} ${kit}`;
+  const key = base + (kit === 'lite' ? ' lite' : ' real');
   let p = cache.get(key);
   if (!p) {
-    cache.set(key, (p = read(base, kit, onProgress)));
+    p = read(base, kit, onProgress);
+    cache.set(key, p);
     p.catch(() => cache.delete(key));
   }
-  return p;
+  // 中・低で作った体を再利用し、高・撮影用で足りない毛だけを足す。
+  return kit === 'full' ? p.then(async (assets) => {
+    if (assets.kit === 'bald') await loadFur(base, assets);
+    return assets;
+  }) : p;
 }
 
 /** 進み具合をまとめて数えながら読む口。猫の素材と、絵画調の素材（CatPaint.ts）が使う */
@@ -93,9 +115,12 @@ export function reader(base: string, onProgress?: (ratio: number) => void) {
     t.colorSpace = colorSpace;
     t.flipY = false;
     t.wrapS = wrapS;
-    t.minFilter = LinearMipmapLinearFilter;
+    // 毛色の合成にしか使わない原画は等倍か拡大で読む。縮小画像は合成結果にだけ必要。
+    const source = /^(?:lite_)?coat[012]$|^paint_(?:color|tone|mask)$/.test(name);
+    t.generateMipmaps = !source;
+    t.minFilter = source ? LinearFilter : LinearMipmapLinearFilter;
     t.magFilter = LinearFilter;
-    t.anisotropy = 8;
+    t.anisotropy = source ? 1 : 8;
     t.needsUpdate = true;
     return [name, t] as const;
   };
@@ -103,18 +128,19 @@ export function reader(base: string, onProgress?: (ratio: number) => void) {
 }
 
 /** 毛の素材を裏で元に戻す。中身は照合してあり、違っていれば失敗になる。生え方の計算に、体の形（mesh）を使う */
-function grow(fur: Pack<FurMeta>, mesh: Pack<MeshMeta>): Promise<Pack<FurMeta>> {
+function grow(fur: Pack<FurMeta>, mesh: Pack<MeshMeta>): Promise<FurData> {
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./furWorker.ts', import.meta.url), { type: 'module' }), end = (f: () => void) => { worker.terminate(); f(); };
-    worker.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => end(() => done(new Pack(fur.meta, data)));
+    worker.onmessage = ({ data }: MessageEvent<FurData>) => end(() => done(data));
     worker.onerror = (e) => end(() => fail(new Error(e.message || 'Could not unpack the fur')));
-    worker.postMessage({ bytes: new Uint8Array(fur.data), surface: { pos: mesh.get('body.pos').slice(), tri: mesh.get<Uint32Array>('body.tri').slice() } });
+    const pos = mesh.get('body.pos').slice(), tri = mesh.get<Uint32Array>('body.tri').slice();
+    worker.postMessage({ meta: fur.meta, bytes: new Uint8Array(fur.data), surface: { pos, tri } }, [fur.data, pos.buffer, tri.buffer]);
   });
 }
 
 /** 複数の猫が同時に「高」に切り替わっても、復元する Worker は 1 つ。失敗したら次回は再試行する。 */
-const growing = new WeakMap<CatAssets, Promise<Pack<FurMeta> | null>>();
-export function loadFur(base: string, assets: CatAssets): Promise<Pack<FurMeta> | null> {
+const growing = new WeakMap<CatAssets, Promise<FurData | null>>();
+export function loadFur(base: string, assets: CatAssets): Promise<FurData | null> {
   if (assets.fur) return Promise.resolve(assets.fur);
   let p = growing.get(assets);
   if (!p) {
@@ -127,14 +153,25 @@ export function loadFur(base: string, assets: CatAssets): Promise<Pack<FurMeta> 
   return p;
 }
 
-async function read(base: string, kit: Kit, onProgress?: (ratio: number) => void): Promise<CatAssets> {
-  const { json, pack, image } = reader(base, onProgress), lite = kit === 'lite', body = pack<MeshMeta>(lite ? 'lite' : 'mesh'), names = (Object.keys(TEXTURES) as TextureName[]).filter((k) => !lite || k !== 'normal');
-  // 毛が戻せなくても、毛の層で描ける
-  const hairs = kit === 'full' ? Promise.all([pack<FurMeta>('fur'), body]).then(([fur, mesh]) => grow(fur, mesh)).catch((e: unknown) => { console.error(e); return null; }) : null;
-  const [skeleton, mesh, fur, { iris, ...palette }, ...images] = await Promise.all([
-    json<SkeletonFile>('skeleton.json'), body, hairs, json<Palette & { iris: RGB[] }>('coat.json'),
-    ...names.map((k) => image(lite ? `lite_${k}` : k, TEXTURES[k], k === 'iris' ? RepeatWrapping : ClampToEdgeWrapping)),
+async function readBody(base: string, lite: boolean, onProgress?: (ratio: number) => void): Promise<BodyAssets> {
+  const { json, pack, image } = reader(base, onProgress), prefix = lite ? 'lite_' : '';
+  const [skeleton, mesh, { iris, ...palette }, [, coat1], [, coat2]] = await Promise.all([
+    json<SkeletonFile>('skeleton.json'), pack<MeshMeta>(lite ? 'lite' : 'mesh'), json<Palette & { iris: RGB[] }>('coat.json'),
+    image(prefix + 'coat1', TEXTURES.coat1), image(prefix + 'coat2', TEXTURES.coat2),
   ]);
+  return { skeleton, mesh, palette, iris, textures: { coat1, coat2 } };
+}
+
+async function read(base: string, kit: Kit, onProgress?: (ratio: number) => void): Promise<CatAssets> {
+  const lite = kit === 'lite', progress = [0, 0], tell = (i: number) => (r: number) => {
+    progress[i] = r;
+    onProgress?.((progress[0] + progress[1]) / 2);
+  };
+  const { pack, image } = reader(base, tell(1)), body = lite ? readBody(base, true, tell(0)) : loadBody(base, tell(0));
+  const names = (Object.keys(TEXTURES) as TextureName[]).filter((k) => k !== 'coat1' && k !== 'coat2' && (!lite || k !== 'normal'));
+  // 毛が戻せなくても、毛の層で描ける
+  const hairs = kit === 'full' ? Promise.all([pack<FurMeta>('fur'), body]).then(([fur, a]) => grow(fur, a.mesh)).catch((e: unknown) => { console.error(e); return null; }) : null;
+  const [a, fur, ...images] = await Promise.all([body, hairs, ...names.map((k) => image(lite ? `lite_${k}` : k, TEXTURES[k], k === 'iris' ? RepeatWrapping : ClampToEdgeWrapping))]);
   onProgress?.(1);
-  return { kit, skeleton, mesh, fur, palette, iris, textures: Object.fromEntries(images.map(([, t], i) => [names[i], t])) as CatAssets['textures'] };
+  return { ...a, kit, fur, textures: { ...a.textures, ...Object.fromEntries(images.map(([, t], i) => [names[i], t])) } as CatAssets['textures'] };
 }
