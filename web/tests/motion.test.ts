@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
-import type { Cat } from '../src/cat/Cat.ts';
+import { SPEED, type Cat } from '../src/cat/Cat.ts';
 import type { Pose } from '../src/cat/types.ts';
 import { SCALE } from '../src/cat/CatSkeleton.ts';
+import { LANDING, STAIRS } from '../src/viewer/Solids.ts';
 import { Lab, StageWorld } from './lab.ts';
 import { Ground3, makeCat } from './rig.ts';
 
@@ -180,6 +181,37 @@ describe('ビューワーの置き物の中で', () => {
       if (t > 0.3) lab.cat.move(dx, 0, v);
     }).peak;
   };
+  test('階段を歩いて降りるときは、前脚を伸ばしきらず左右交互に一段ずつ踏む', () => {
+    const mm = (y: number) => Math.round(y * 1000);
+    const { cat } = makeCat(new StageWorld()),
+      levels = [LANDING.y1, ...STAIRS.map((s) => s.y1).reverse(), 0].map(mm);
+    for (const offset of [0, 0.09, 0.18]) {
+      cat.place(LANDING.x + offset, LANDING.y1, LANDING.z, -Math.PI / 2);
+      cat.move(-1, 0, SPEED.walk);
+      const heights = [[levels[0]], [levels[0]]],
+        planted = [true, true];
+      let last = -1, reach = 0, gap = 0;
+      for (let tick = 0; tick < 4 * 120; tick++) {
+        cat.debug.step(1);
+        const [, , left, right] = cat.debug.feet;
+        expect(left.planted || right.planted, `開始位置 +${offset}m、${tick} 刻み目`).toBe(true);
+        for (const [side, foot] of [left, right].entries()) {
+          reach = Math.max(reach, cat.solver.reach[side]);
+          if (foot.planted) {
+            gap = Math.max(gap, Math.abs(foot.y - foot.ty));
+            if (mm(foot.ty) !== heights[side].at(-1)) heights[side].push(mm(foot.ty));
+          } else if (planted[side]) {
+            expect(side).not.toBe(last);
+            last = side;
+          }
+          planted[side] = foot.planted;
+        }
+      }
+      expect(reach).toBeLessThan(1.01);
+      expect(gap).toBeLessThan(0.003);
+      expect(heights).toEqual([levels, levels]);
+    }
+  });
   test('坂と階段を、どの速さで登り降りしても、足も体も木に入らず、跳ばない', () => {
     let pen = 0;
     for (const v of [0.5, 0.95, 1.6, 2.4, 3.2, 4.8])

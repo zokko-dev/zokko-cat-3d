@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { K, KS, SIGN, type CatSolver, type Ctl, type Footing } from './CatSkeleton.ts';
 import type { Drive } from './CatController.ts';
 import { GRAVITY } from './CatJump.ts';
-import { CLIMB, DROP, type Foot, type Terrain, foothold, tilt } from './CatFootIK.ts';
+import { CLIMB, DROP, RISER, type Foot, type Terrain, foothold, tilt } from './CatFootIK.ts';
 import { Curve, Follow, RAD, bump, chase, clamp, euler, frac, lerp, rotX, rotY, rotZ, sin, smooth, wrap } from './CatMath.ts';
 
 export interface Gait {
@@ -117,6 +117,7 @@ export class Locomotion {
   /** 頭の横の位置の、ならした値と、横揺れを打ち消す度合い */ private level_ = 0;
   private steady_ = 0;
   /** 坂での前後の縮み（胴の長さを保つ） */ private incline = 1;
+  /** 階段を降りる歩き方へ移った度合い 0-1 */ private descent = 0;
   private q = Array.from({ length: 6 }, () => new Quaternion());
   private v = Array.from({ length: 6 }, () => new Vector3());
   private was = new Float64Array(4);
@@ -231,12 +232,12 @@ export class Locomotion {
       at = this.v[1],
       yaw = this.neutral(i, left + lead, to);
     f.goalYaw = yaw;
-    // 後足は、同じ側の前足が今いる所か、離れたばかりの跡へ届かせる（左右は後足の幅のまま）
+    // 後足は同じ側の前足跡へ。下りでは腰の下を優先し、次の段まで無理に追わせない。
     if (i < 2 && this.W[0] > 0.5) {
       const m = this.feet[i + 2],
         q = m.planted ? m.p : m.print,
         d = Math.hypot(q.x - to.x, q.y - to.y),
-        go = ((q.x - to.x) * fx + (q.y - to.y) * fy) * 0.92 * this.moving * (1 - smooth(0.11, 0.17, d)) * (1 - smooth(10, 50, Math.abs(this.turn)));
+        go = ((q.x - to.x) * fx + (q.y - to.y) * fy) * 0.92 * (1 - this.descent) * this.moving * (1 - smooth(0.11, 0.17, d)) * (1 - smooth(10, 50, Math.abs(this.turn)));
       to.x += fx * go;
       to.y += fy * go;
       // 股関節から前へ届く所まで
@@ -245,7 +246,7 @@ export class Locomotion {
       to.x -= fx * over;
       to.y -= fy * over;
     }
-    const near = this.T.walk(f.from, to.x, to.y, at, this.v[2]),
+    const near = this.T.walk(f.from, to.x, to.y, at, this.v[2], f.front && this.W[0] > 0.9),
       mate = this.feet[i ^ 2];
     // 体がもう離れた段の上に取り残された足は、もう一方の端の足が踏んでいる床へ下ろす
     if (!near && Math.hypot(to.x - at.x, to.y - at.y) > LEFT) {
@@ -257,15 +258,19 @@ export class Locomotion {
         this.T.top = top;
       }
     }
-    if (!foothold(this.T, f, at.x, at.y, fx, fy, at.z)) return false;
+    // 前足を下ろし始めたら、胸の傾きで狙いがずれても同じ段の中でだけ置き直す。
+    const level = f.front && this.descent > 0.5 && !f.planted && f.aimed && f.u > 0.5 ? f.goal.z : undefined;
+    if (!foothold(this.T, f, at.x, at.y, fx, fy, at.z, level)) return false;
     f.top = Math.max(this.T.top, f.goal.z);
     return true;
   }
   /** 離れた所から着地点まで渡る途中の、高さの分を除いた位置 */
   private along(f: Foot, k: number, u: number, out: Vector3) {
-    const rise = f.goal.z - f.from.z;
+    // 下りの前足は、段の角を越えるまで手首を高く保つ。
+    const rise = f.goal.z - f.from.z,
+      lower = 0.12 + (f.front ? 0.2 * this.descent : 0);
     out.lerpVectors(f.from, f.goal, k);
-    out.z = f.from.z + rise * (rise > 0 ? smooth(0.04, 0.6, u) : smooth(0.12, 0.96, u)) + (f.top - Math.max(f.from.z, f.goal.z)) * Math.sin(Math.PI * u);
+    out.z = f.from.z + rise * (rise > 0 ? smooth(0.04, 0.6, u) : smooth(lower, 0.96, u)) + (f.top - Math.max(f.from.z, f.goal.z)) * Math.sin(Math.PI * u);
     return out;
   }
 
@@ -299,6 +304,7 @@ export class Locomotion {
     this.spring = false;
     this.push = 1;
     this.incline = 1;
+    this.descent = 0;
     this.still = this.level_ = this.steady_ = 0;
     this.held.fill(0);
     this.was.fill(0);
@@ -336,6 +342,7 @@ export class Locomotion {
   }
   /** 体の下の地面の高さを決め直す（着地や動作の終わりから） */
   level(z: number) {
+    this.descent = 0;
     this.gz[0].reset(z);
     this.gz[1].reset(z);
   }
@@ -399,11 +406,20 @@ export class Locomotion {
     this.coil[0] += (+coiled - this.coil[0]) * chase(h, coiled ? 0.03 : 0.07);
     this.coil[1] += (this.coil[0] - this.coil[1]) * chase(h, 0.03);
     for (let i = 0; i < 3; i++) this.held[i] += (this.posture[i] - this.held[i]) * chase(h, 0.35);
-    this.low = Math.max(0.074 * this.coil[1], 0.092 * st, this.held[0]);
+    // 前足の一歩先に歩いて降りられる段があれば歩幅を詰め、後足が降りるまで保つ。
+    const fx = Math.sin(s[2] * RAD),
+      fy = -Math.cos(s[2] * RAD),
+      high = Math.max(feet[2].z, feet[3].z),
+      ahead = D.cmd.speed > 0 && this.T.probe(s[0] + fx * 0.68, s[1] + fy * 0.68, high + CLIMB, _g) && _g.n.z > 0.99 && high - _g.z > RISER && high - _g.z <= DROP,
+      steps = ahead || (this.rear - this.front > RISER && feet[2].n.z > 0.99 && feet[3].n.z > 0.99);
+    this.descent += (+steps - this.descent) * chase(h, steps ? 0.04 : 0.15);
+    this.low = Math.max(0.074 * this.coil[1], 0.092 * st * (1 - 0.6 * this.descent), this.held[0]);
     const low = this.low,
       duty = lerp(this.pick('duty'), 0.74, st),
       pace = Math.max(speed, D.at(0.14).v, this.spring && this.gait > 1 ? 2.4 : 0.01),
       T = Math.min(
+        // 下りは一周期で前足と後足の間隔ほど（実寸約 25cm）進む。
+        lerp(1.15, Math.max(0.29, 0.43 / pace), this.descent),
         this.moving > 0.02 ? line(pace, this.beat) : 0.56,
         lerp(1.15, 0.36, Math.min(1, Math.abs(turn) / 170)),
         (2 * this.pick('amp') * 1.08) / Math.max(pace * duty, 0.05),
@@ -433,9 +449,7 @@ export class Locomotion {
       const e = wrap(D.cmd.yaw - s[2]);
       this.phase = e > 20 ? 0.62 : e < -20 ? 0.12 : 0.3;
     } // 出だしは曲がる側に合った足から
-    const fx = Math.sin(s[2] * RAD),
-      fy = -Math.cos(s[2] * RAD),
-      amp = this.pick('amp'),
+    const amp = this.pick('amp'),
       back = 2 * amp * 0.58,
       least = Math.min(0.06, duty * T * 0.72),
       // 走りでは、前へ伸びきってから引き戻す分、体の少し近くへ着く
@@ -503,7 +517,8 @@ export class Locomotion {
         // 着地点は、着く少し前まで選び直す。動いた分は足し分 jog に移して、着くまでに消す
         if (u < 0.82) {
           if (f.aimed) f.jog.add(this.along(f, g.s, u, v[3]));
-          const found = this.aim(i, (1 - u) * f.time, lead - f.trim / pace, fx, fy);
+          const stride = lead * (1 - (fr ? 0.35 : 0.65) * this.descent),
+            found = this.aim(i, (1 - u) * f.time, stride - f.trim / pace, fx, fy);
           if (f.aimed) f.jog.sub(this.along(f, g.s, u, v[3]));
           else if (!found) {
             f.goal.copy(f.from);
@@ -526,11 +541,11 @@ export class Locomotion {
         if (f.top > Math.min(f.from.z, f.goal.z) + 0.01)
           for (const e of [-0.05, 0, 0.03, 0.085]) if (this.T.probe(f.p.x + fx * e, f.p.y + fy * e, f.top + 0.03, _g)) need = Math.max(need, _g.z + 0.016 - f.p.z);
         f.clear += (need * (1 - smooth(0.8, 1, u)) - f.clear) * chase(h, need > f.clear ? 0.017 : 0.03);
-        f.p.z += f.clear;
+        f.p.z += f.clear * (1 - this.descent * smooth(0.76, 1, u));
         f.yaw = lerp(f.fromYaw, f.goalYaw, g.s);
         f.n.copy(v[0].copy(f.n).lerp(f.goalN, chase(h, 0.03)).normalize());
         f.rest = 0;
-        pitch = g.pitch;
+        pitch = g.pitch * (fr ? 1 - 0.65 * this.descent : 1);
         // 膝が曲がる間は飛節も一緒に曲げて「く」の字にたたみ、着く前にそろって伸ばす。小さな踏み替えでは弱める。
         // 速い歩様は u=PEAK で前へ伸びきるので、かかとの表もそのぶん早く進める
         heel = fr ? g.heel : lerp(g.heel, (this.swingHeel(f.ahead + (1 - f.ahead) * Math.min(1, u * (1 + 0.11 * spring))) * mv) / 1.15, sc);
@@ -549,7 +564,11 @@ export class Locomotion {
           f.n.copy(f.goalN);
           pitch = 0;
           heel = -11 * mv;
-        } else f.z = lerp(f.from.z, f.goal.z, f.goal.z > f.from.z ? smooth(0, 0.9, u) : fr ? smooth(0.2, 1, u) : smooth(0, 0.8, u)); // 降りる段では、前足が下りてから胸を下げ、腰は先に下げて後足を届かせる
+        } else {
+          // 階段では胸も早めに下げ、前足が着くまでに体重を移す。
+          const delay = fr ? 0.2 * (1 - this.descent) : 0;
+          f.z = lerp(f.from.z, f.goal.z, f.goal.z > f.from.z ? smooth(0, 0.9, u) : smooth(delay, delay + 0.8, u));
+        }
       } else {
         const u = ph < duty ? ph / duty : 1;
         heel = act && ph < duty ? (-11 * (1 - smooth(0, 0.35, u)) + push * smooth(0.55, 1, u)) * mv : 0;
@@ -609,6 +628,8 @@ export class Locomotion {
       c[KS.hp[s]] = f.heel * 0.9 + this.std[KS.hp[s]] * (1 - mv);
       c[KS.fcurl[s]] = 0.25 * pitch;
       c[KS.clz[s]] = (this.pick('scap') * f.load * (1 + 0.35 * this.stalk) + 0.003) * mv + 0.006 * this.stalk;
+      // 左右が別の段にある間、肩甲骨もそれぞれの足の高さに合わせて滑らせる。
+      c[KS.clz[s]] += this.descent * clamp((f.p.z - this.front) * 0.35, -0.022, 0.036);
       c[KS.elb[s]] = low * 100;
       c[KS.splay[s]] = 4.5 * press;
       c[KS.cly[s]] = 0;
@@ -661,7 +682,9 @@ export class Locomotion {
     for (const e of [0, 1]) {
       const a = feet[e * 2],
         b = feet[e * 2 + 1];
-      this.gz[e].step(lerp((a.z + b.z) / 2, this.under(e, s), smooth(1.4, 2.6, s[3])), h, 3.4, 1, 1.2);
+      // 上の段に残った足は曲げて支え、先に降りる足のほうへ胸と腰を下ろす。
+      const floor = lerp((a.z + b.z) / 2, this.under(e, s), smooth(1.4, 2.6, s[3]));
+      this.gz[e].step(lerp(floor, Math.min(a.z, b.z), 0.65 * this.descent), h, 3.4, 1, 1.2);
       const cx = Math.cos(s[2] * RAD),
         sx = Math.sin(s[2] * RAD),
         m = (f: Foot) => (f.p.x - s[0]) * cx + (f.p.y - s[1]) * sx,
@@ -723,7 +746,7 @@ export class Locomotion {
       path = clamp(yh - yc, -55, 55) * 0.8;
     const hy = (this.lead = this.nose.step(Math.abs(ahead) > Math.abs(path) ? ahead : path, h, 2.5, 1, 0));
     const off = R(v[2].set(this.headOff.x, this.headOff.y - 0.01, this.headOff.z - 0.022), yc + hy * 0.25).add(che),
-      z0 = this.headZ + g1 - low * 0.92;
+      z0 = this.headZ + g1 - low * 0.92 - 0.055 * this.descent;
     const yq = rotZ(q[1], yc),
       hq = v[3].copy(this.headOff).applyQuaternion(yq.slerp(qc, 0.45)).add(che),
       moved = R(v[4].set(L[12], L[13], 0), yc + hy * 0.25);
@@ -751,7 +774,7 @@ export class Locomotion {
     off.lerp(hq, mv).addScaledVector(this.S.slide(c, v[5]), mv); // 骨を解くときに胸ごと動く分を、先に打ち消す
     off.z += nod;
     off.toArray(c, K.hd_p);
-    euler(q[1], 3 * (1 - mv) + L[15] * mv - 3 * this.stalk + slope * 0.3, yc + hy + L[16] * mv, L[17] * mv - 0.35 * lean - 0.08 * hy).toArray(c, K.hd_q);
+    euler(q[1], 3 * (1 - mv) + L[15] * mv - 3 * this.stalk + slope * 0.3 + 14 * this.descent, yc + hy + L[16] * mv, L[17] * mv - 0.35 * lean - 0.08 * hy).toArray(c, K.hd_q);
     // 尾の構え：曲がるときは反対へ振って釣り合いを取る。揺れと感情は CatTailPhysics
     const swing_ = 7 * sin(this.phase - 0.1) * mv * (W[0] + 0.6 * W[1] + 0.4 * (W[2] + W[3])),
       bend = clamp(this.turn * 0.1, -26, 26);

@@ -22,7 +22,7 @@ export class Terrain {
     return !this.hits(x, y, out.z + 0.02, 1e-4);
   }
   /** 地面をたどって a から (x, y) へ歩く。1 歩で登れない段や深い落ち込みの手前で止まる。out は着いた所、top は通った中でいちばん高い所。最後まで行けたら true */
-  walk(a: Vector3, x: number, y: number, out: Vector3, n: Vector3): boolean {
+  walk(a: Vector3, x: number, y: number, out: Vector3, n: Vector3, oneStep = false): boolean {
     const dx = x - a.x,
       dy = y - a.y,
       k = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.06));
@@ -30,10 +30,16 @@ export class Terrain {
     out.set(a.x, a.y, _f.z);
     n.copy(_f.n);
     this.top = _f.z;
+    let stepped = false;
     for (let i = 1; i <= k; i++) {
       const px = a.x + (dx * i) / k,
         py = a.y + (dy * i) / k;
       if (!this.probe(px, py, out.z + CLIMB, _f) || _f.z < out.z - DROP) return false;
+      // 歩きの前足は、一段ずつなら届く段でも一度に二段は降りない。
+      if (oneStep && out.z - _f.z > RISER) {
+        if (stepped) return false;
+        stepped = true;
+      }
       out.set(px, py, _f.z);
       n.copy(_f.n);
       this.top = Math.max(this.top, _f.z);
@@ -84,6 +90,8 @@ const SOLES = [
 /** 1 歩で登れる段と、降りられる段（作業寸法。実寸 116mm と 174mm） */
 export const CLIMB = 0.2,
   DROP = 0.3;
+/** 足を運ぶときに、坂や低い敷居と区別する段差（実寸 58mm） */
+export const RISER = 0.1;
 
 export class Foot implements Footing {
   /** 地面に着いている点（骨の先の高さ込みではなく、地面の上の点） */
@@ -155,9 +163,10 @@ export function tilt(q: Quaternion, n: Vector3, w = 1) {
 }
 
 /** 着地点を選ぶ：段の角に掛からないよう前後左右へずらし、踏める高さの面を探す。base は、歩いて行ける地面の高さ。踏めないときは false */
-export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, dy: number, base: number): boolean {
+export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, dy: number, base: number, level?: number): boolean {
   const from = base + 0.12,
-    n = f.goalN;
+    n = f.goalN,
+    clearance = f.front ? 0.1 : 0.11;
   let best = 9,
     found = false;
   T.probe(x, y, from, _f);
@@ -165,6 +174,7 @@ export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, 
     const px = x + dx * k - dy * j,
       py = y + dy * k + dx * j;
     if (!T.probe(px, py, from, _f) || _f.z < base - DROP || _f.n.z < 0.55) continue;
+    if (level !== undefined && Math.abs(_f.z - level) > RISER) continue;
     const z = _f.z,
       nx = _f.n.x,
       ny = _f.n.y,
@@ -175,8 +185,8 @@ export function foothold(T: Terrain, f: Foot, x: number, y: number, dx: number, 
         ey = dy * e + dx * g;
       if (!T.probe(px + ex, py + ey, from, _f) || Math.abs(_f.z - z + (ex * nx + ey * ny) / nz) > 0.012) edge++;
     }
-    // 降りる段では、前腕が上の段の角に触れないよう、角から離して置く
-    if (f.from.z - z > 0.05 && T.probe(px - dx * 0.11, py - dy * 0.11, f.from.z + 0.05, _f) && _f.z > z + 0.05) edge += 0.7;
+    // 前腕が段の角に触れる候補より、いちばん遠い候補でも角をかわす方を優先する。
+    if (f.from.z - z > 0.05 && T.probe(px - dx * clearance, py - dy * clearance, f.from.z + 0.05, _f) && _f.z > z + 0.05) edge += f.front ? 1 : 0.7;
     const cost = Math.abs(k) * 6 + Math.abs(j) * 8 + edge * 0.9;
     if (cost < best) {
       best = cost;
